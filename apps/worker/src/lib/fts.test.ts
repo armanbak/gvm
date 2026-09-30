@@ -32,7 +32,8 @@ describe('buildFtsText', () => {
       lemma: 'der Bahnhof',
       persian: 'ایستگاه قطار',
       german: 'Der Ort, wo Züge halten.',
-      examples: 'Ich warte am Bahnhof. من در ایستگاه صبر می‌کنم. Der Bahnhof ist nah. ایستگاه نزدیک است.',
+      examples:
+        'Ich warte am Bahnhof. من در ایستگاه صبر می‌کنم. Der Bahnhof ist nah. ایستگاه نزدیک است.',
     })
   })
 })

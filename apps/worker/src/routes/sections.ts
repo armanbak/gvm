@@ -5,12 +5,7 @@ import { readJson } from '../lib/parse'
 import { requireUser } from '../middleware/guards'
 import { getCategory } from '../repositories/categories'
 import { getDb } from '../repositories/db'
-import {
-  createSection,
-  deleteSection,
-  listSections,
-  updateSection,
-} from '../repositories/sections'
+import { createSection, deleteSection, listSections, updateSection } from '../repositories/sections'
 import type { AppEnv } from '../types'
 
 /** Section CRUD. A section only holds links, so deleting it never loses words. */

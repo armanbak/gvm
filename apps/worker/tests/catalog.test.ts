@@ -116,9 +116,15 @@ describe('sections', () => {
     const category = await createCategory(owner, 'Privat')
     const section = await createSection(owner, category.id, 'Geheim')
 
-    const rename = await put(`/api/sections/${section.id}`, { name: 'Hacked' }, { cookie: stranger })
+    const rename = await put(
+      `/api/sections/${section.id}`,
+      { name: 'Hacked' },
+      { cookie: stranger },
+    )
     expect(rename.status).toBe(404)
-    expect((await del(`/api/sections/${section.id}`, undefined, { cookie: stranger })).status).toBe(404)
+    expect((await del(`/api/sections/${section.id}`, undefined, { cookie: stranger })).status).toBe(
+      404,
+    )
 
     const still = await json<List<Section>>(await get('/api/sections', owner))
     expect(still.sections?.[0]?.name).toBe('Geheim')

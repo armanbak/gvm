@@ -48,7 +48,9 @@ export async function createSection(
   const now = nowIso()
   const id = ulid()
   const sortOrder = await nextSortOrder(db, categoryId)
-  await db.insert(t.sections).values({ id, userId, categoryId, name, sortOrder, createdAt: now, updatedAt: now })
+  await db
+    .insert(t.sections)
+    .values({ id, userId, categoryId, name, sortOrder, createdAt: now, updatedAt: now })
   return { id, categoryId, name, sortOrder, createdAt: now, updatedAt: now }
 }
 
@@ -66,7 +68,10 @@ export async function updateSection(
     name: patch.name ?? existing.name,
     sortOrder: patch.sortOrder ?? existing.sortOrder,
   }
-  await db.update(t.sections).set({ ...next, updatedAt: now }).where(eq(t.sections.id, id))
+  await db
+    .update(t.sections)
+    .set({ ...next, updatedAt: now })
+    .where(eq(t.sections.id, id))
   return { ...next, id, createdAt: existing.createdAt, updatedAt: now }
 }
 

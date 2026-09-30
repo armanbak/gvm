@@ -1,10 +1,5 @@
 import { Hono } from 'hono'
-import {
-  createWordSchema,
-  listQuerySchema,
-  wordActionSchema,
-  wordSchema,
-} from '@wortschatz/shared'
+import { createWordSchema, listQuerySchema, wordActionSchema, wordSchema } from '@wortschatz/shared'
 import { notFound } from '../lib/http'
 import { readJson, readQueryObject } from '../lib/parse'
 import { requireUser } from '../middleware/guards'

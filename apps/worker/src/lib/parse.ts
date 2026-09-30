@@ -23,7 +23,11 @@ export async function readJson<T>(request: Request, schema: z.ZodType<T>): Promi
 }
 
 /** Parses a single query-string parameter. */
-export function readQuery<T>(value: string | null | undefined, schema: z.ZodType<T>, name: string): T {
+export function readQuery<T>(
+  value: string | null | undefined,
+  schema: z.ZodType<T>,
+  name: string,
+): T {
   const result = schema.safeParse(value ?? '')
   if (!result.success) {
     throw badRequest(`Invalid query parameter "${name}".`)
@@ -35,10 +39,7 @@ export function readQuery<T>(value: string | null | undefined, schema: z.ZodType
  * Parses the whole query string with a shared schema. Keys the schema does not
  * declare are dropped, so an unknown `?foo=bar` never fails the request.
  */
-export function readQueryObject<T>(
-  params: URLSearchParams,
-  schema: z.ZodType<T>,
-): T {
+export function readQueryObject<T>(params: URLSearchParams, schema: z.ZodType<T>): T {
   const raw: Record<string, string> = {}
   for (const [key, value] of params) raw[key] = value
   const result = schema.safeParse(raw)

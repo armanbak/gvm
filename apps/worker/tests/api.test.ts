@@ -52,9 +52,13 @@ describe('sessions', () => {
   })
 
   it('requires the custom CSRF header on mutating requests', async () => {
-    const res = await post('/api/users', { name: 'NoHeader' }, {
-      headers: { 'Content-Type': 'application/json' },
-    })
+    const res = await post(
+      '/api/users',
+      { name: 'NoHeader' },
+      {
+        headers: { 'Content-Type': 'application/json' },
+      },
+    )
     expect(res.status).toBe(403)
   })
 
@@ -83,7 +87,11 @@ describe('per-user isolation', () => {
 
     // User A's session cannot address User B's account: the delete requires the
     // signed-in user's own name, so this must fail and leave B intact.
-    const attack = await request('/api/me', { method: 'DELETE', cookie: a, body: { name: 'UserB' } })
+    const attack = await request('/api/me', {
+      method: 'DELETE',
+      cookie: a,
+      body: { name: 'UserB' },
+    })
     expect(attack.status).toBe(409)
 
     expect((await get('/api/me', b)).status).toBe(200)

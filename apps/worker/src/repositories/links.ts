@@ -21,7 +21,11 @@ export async function linkOrders(
 }
 
 /** Section ids a word is already linked to (read before the batch writes). */
-async function currentLinks(db: Db, userId: string, wordIds: string[]): Promise<Map<string, string[]>> {
+async function currentLinks(
+  db: Db,
+  userId: string,
+  wordIds: string[],
+): Promise<Map<string, string[]>> {
   const map = new Map<string, string[]>()
   if (!wordIds.length) return map
   const rows = await db
@@ -125,6 +129,11 @@ export async function setWordFlags(
       ...(patch.knownStatus === undefined ? {} : { knownStatus: patch.knownStatus }),
       updatedAt: nowIso(),
     })
-    .where(inArray(t.words.id, owned.map((row) => row.id)))
+    .where(
+      inArray(
+        t.words.id,
+        owned.map((row) => row.id),
+      ),
+    )
   return owned.length
 }

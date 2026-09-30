@@ -80,7 +80,10 @@ export async function updateCategory(
     color: patch.color ?? existing.color,
     sortOrder: patch.sortOrder ?? existing.sortOrder,
   }
-  await db.update(t.categories).set({ ...next, updatedAt: now }).where(eq(t.categories.id, id))
+  await db
+    .update(t.categories)
+    .set({ ...next, updatedAt: now })
+    .where(eq(t.categories.id, id))
   return { ...next, id, createdAt: existing.createdAt, updatedAt: now }
 }
 
@@ -91,7 +94,10 @@ export async function updateCategory(
 export async function deleteCategory(db: Db, userId: string, id: string): Promise<boolean> {
   const existing = await getCategory(db, userId, id)
   if (!existing) return false
-  const owned = await db.select({ id: t.sections.id }).from(t.sections).where(eq(t.sections.categoryId, id))
+  const owned = await db
+    .select({ id: t.sections.id })
+    .from(t.sections)
+    .where(eq(t.sections.categoryId, id))
   const sectionIds = owned.map((row) => row.id)
   if (sectionIds.length) {
     await runBatch(db, [

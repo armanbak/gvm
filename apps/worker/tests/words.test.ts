@@ -12,7 +12,6 @@ import {
   signUp,
 } from './helpers'
 
-
 interface Stored {
   id: string
   lemma: string
@@ -27,7 +26,8 @@ interface Page {
   nextCursor: string | null
 }
 
-const wordAt = async (path: string, cookie: string) => json<{ word: Stored }>(await get(path, cookie))
+const wordAt = async (path: string, cookie: string) =>
+  json<{ word: Stored }>(await get(path, cookie))
 const listAt = async (path: string, cookie: string) => json<Page>(await get(path, cookie))
 
 const verbDetails = {
@@ -95,7 +95,10 @@ describe('library list', () => {
       ),
       die: await createWord(
         cookie,
-        sampleWord('die Tasche', { cefrLevel: 'B1', details: { article: 'die', plural: 'die Taschen', genitive: null } }),
+        sampleWord('die Tasche', {
+          cefrLevel: 'B1',
+          details: { article: 'die', plural: 'die Taschen', genitive: null },
+        }),
       ),
       verb: await createWord(
         cookie,

@@ -19,7 +19,8 @@ interface Stored {
   sectionIds: string[]
 }
 
-const wordAt = async (path: string, cookie: string) => json<{ word: Stored }>(await get(path, cookie))
+const wordAt = async (path: string, cookie: string) =>
+  json<{ word: Stored }>(await get(path, cookie))
 
 describe('word actions', () => {
   async function fixture() {

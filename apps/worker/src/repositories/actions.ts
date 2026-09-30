@@ -46,13 +46,25 @@ export async function applyWordAction(
       return { ...nothingHappened, affected: unlinked, unlinked }
     }
     case 'markImportant':
-      return { ...nothingHappened, affected: await setWordFlags(db, userId, wordIds, { isImportant: true }) }
+      return {
+        ...nothingHappened,
+        affected: await setWordFlags(db, userId, wordIds, { isImportant: true }),
+      }
     case 'unmarkImportant':
-      return { ...nothingHappened, affected: await setWordFlags(db, userId, wordIds, { isImportant: false }) }
+      return {
+        ...nothingHappened,
+        affected: await setWordFlags(db, userId, wordIds, { isImportant: false }),
+      }
     case 'markKnown':
-      return { ...nothingHappened, affected: await setWordFlags(db, userId, wordIds, { knownStatus: 'known' }) }
+      return {
+        ...nothingHappened,
+        affected: await setWordFlags(db, userId, wordIds, { knownStatus: 'known' }),
+      }
     case 'markUnknown':
-      return { ...nothingHappened, affected: await setWordFlags(db, userId, wordIds, { knownStatus: 'unknown' }) }
+      return {
+        ...nothingHappened,
+        affected: await setWordFlags(db, userId, wordIds, { knownStatus: 'unknown' }),
+      }
     case 'deleteAll': {
       const deleted = await deleteWords(db, userId, wordIds)
       return { ...nothingHappened, affected: deleted, deleted }

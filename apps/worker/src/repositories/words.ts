@@ -55,7 +55,11 @@ async function hydrate(db: Db, userId: string, rows: WordRow[]): Promise<StoredW
     .where(and(eq(t.sectionWords.userId, userId), inArray(t.sectionWords.wordId, wordIds)))
 
   return rows.map((row) => {
-    const word = toWord(row, meaningRows.filter((m) => m.wordId === row.id), exampleRows)
+    const word = toWord(
+      row,
+      meaningRows.filter((m) => m.wordId === row.id),
+      exampleRows,
+    )
     return {
       ...word,
       id: row.id,
@@ -71,9 +75,7 @@ function predicates(userId: string, query: ListQuery) {
   const clauses = [eq(t.words.userId, userId)]
   if (query.type && query.type !== 'all') clauses.push(eq(t.words.type, query.type))
   if (query.article && query.article !== 'all')
-    clauses.push(
-      sql`json_extract(${t.words.detailsJson}, '$.article') = ${query.article}`,
-    )
+    clauses.push(sql`json_extract(${t.words.detailsJson}, '$.article') = ${query.article}`)
   if (query.known && query.known !== 'all') clauses.push(eq(t.words.knownStatus, query.known))
   if (query.important === '1') clauses.push(eq(t.words.isImportant, 1))
   if (query.cefr && query.cefr !== 'all') clauses.push(eq(t.words.cefrLevel, query.cefr))
@@ -90,7 +92,8 @@ function predicates(userId: string, query: ListQuery) {
     )
   const fts = query.q ? toFtsQuery(query.q) : null
   // A query made only of punctuation has no FTS expression, so nothing matches.
-  if (fts) clauses.push(sql`${t.words.id} IN (SELECT word_id FROM words_fts WHERE words_fts MATCH ${fts})`)
+  if (fts)
+    clauses.push(sql`${t.words.id} IN (SELECT word_id FROM words_fts WHERE words_fts MATCH ${fts})`)
   else if (query.q) clauses.push(sql`0`)
   return and(...clauses)
 }

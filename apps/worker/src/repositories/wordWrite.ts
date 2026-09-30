@@ -9,7 +9,10 @@ import { getWord } from './words'
 
 /** Meaning ids currently attached to a word, for explicit child cleanup. */
 async function meaningIdsOf(db: Db, wordId: string): Promise<string[]> {
-  const rows = await db.select({ id: t.meanings.id }).from(t.meanings).where(eq(t.meanings.wordId, wordId))
+  const rows = await db
+    .select({ id: t.meanings.id })
+    .from(t.meanings)
+    .where(eq(t.meanings.wordId, wordId))
   return rows.map((row) => row.id)
 }
 
@@ -108,7 +111,8 @@ export async function updateWord(
       ? db.delete(t.examples).where(inArray(t.examples.meaningId, oldMeaningIds))
       : db.delete(t.examples).where(eq(t.examples.meaningId, '__none__')),
     db.delete(t.meanings).where(eq(t.meanings.wordId, id)),
-    db.update(t.words)
+    db
+      .update(t.words)
       .set({
         type: word.type,
         lemma: word.lemma,
