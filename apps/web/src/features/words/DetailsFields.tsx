@@ -171,3 +171,26 @@ export function DetailsFields({ word, errors, onChange }: DetailsFieldsProps) {
     </div>
   )
 }
+
+interface EditorSectionProps {
+  word: Word
+  errors: FieldErrors
+  attempted: boolean
+  onChange: (details: Word['details']) => void
+}
+
+/** The Grammar card: the section title lives with the fields it labels. */
+export function DetailsSection({ word, errors, attempted, onChange }: EditorSectionProps) {
+  return (
+    <section className="card mb-3 space-y-3" aria-labelledby="editor-details">
+      <h2 id="editor-details" className="muted-label">
+        Grammar
+      </h2>
+      <DetailsFields
+        word={word}
+        errors={attempted ? errors : {}}
+        onChange={(details) => onChange(details)}
+      />
+    </section>
+  )
+}

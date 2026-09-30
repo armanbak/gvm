@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { z } from 'zod'
-import { categorySchema, createUserSchema, exampleSchema, meaningSchema, wordSchema } from './schemas'
+import {
+  categorySchema,
+  createUserSchema,
+  exampleSchema,
+  meaningSchema,
+  wordSchema,
+} from './schemas'
 import { paginationSchema, sectionWordsActionSchema } from './requests'
 
 function example(german = 'Ein Satz mit dem Wort.') {
@@ -58,19 +64,35 @@ describe('wordSchema', () => {
 
   it('rejects a noun with a verb-shaped details object', () => {
     const bad = noun({
-      details: { mainVerb: 'gehen', praeteritum: 'ging', partizipPerfekt: 'gegangen', auxiliary: 'sein', isReflexive: false, reflexiveCase: null, isSeparable: false },
+      details: {
+        mainVerb: 'gehen',
+        praeteritum: 'ging',
+        partizipPerfekt: 'gegangen',
+        auxiliary: 'sein',
+        isReflexive: false,
+        reflexiveCase: null,
+        isSeparable: false,
+      },
     })
     expect(wordSchema.safeParse(bad).success).toBe(false)
   })
 
   it('requires exactly one main meaning', () => {
-    expect(wordSchema.safeParse(noun({ meanings: [meaning({ isMain: false })] })).success).toBe(false)
-    expect(wordSchema.safeParse(noun({ meanings: [meaning(), meaning({ isMain: true })] })).success).toBe(false)
-    expect(wordSchema.safeParse(noun({ meanings: [meaning(), meaning({ isMain: false })] })).success).toBe(true)
+    expect(wordSchema.safeParse(noun({ meanings: [meaning({ isMain: false })] })).success).toBe(
+      false,
+    )
+    expect(
+      wordSchema.safeParse(noun({ meanings: [meaning(), meaning({ isMain: true })] })).success,
+    ).toBe(false)
+    expect(
+      wordSchema.safeParse(noun({ meanings: [meaning(), meaning({ isMain: false })] })).success,
+    ).toBe(true)
   })
 
   it('rejects a meaning with fewer than two examples', () => {
-    expect(wordSchema.safeParse(noun({ meanings: [meaning({ examples: [example()] })] })).success).toBe(false)
+    expect(
+      wordSchema.safeParse(noun({ meanings: [meaning({ examples: [example()] })] })).success,
+    ).toBe(false)
   })
 
   it('rejects more than six meanings', () => {
@@ -79,11 +101,45 @@ describe('wordSchema', () => {
   })
 
   it('accepts every supported word type', () => {
-    expect(wordSchema.safeParse(noun({ type: 'verb', details: { mainVerb: 'gehen', praeteritum: 'ging', partizipPerfekt: 'gegangen', auxiliary: 'sein', isReflexive: false, reflexiveCase: null, isSeparable: true } })).success).toBe(true)
-    expect(wordSchema.safeParse(noun({ type: 'adjective', details: { comparative: 'schneller', superlative: 'am schnellsten', opposite: 'langsam' } })).success).toBe(true)
-    expect(wordSchema.safeParse(noun({ type: 'phrase', details: { register: 'informal', usageNote: null } })).success).toBe(true)
-    expect(wordSchema.safeParse(noun({ type: 'adverb', details: { register: 'formal', usageNote: 'Etwas formell.' } })).success).toBe(true)
-    expect(wordSchema.safeParse(noun({ type: 'other', details: { register: 'neutral', usageNote: null } })).success).toBe(true)
+    expect(
+      wordSchema.safeParse(
+        noun({
+          type: 'verb',
+          details: {
+            mainVerb: 'gehen',
+            praeteritum: 'ging',
+            partizipPerfekt: 'gegangen',
+            auxiliary: 'sein',
+            isReflexive: false,
+            reflexiveCase: null,
+            isSeparable: true,
+          },
+        }),
+      ).success,
+    ).toBe(true)
+    expect(
+      wordSchema.safeParse(
+        noun({
+          type: 'adjective',
+          details: { comparative: 'schneller', superlative: 'am schnellsten', opposite: 'langsam' },
+        }),
+      ).success,
+    ).toBe(true)
+    expect(
+      wordSchema.safeParse(
+        noun({ type: 'phrase', details: { register: 'informal', usageNote: null } }),
+      ).success,
+    ).toBe(true)
+    expect(
+      wordSchema.safeParse(
+        noun({ type: 'adverb', details: { register: 'formal', usageNote: 'Etwas formell.' } }),
+      ).success,
+    ).toBe(true)
+    expect(
+      wordSchema.safeParse(
+        noun({ type: 'other', details: { register: 'neutral', usageNote: null } }),
+      ).success,
+    ).toBe(true)
   })
 })
 
@@ -95,17 +151,24 @@ describe('meaningSchema', () => {
     const withoutPreposition = meaning({ preposition: null, prepositionCase: 'dativ' })
     expect(meaningSchema.safeParse(withoutPreposition).success).toBe(false)
 
-    expect(meaningSchema.safeParse(meaning({ preposition: 'auf', prepositionCase: 'dativ' })).success).toBe(true)
+    expect(
+      meaningSchema.safeParse(meaning({ preposition: 'auf', prepositionCase: 'dativ' })).success,
+    ).toBe(true)
   })
 
   it('rejects an unknown preposition case', () => {
-    expect(meaningSchema.safeParse(meaning({ preposition: 'auf', prepositionCase: 'genitive' as never })).success).toBe(false)
+    expect(
+      meaningSchema.safeParse(meaning({ preposition: 'auf', prepositionCase: 'genitive' as never }))
+        .success,
+    ).toBe(false)
   })
 })
 
 describe('exampleSchema', () => {
   it('rejects an example longer than 300 characters', () => {
-    expect(exampleSchema.safeParse({ german: 'a'.repeat(301), persian: 'کوتاه' }).success).toBe(false)
+    expect(exampleSchema.safeParse({ german: 'a'.repeat(301), persian: 'کوتاه' }).success).toBe(
+      false,
+    )
   })
 
   it('rejects an empty Persian translation', () => {
@@ -127,12 +190,18 @@ describe('user schemas', () => {
 
 describe('categorySchema', () => {
   it('accepts only the ten category colour keys', () => {
-    expect(categorySchema.safeParse({ id: 'c1', name: 'Reise', color: 'slate', sortOrder: 0 }).success).toBe(true)
-    expect(categorySchema.safeParse({ id: 'c1', name: 'Reise', color: 'neon', sortOrder: 0 }).success).toBe(false)
+    expect(
+      categorySchema.safeParse({ id: 'c1', name: 'Reise', color: 'slate', sortOrder: 0 }).success,
+    ).toBe(true)
+    expect(
+      categorySchema.safeParse({ id: 'c1', name: 'Reise', color: 'neon', sortOrder: 0 }).success,
+    ).toBe(false)
   })
 
   it('requires a non-negative integer sort order', () => {
-    expect(categorySchema.safeParse({ id: 'c1', name: 'Reise', color: 'slate', sortOrder: 1.5 }).success).toBe(false)
+    expect(
+      categorySchema.safeParse({ id: 'c1', name: 'Reise', color: 'slate', sortOrder: 1.5 }).success,
+    ).toBe(false)
   })
 })
 
@@ -142,7 +211,9 @@ describe('action schemas', () => {
   })
 
   it('rejects unknown actions', () => {
-    expect(sectionWordsActionSchema.safeParse({ action: 'steal', wordIds: ['w1'] }).success).toBe(false)
+    expect(sectionWordsActionSchema.safeParse({ action: 'steal', wordIds: ['w1'] }).success).toBe(
+      false,
+    )
   })
 })
 

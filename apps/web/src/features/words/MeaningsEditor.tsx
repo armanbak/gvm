@@ -207,3 +207,22 @@ export function MeaningsEditor({ meanings, errors, onChange }: MeaningsEditorPro
     </div>
   )
 }
+
+interface MeaningsSectionProps {
+  meanings: Meaning[]
+  errors: FieldErrors
+  attempted: boolean
+  onChange: (meanings: Meaning[]) => void
+}
+
+/** The card around the meanings list, titled where the content lives. */
+export function MeaningsSection({ meanings, errors, attempted, onChange }: MeaningsSectionProps) {
+  return (
+    <section className="card mb-3" aria-labelledby="editor-meanings">
+      <h2 id="editor-meanings" className="muted-label mb-3">
+        Meanings and examples
+      </h2>
+      <MeaningsEditor meanings={meanings} errors={attempted ? errors : {}} onChange={onChange} />
+    </section>
+  )
+}

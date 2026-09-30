@@ -236,3 +236,34 @@ brief was ambiguous, the simplest sensible option was taken and recorded here.
 - **Account deletion is gated by typing the profile name** — the field stays
   disabled until it matches exactly, so a stray click cannot reach the
   confirmation, and the confirmation itself names what is lost.
+
+## Gemini integration (worker + web)
+
+- **One stateless `POST /api/ai`**: the body is the shared `aiRequestSchema`,
+  which declares which fields each task actually needs, so an empty request
+  fails at validation instead of in the model. The response is `AiWord[]`, not
+  `Word[]`, so the browser still sees `needsReview`/`reviewNote` and can show
+  the model's own caveat before anything is written.
+- **One attempt, one random key**: `runGemini` picks uniformly from the
+  comma-separated `GEMINI_API_KEYS` secret, never retries, and aborts after
+  45 s so a hung upstream call cannot pin the isolate. The key never leaves the
+  worker — not in a log, not in an error, not in the response.
+- **Errors are mapped once**, in `shared/mapGeminiError`, and reused by both
+  sides: upstream status when Gemini gave one, else 502, with 429 reserved for
+  quota and our own throttle. The messages are the spec's, byte for byte.
+- **The rate limiter is isolate memory on purpose**: the worker has no durable
+  state, so eight AI calls per minute per address is a soft guard against a
+  runaway UI loop, not a billing control. It exists so the `rate_limited`
+  message has something honest behind it.
+- **`responseSchema` is derived from the Zod schema** via `geminiResponseSchema`
+  rather than written twice, and the answer is re-validated with
+  `aiResponseSchema` afterwards — the schema handed to the model is a
+  convenience, the parse is the guarantee.
+- **Two entry points, one dialog**: the Library's _Add with AI_ runs the
+  `generate` task over a list and saves every result; the editor's _Generate
+  this entry_ runs `regenerate` with the chosen type and replaces the whole
+  draft. Both go through `AiDialog` so the review step is never skipped.
+- **Draft plumbing moved to stay readable**: `WordPatch` now lives in
+  `editorState.ts`, and the Grammar/Meanings cards export their own section
+  wrappers — the split keeps every source file under the 250-line ceiling
+  instead of shaving a line here and there.

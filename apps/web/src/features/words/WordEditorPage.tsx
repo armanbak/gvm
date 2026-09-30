@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Trash } from '@phosphor-icons/react'
+import { ArrowLeft, Sparkle, Trash } from '@phosphor-icons/react'
 import {
   CEFR_LEVELS,
+  KNOWN_STATUS_LABELS,
   KNOWN_STATUSES,
+  WORD_TYPE_LABELS,
   WORD_TYPES,
   type Word,
   type WordType,
@@ -11,6 +13,7 @@ import {
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { SelectField, TextArea, TextField } from '../../components/ui/FormField'
 import { PageHeader } from '../../components/ui/PageHeader'
+import { AiDialog } from '../ai/AiDialog'
 import { SegmentedControl } from '../../components/ui/SegmentedControl'
 import { Toggle } from '../../components/ui/Toggle'
 import {
@@ -19,14 +22,16 @@ import {
   useGetWordQuery,
   useUpdateWordMutation,
 } from '../api/apiSlice'
-import { DetailsFields } from './DetailsFields'
-import { MeaningsEditor } from './MeaningsEditor'
-import { changeType, isDirty, newDraft, validate, type FieldErrors } from './editorState'
-
-const titleCase = (value: string) => value.charAt(0).toUpperCase() + value.slice(1)
-
-/** Shared keys of the word union, so a patch may carry any variant's `details`. */
-type WordPatch = { [K in keyof Word]?: Word[K] }
+import { DetailsSection } from './DetailsFields'
+import { MeaningsSection } from './MeaningsEditor'
+import {
+  changeType,
+  isDirty,
+  newDraft,
+  validate,
+  type FieldErrors,
+  type WordPatch,
+} from './editorState'
 
 /** Add or edit one word: identity, type details, meanings and examples. */
 export default function WordEditorPage() {
@@ -46,6 +51,7 @@ export default function WordEditorPage() {
   const [errors, setErrors] = useState<FieldErrors>({})
   const [attempted, setAttempted] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [aiOpen, setAiOpen] = useState(false)
 
   useEffect(() => {
     setErrors({})
@@ -135,12 +141,21 @@ export default function WordEditorPage() {
           error={attempted ? errors.lemma : undefined}
           onChange={(lemma) => patch({ lemma })}
         />
+        <button
+          type="button"
+          className="btn btn-outline w-full"
+          disabled={draft.lemma.trim().length === 0}
+          onClick={() => setAiOpen(true)}
+        >
+          <Sparkle size={18} weight="bold" />
+          Generate this entry with AI
+        </button>
         <div className="grid gap-3 sm:grid-cols-2">
           <SelectField
             label="Type"
             value={draft.type}
             error={attempted ? errors.type : undefined}
-            options={WORD_TYPES.map((value) => ({ value, label: titleCase(value) }))}
+            options={WORD_TYPES.map((value) => ({ value, label: WORD_TYPE_LABELS[value] }))}
             onChange={(type) => setDraft(changeType(draft, type as WordType))}
           />
           <SelectField
@@ -160,7 +175,7 @@ export default function WordEditorPage() {
             name="word-known"
             label="Learning status"
             value={draft.knownStatus}
-            options={KNOWN_STATUSES.map((value) => ({ value, label: titleCase(value) }))}
+            options={KNOWN_STATUSES.map((value) => ({ value, label: KNOWN_STATUS_LABELS[value] }))}
             onChange={(knownStatus) => patch({ knownStatus })}
           />
         </div>
@@ -179,27 +194,19 @@ export default function WordEditorPage() {
         />
       </section>
 
-      <section className="card mb-3 space-y-3" aria-labelledby="editor-details">
-        <h2 id="editor-details" className="muted-label">
-          Grammar
-        </h2>
-        <DetailsFields
-          word={draft}
-          errors={attempted ? errors : {}}
-          onChange={(details) => patch({ details })}
-        />
-      </section>
+      <DetailsSection
+        word={draft}
+        errors={errors}
+        attempted={attempted}
+        onChange={(details) => patch({ details })}
+      />
 
-      <section className="card mb-3" aria-labelledby="editor-meanings">
-        <h2 id="editor-meanings" className="muted-label mb-3">
-          Meanings and examples
-        </h2>
-        <MeaningsEditor
-          meanings={draft.meanings}
-          errors={attempted ? errors : {}}
-          onChange={(meanings) => patch({ meanings })}
-        />
-      </section>
+      <MeaningsSection
+        meanings={draft.meanings}
+        errors={errors}
+        attempted={attempted}
+        onChange={(meanings) => patch({ meanings })}
+      />
 
       <div className="sticky bottom-20 z-30 flex gap-2 md:bottom-4">
         <button type="button" className="btn btn-outline flex-1" onClick={() => navigate(from)}>
@@ -214,6 +221,15 @@ export default function WordEditorPage() {
           {createState.isLoading || updateState.isLoading ? 'Saving…' : 'Save'}
         </button>
       </div>
+
+      <AiDialog
+        open={aiOpen}
+        onOpenChange={setAiOpen}
+        mode="fill"
+        initial={draft.lemma}
+        initialType={draft.type}
+        onFill={(word) => setDraft(word)}
+      />
 
       <ConfirmDialog
         open={confirmDelete}

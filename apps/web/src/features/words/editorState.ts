@@ -89,3 +89,6 @@ export function validate(word: Word): FieldErrors {
 export function isDirty(draft: Word, saved: Word | null): boolean {
   return saved === null || JSON.stringify(draft) !== JSON.stringify(saved)
 }
+
+/** Shared keys of the word union, so a patch may carry any variant's `details`. */
+export type WordPatch = { [K in keyof Word]?: Word[K] }

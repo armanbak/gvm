@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useParams } from 'react-router-dom'
-import { SquaresFour } from '@phosphor-icons/react'
+import { Link, useParams } from 'react-router-dom'
+import { Plus, Sparkle, SquaresFour } from '@phosphor-icons/react'
 import { activeFilterCount, type BulkWordsAction, type StoredWord } from '@wortschatz/shared'
 import { useAppSelector } from '../../app/hooks'
 import { PageHeader } from '../../components/ui/PageHeader'
@@ -9,6 +9,7 @@ import {
   useListSectionsQuery,
   useRunWordActionMutation,
 } from '../api/apiSlice'
+import { AiDialog } from '../ai/AiDialog'
 import { FilterBar } from './FilterBar'
 import { FilterSheet } from './FilterSheet'
 import { ScopeRail } from './ScopeRail'
@@ -47,6 +48,7 @@ export default function LibraryPage() {
   const words = pages.words
 
   const [filterSheetOpen, setFilterSheetOpen] = useState(false)
+  const [aiOpen, setAiOpen] = useState(false)
   const [selectMode, setSelectMode] = useState(false)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [status, setStatus] = useState<string | null>(null)
@@ -111,11 +113,27 @@ export default function LibraryPage() {
         title={title}
         description={description}
         actions={
-          !selectMode && words.length > 0 ? (
-            <button type="button" className="btn btn-outline" onClick={() => setSelectMode(true)}>
-              <SquaresFour size={18} />
-              Select
-            </button>
+          !selectMode ? (
+            <>
+              <button type="button" className="btn btn-outline" onClick={() => setAiOpen(true)}>
+                <Sparkle size={18} weight="bold" />
+                Add with AI
+              </button>
+              <Link className="btn btn-primary" to="/words/new">
+                <Plus size={18} weight="bold" />
+                New word
+              </Link>
+              {words.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => setSelectMode(true)}
+                >
+                  <SquaresFour size={18} />
+                  Select
+                </button>
+              )}
+            </>
           ) : undefined
         }
       />
@@ -137,6 +155,16 @@ export default function LibraryPage() {
           onOpenFilters={() => setFilterSheetOpen(true)}
         />
       </div>
+
+      <AiDialog
+        open={aiOpen}
+        onOpenChange={setAiOpen}
+        mode="save"
+        onSaved={() => {
+          pages.reset()
+          setSelected(new Set())
+        }}
+      />
 
       <WordList
         words={words}
