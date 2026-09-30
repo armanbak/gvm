@@ -56,6 +56,14 @@ export function ScopeRail({
             </Link>
           </li>
         ))}
+        <li className="ml-auto">
+          <Link
+            to="/categories"
+            className="chip no-select min-h-9 border border-dashed border-border px-3 text-sm text-muted transition-colors hover:text-text"
+          >
+            Manage
+          </Link>
+        </li>
       </ul>
 
       {activeCategoryId && categorySections.length > 0 && (
