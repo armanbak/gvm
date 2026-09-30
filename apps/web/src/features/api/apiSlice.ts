@@ -1,0 +1,160 @@
+import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
+import type {
+  Category,
+  ListQuery,
+  Section,
+  Settings,
+  StoredWord,
+  User,
+  Word,
+  WordAction,
+  WordActionResult,
+  WordPage,
+} from '@wortschatz/shared'
+import { listQueryParams } from '@wortschatz/shared'
+
+/**
+ * Same-origin in production (the worker serves the SPA and the API), but tests
+ * point it at an absolute URL because node's Request cannot resolve a relative
+ * one against jsdom's location.
+ */
+const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? '/api'
+
+/**
+ * The single RTK Query slice. Everything the app knows about the server goes
+ * through here, so cache tags, the CSRF header and the `/api` base URL live in
+ * exactly one place.
+ */
+export const apiSlice = createApi({
+  reducerPath: 'api',
+  baseQuery: fetchBaseQuery({
+    baseUrl: API_BASE,
+    prepareHeaders: (headers) => {
+      // The worker's CSRF guard rejects mutating requests without it.
+      headers.set('X-Requested-With', 'wortschatz')
+      return headers
+    },
+  }),
+  tagTypes: ['Users', 'Session', 'Categories', 'Sections', 'Words'],
+  endpoints: (builder) => ({
+    /* ---------- account ---------- */
+    listUsers: builder.query<{ users: User[] }, void>({
+      query: () => '/users',
+      providesTags: ['Users'],
+    }),
+    createUser: builder.mutation<{ user: User }, { name: string }>({
+      query: (body) => ({ url: '/users', method: 'POST', body }),
+      invalidatesTags: ['Users', 'Session'],
+    }),
+    loginAs: builder.mutation<{ user: User }, string>({
+      query: (id) => ({ url: `/users/${encodeURIComponent(id)}/login`, method: 'POST' }),
+      invalidatesTags: ['Session', 'Users'],
+    }),
+    getSession: builder.query<{ user: User }, void>({
+      query: () => '/me',
+      providesTags: ['Session'],
+    }),
+    saveSettings: builder.mutation<{ user: User }, Settings>({
+      query: (settings) => ({ url: '/me', method: 'PUT', body: settings }),
+      invalidatesTags: ['Session'],
+    }),
+    deleteAccount: builder.mutation<{ ok: boolean }, { name: string }>({
+      query: (body) => ({ url: '/me', method: 'DELETE', body }),
+      invalidatesTags: ['Users', 'Session'],
+    }),
+    signOut: builder.mutation<{ ok: boolean }, void>({
+      query: () => ({ url: '/me/logout', method: 'POST' }),
+      invalidatesTags: ['Session', 'Users'],
+    }),
+
+    /* ---------- categories and sections ---------- */
+    listCategories: builder.query<{ categories: Category[] }, void>({
+      query: () => '/categories',
+      providesTags: ['Categories'],
+    }),
+    createCategory: builder.mutation<{ category: Category }, { name: string; color: string }>({
+      query: (body) => ({ url: '/categories', method: 'POST', body }),
+      invalidatesTags: ['Categories'],
+    }),
+    updateCategory: builder.mutation<
+      { category: Category },
+      { id: string; name?: string; color?: string; sortOrder?: number }
+    >({
+      query: ({ id, ...patch }) => ({ url: `/categories/${id}`, method: 'PUT', body: patch }),
+      invalidatesTags: ['Categories'],
+    }),
+    deleteCategory: builder.mutation<{ ok: boolean }, string>({
+      query: (id) => ({ url: `/categories/${id}`, method: 'DELETE' }),
+      invalidatesTags: ['Categories', 'Sections'],
+    }),
+    listSections: builder.query<{ sections: Section[] }, void>({
+      query: () => '/sections',
+      providesTags: ['Sections'],
+    }),
+    createSection: builder.mutation<{ section: Section }, { categoryId: string; name: string }>({
+      query: (body) => ({ url: '/sections', method: 'POST', body }),
+      invalidatesTags: ['Sections'],
+    }),
+    updateSection: builder.mutation<
+      { section: Section },
+      { id: string; categoryId?: string; name?: string; sortOrder?: number }
+    >({
+      query: ({ id, ...patch }) => ({ url: `/sections/${id}`, method: 'PUT', body: patch }),
+      invalidatesTags: ['Sections'],
+    }),
+    deleteSection: builder.mutation<{ ok: boolean }, string>({
+      query: (id) => ({ url: `/sections/${id}`, method: 'DELETE' }),
+      invalidatesTags: ['Sections', 'Words'],
+    }),
+
+    /* ---------- words ---------- */
+    listWords: builder.query<WordPage, ListQuery>({
+      query: (query) => ({ url: '/words', params: listQueryParams(query) }),
+      providesTags: ['Words'],
+    }),
+    getWord: builder.query<{ word: StoredWord }, string>({
+      query: (id) => `/words/${encodeURIComponent(id)}`,
+      providesTags: (_result, _error, id) => [{ type: 'Words' as const, id }],
+    }),
+    createWord: builder.mutation<{ word: StoredWord }, { word: Word; sectionIds: string[] }>({
+      query: (body) => ({ url: '/words', method: 'POST', body }),
+      invalidatesTags: ['Words'],
+    }),
+    updateWord: builder.mutation<{ word: StoredWord }, { id: string; word: Word }>({
+      query: ({ id, word }) => ({ url: `/words/${id}`, method: 'PUT', body: word }),
+      invalidatesTags: ['Words'],
+    }),
+    deleteWord: builder.mutation<{ ok: boolean }, string>({
+      query: (id) => ({ url: `/words/${id}`, method: 'DELETE' }),
+      invalidatesTags: ['Words'],
+    }),
+    runWordAction: builder.mutation<WordActionResult, WordAction>({
+      query: (body) => ({ url: '/words/actions', method: 'POST', body }),
+      invalidatesTags: ['Words'],
+    }),
+  }),
+})
+
+export const {
+  useListUsersQuery,
+  useCreateUserMutation,
+  useLoginAsMutation,
+  useGetSessionQuery,
+  useSaveSettingsMutation,
+  useDeleteAccountMutation,
+  useSignOutMutation,
+  useListCategoriesQuery,
+  useCreateCategoryMutation,
+  useUpdateCategoryMutation,
+  useDeleteCategoryMutation,
+  useListSectionsQuery,
+  useCreateSectionMutation,
+  useUpdateSectionMutation,
+  useDeleteSectionMutation,
+  useListWordsQuery,
+  useGetWordQuery,
+  useCreateWordMutation,
+  useUpdateWordMutation,
+  useDeleteWordMutation,
+  useRunWordActionMutation,
+} = apiSlice
