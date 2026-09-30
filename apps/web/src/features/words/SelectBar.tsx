@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import * as Dialog from '@radix-ui/react-dialog'
 import { Star, Trash, X } from '@phosphor-icons/react'
 import type { BulkWordsAction, Category, Section } from '@wortschatz/shared'
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { SectionPicker } from './SectionPicker'
 
 interface SelectBarProps {
@@ -107,9 +107,12 @@ export function SelectBar({
         </button>
       </div>
 
-      <ConfirmDelete
+      <ConfirmDialog
         open={confirmOpen}
-        count={count}
+        title={`Delete ${count} words?`}
+        description="This removes them from your library and from every section. It cannot be undone."
+        confirmLabel="Delete"
+        busy={busy}
         onOpenChange={setConfirmOpen}
         onConfirm={() => {
           setConfirmOpen(false)
@@ -128,46 +131,5 @@ export function SelectBar({
         }}
       />
     </div>
-  )
-}
-
-function ConfirmDelete({
-  open,
-  count,
-  onOpenChange,
-  onConfirm,
-}: {
-  open: boolean
-  count: number
-  onOpenChange: (open: boolean) => void
-  onConfirm: () => void
-}) {
-  return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px]" />
-        <Dialog.Content
-          role="alertdialog"
-          className="fixed left-1/2 top-1/2 z-50 w-[min(420px,92vw)] -translate-x-1/2 -translate-y-1/2 rounded-card border border-border bg-surface p-5 shadow-card focus:outline-none"
-        >
-          <Dialog.Title className="text-lg font-bold">Delete {count} words?</Dialog.Title>
-          <Dialog.Description className="mt-2 text-base text-muted">
-            This removes them from your library and from every section. It cannot be undone.
-          </Dialog.Description>
-          <div className="mt-5 flex gap-2">
-            <button
-              type="button"
-              className="btn btn-outline flex-1"
-              onClick={() => onOpenChange(false)}
-            >
-              Cancel
-            </button>
-            <button type="button" className="btn btn-danger flex-1" onClick={onConfirm}>
-              Delete
-            </button>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
   )
 }

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Trash } from '@phosphor-icons/react'
-import * as Dialog from '@radix-ui/react-dialog'
 import {
   CEFR_LEVELS,
   KNOWN_STATUSES,
@@ -9,6 +8,7 @@ import {
   type Word,
   type WordType,
 } from '@wortschatz/shared'
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { SelectField, TextArea, TextField } from '../../components/ui/FormField'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { SegmentedControl } from '../../components/ui/SegmentedControl'
@@ -215,43 +215,20 @@ export default function WordEditorPage() {
         </button>
       </div>
 
-      <Dialog.Root open={confirmDelete} onOpenChange={setConfirmDelete}>
-        <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px]" />
-          <Dialog.Content
-            role="alertdialog"
-            className="fixed left-1/2 top-1/2 z-50 w-[min(420px,92vw)] -translate-x-1/2 -translate-y-1/2 rounded-card border border-border bg-surface p-5 shadow-card focus:outline-none"
-          >
-            <Dialog.Title className="text-lg font-bold">Delete {draft.lemma}?</Dialog.Title>
-            <Dialog.Description className="mt-2 text-base text-muted">
-              The word, its meanings and its examples are removed from every section. It cannot be
-              undone.
-            </Dialog.Description>
-            <div className="mt-5 flex gap-2">
-              <button
-                type="button"
-                className="btn btn-outline flex-1"
-                onClick={() => setConfirmDelete(false)}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn btn-danger flex-1"
-                disabled={deleteState.isLoading}
-                onClick={() => {
-                  void deleteWord(wordId!)
-                    .unwrap()
-                    .then(() => navigate(from, { replace: true }))
-                    .catch(() => setConfirmDelete(false))
-                }}
-              >
-                {deleteState.isLoading ? 'Deleting…' : 'Delete'}
-              </button>
-            </div>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+      <ConfirmDialog
+        open={confirmDelete}
+        title={`Delete ${draft.lemma}?`}
+        description="The word, its meanings and its examples are removed from every section. It cannot be undone."
+        confirmLabel="Delete"
+        busy={deleteState.isLoading}
+        onOpenChange={setConfirmDelete}
+        onConfirm={() => {
+          void deleteWord(wordId!)
+            .unwrap()
+            .then(() => navigate(from, { replace: true }))
+            .catch(() => setConfirmDelete(false))
+        }}
+      />
     </>
   )
 }
