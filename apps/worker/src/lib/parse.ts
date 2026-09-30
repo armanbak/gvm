@@ -30,3 +30,26 @@ export function readQuery<T>(value: string | null | undefined, schema: z.ZodType
   }
   return result.data
 }
+
+/**
+ * Parses the whole query string with a shared schema. Keys the schema does not
+ * declare are dropped, so an unknown `?foo=bar` never fails the request.
+ */
+export function readQueryObject<T>(
+  params: URLSearchParams,
+  schema: z.ZodType<T>,
+): T {
+  const raw: Record<string, string> = {}
+  for (const [key, value] of params) raw[key] = value
+  const result = schema.safeParse(raw)
+  if (!result.success) {
+    throw badRequest(
+      'Some filters are invalid.',
+      result.error.issues.map((issue) => ({
+        path: issue.path.map(String).join('.') || '(root)',
+        message: issue.message,
+      })),
+    )
+  }
+  return result.data
+}

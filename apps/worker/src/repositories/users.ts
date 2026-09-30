@@ -1,7 +1,7 @@
 import { eq, inArray } from 'drizzle-orm'
 import { DEFAULT_SETTINGS, settingsSchema, type Settings } from '@wortschatz/shared'
 import { ulid, nowIso } from '../lib/ids'
-import { getDb, type Db } from './db'
+import { getDb, runBatch, type Db } from './db'
 import * as t from './schema'
 import type { WorkerEnv } from '../types'
 
@@ -85,7 +85,7 @@ export async function updateSettings(
 export async function deleteUser(db: Db, id: string): Promise<void> {
   const owned = await db.select({ id: t.words.id }).from(t.words).where(eq(t.words.userId, id))
   const wordIds = owned.map((row) => row.id)
-  await db.batch([
+  await runBatch(db, [
     db.delete(t.wordsFts).where(inArray(t.wordsFts.wordId, wordIds.length ? wordIds : ['__none__'])),
     db.delete(t.examples).where(eq(t.examples.userId, id)),
     db.delete(t.meanings).where(eq(t.meanings.userId, id)),

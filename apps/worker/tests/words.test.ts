@@ -1,0 +1,204 @@
+import { describe, expect, it } from 'vitest'
+import {
+  createCategory,
+  createSection,
+  createWord,
+  del,
+  get,
+  json,
+  post,
+  put,
+  sampleWord,
+  signUp,
+} from './helpers'
+
+
+interface Stored {
+  id: string
+  lemma: string
+  type: string
+  isImportant: boolean
+  knownStatus: string
+  sectionIds: string[]
+  meanings: { isMain: boolean; examples: unknown[] }[]
+}
+interface Page {
+  words: Stored[]
+  nextCursor: string | null
+}
+
+const wordAt = async (path: string, cookie: string) => json<{ word: Stored }>(await get(path, cookie))
+const listAt = async (path: string, cookie: string) => json<Page>(await get(path, cookie))
+
+const verbDetails = {
+  mainVerb: 'gehen',
+  praeteritum: 'ging',
+  partizipPerfekt: 'gegangen',
+  auxiliary: 'sein',
+  isReflexive: false,
+  reflexiveCase: null,
+  isSeparable: false,
+}
+
+describe('word creation', () => {
+  it('stores meanings, examples and the section link', async () => {
+    const cookie = await signUp('Writer')
+    const category = await createCategory(cookie, 'Alltag')
+    const section = await createSection(cookie, category.id, 'Begriffe')
+    const created = await createWord(cookie, sampleWord('der Bahnhof'), [section.id])
+
+    expect(created.sectionIds).toEqual([section.id])
+    const stored = await wordAt(`/api/words/${created.id}`, cookie)
+    expect(stored.word.lemma).toBe('der Bahnhof')
+    expect(stored.word.meanings).toHaveLength(1)
+    expect(stored.word.meanings[0]!.examples).toHaveLength(2)
+    expect(stored.word.meanings[0]!.isMain).toBe(true)
+  })
+
+  it('rejects two main meanings, verb details on a noun and one example', async () => {
+    const cookie = await signUp('Validator')
+
+    const twoMain = sampleWord('der Hund')
+    twoMain.meanings.push({ ...twoMain.meanings[0]!, isMain: true })
+    expect((await post('/api/words', { word: twoMain }, { cookie })).status).toBe(400)
+
+    const wrongDetails = sampleWord('gehen', { type: 'verb' })
+    expect((await post('/api/words', { word: wrongDetails }, { cookie })).status).toBe(400)
+
+    const thin = sampleWord('das Buch')
+    thin.meanings[0]!.examples.pop()
+    expect((await post('/api/words', { word: thin }, { cookie })).status).toBe(400)
+  })
+
+  it('refuses a section the user does not own', async () => {
+    const cookie = await signUp('ForeignLink')
+    const stranger = await signUp('StrangerSection')
+    const theirs = await createCategory(stranger, 'NichtMeins')
+    const theirSection = await createSection(stranger, theirs.id, 'Fremd')
+
+    const res = await post(
+      '/api/words',
+      { word: sampleWord('der Fremd'), sectionIds: [theirSection.id] },
+      { cookie },
+    )
+    expect(res.status).toBe(404)
+  })
+})
+
+describe('library list', () => {
+  async function seed() {
+    const cookie = await signUp('Librarian')
+    const words = {
+      important: await createWord(
+        cookie,
+        sampleWord('der Bahnhof', { isImportant: true, cefrLevel: 'A1' }),
+      ),
+      die: await createWord(
+        cookie,
+        sampleWord('die Tasche', { cefrLevel: 'B1', details: { article: 'die', plural: 'die Taschen', genitive: null } }),
+      ),
+      verb: await createWord(
+        cookie,
+        sampleWord('gehen', { type: 'verb', cefrLevel: 'A2', details: verbDetails }),
+      ),
+      multi: await createWord(cookie, {
+        ...sampleWord('die Nacht', {
+          details: { article: 'die', plural: 'die Nächte', genitive: null },
+        }),
+        meanings: [
+          ...sampleWord('die Nacht').meanings,
+          { ...sampleWord('die Nacht').meanings[0]!, isMain: false, persian: 'شب' },
+        ],
+      }),
+    }
+    return { cookie, words }
+  }
+
+  it('filters by type, article, importance, CEFR and multi-meaning', async () => {
+    const { cookie, words } = await seed()
+
+    const verbs = await listAt('/api/words?type=verb', cookie)
+    expect(verbs.words.map((w) => w.lemma)).toEqual(['gehen'])
+
+    const feminine = await listAt('/api/words?article=die', cookie)
+    expect(feminine.words.map((w) => w.lemma).sort()).toEqual(['die Nacht', 'die Tasche'])
+
+    const starred = await listAt('/api/words?important=1', cookie)
+    expect(starred.words.map((w) => w.lemma)).toEqual(['der Bahnhof'])
+
+    const a2 = await listAt('/api/words?cefr=A2', cookie)
+    expect(a2.words.map((w) => w.lemma)).toEqual(['gehen'])
+
+    const both = await listAt('/api/words?type=noun&important=1', cookie)
+    expect(both.words.map((w) => w.lemma)).toEqual(['der Bahnhof'])
+
+    const multi = await listAt('/api/words?multi=1', cookie)
+    expect(multi.words.map((w) => w.lemma)).toEqual(['die Nacht'])
+    expect(words.multi.meanings).toHaveLength(2)
+  })
+
+  it('paginates with a cursor', async () => {
+    const { cookie } = await seed()
+    const first = await listAt('/api/words?limit=3', cookie)
+    expect(first.words).toHaveLength(3)
+    expect(first.nextCursor).toBe('3')
+
+    const second = await listAt('/api/words?limit=3&cursor=3', cookie)
+    expect(second.words).toHaveLength(1)
+    expect(second.nextCursor).toBeNull()
+
+    const truncated = await listAt('/api/words?limit=2', cookie)
+    expect(truncated.words).toHaveLength(2)
+    expect(truncated.nextCursor).toBe('2')
+  })
+
+  it('searches through the FTS index, prefix-first', async () => {
+    const { cookie } = await seed()
+
+    const prefix = await listAt('/api/words?q=bahnh', cookie)
+    expect(prefix.words.map((w) => w.lemma)).toEqual(['der Bahnhof'])
+
+    const german = await listAt('/api/words?q=tasche', cookie)
+    expect(german.words.map((w) => w.lemma)).toEqual(['die Tasche'])
+
+    expect((await listAt('/api/words?q=zzzzz', cookie)).words).toHaveLength(0)
+    expect((await listAt('/api/words?q=%2a%2a%2a', cookie)).words).toHaveLength(0)
+  })
+})
+
+describe('word updates and deletion', () => {
+  it('rewrites meanings and reindexes the search row', async () => {
+    const cookie = await signUp('Editor')
+    const created = await createWord(cookie, sampleWord('der Apfel'))
+
+    const rewritten = sampleWord('die Gabel', {
+      type: 'noun',
+      details: { article: 'die', plural: 'die Gabeln', genitive: null },
+    })
+    rewritten.meanings.push({ ...rewritten.meanings[0]!, isMain: false, persian: 'چنگال‌ها' })
+
+    const response = await put(`/api/words/${created.id}`, rewritten, { cookie })
+    expect(response.status).toBe(200)
+
+    const stored = await wordAt(`/api/words/${created.id}`, cookie)
+    expect(stored.word.lemma).toBe('die Gabel')
+    expect(stored.word.meanings).toHaveLength(2)
+    expect(stored.word.meanings.filter((m) => m.isMain)).toHaveLength(1)
+
+    expect((await listAt('/api/words?q=apfel', cookie)).words).toHaveLength(0)
+    expect((await listAt('/api/words?q=gabel', cookie)).words.map((w) => w.lemma)).toEqual([
+      'die Gabel',
+    ])
+  })
+
+  it('drops the word and its search row on delete', async () => {
+    const cookie = await signUp('Deleter')
+    const created = await createWord(cookie, sampleWord('der Loffel'))
+    expect((await listAt('/api/words?q=loffel', cookie)).words).toHaveLength(1)
+
+    expect((await del(`/api/words/${created.id}`, undefined, { cookie })).status).toBe(200)
+    expect((await get(`/api/words/${created.id}`, cookie)).status).toBe(404)
+    expect((await listAt('/api/words?q=loffel', cookie)).words).toHaveLength(0)
+    expect((await del(`/api/words/${created.id}`, undefined, { cookie })).status).toBe(404)
+  })
+})

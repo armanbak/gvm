@@ -1,30 +1,5 @@
-import { SELF } from 'cloudflare:test'
 import { describe, expect, it } from 'vitest'
-
-const JSON_HEADERS = {
-  'Content-Type': 'application/json',
-  'X-Requested-With': 'wortschatz',
-}
-
-async function post(path: string, body: unknown, headers: Record<string, string> = JSON_HEADERS) {
-  return SELF.fetch(`http://localhost${path}`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body),
-  })
-}
-
-async function get(path: string, cookie?: string) {
-  return SELF.fetch(`http://localhost${path}`, {
-    headers: cookie ? { Cookie: cookie } : {},
-  })
-}
-
-function sessionCookie(response: Response): string {
-  const raw = response.headers.get('set-cookie')
-  if (!raw) throw new Error('Expected a Set-Cookie header')
-  return raw.split(';')[0]!
-}
+import { get, json, post, request, sessionCookie } from './helpers'
 
 describe('health and security headers', () => {
   it('answers /api/health with no-store', async () => {
@@ -77,17 +52,16 @@ describe('sessions', () => {
   })
 
   it('requires the custom CSRF header on mutating requests', async () => {
-    const res = await post('/api/users', { name: 'NoHeader' }, { 'Content-Type': 'application/json' })
+    const res = await post('/api/users', { name: 'NoHeader' }, {
+      headers: { 'Content-Type': 'application/json' },
+    })
     expect(res.status).toBe(403)
   })
 
   it('signs out by clearing the cookie', async () => {
     const created = await post('/api/users', { name: 'Nima' })
     const cookie = sessionCookie(created)
-    const out = await SELF.fetch('http://localhost/api/me/logout', {
-      method: 'POST',
-      headers: { ...JSON_HEADERS, Cookie: cookie },
-    })
+    const out = await request('/api/me/logout', { method: 'POST', cookie })
     expect(out.status).toBe(200)
     expect(out.headers.get('set-cookie')).toContain('Max-Age=0')
   })
@@ -101,46 +75,37 @@ describe('sessions', () => {
 describe('per-user isolation', () => {
   it('never lets one user read or delete another account', async () => {
     const a = sessionCookie(await post('/api/users', { name: 'UserA' }))
-    const b = (await post('/api/users', { name: 'UserB' })).headers.get('set-cookie')!.split(';')[0]!
+    const b = sessionCookie(await post('/api/users', { name: 'UserB' }))
 
-    const bProfile = await SELF.fetch('http://localhost/api/me', { headers: { Cookie: b } })
-    const bUser = ((await bProfile.json()) as { user: { id: string; name: string } }).user
-    expect(bUser.name).toBe('UserB')
+    const bProfile = await get('/api/me', b)
+    const bUser = await json<{ user: { id: string; name: string } }>(bProfile)
+    expect(bUser.user.name).toBe('UserB')
 
     // User A's session cannot address User B's account: the delete requires the
     // signed-in user's own name, so this must fail and leave B intact.
-    const attack = await SELF.fetch('http://localhost/api/me', {
-      method: 'DELETE',
-      headers: { ...JSON_HEADERS, Cookie: a },
-      body: JSON.stringify({ name: 'UserB' }),
-    })
+    const attack = await request('/api/me', { method: 'DELETE', cookie: a, body: { name: 'UserB' } })
     expect(attack.status).toBe(409)
 
-    const stillThere = await SELF.fetch('http://localhost/api/me', { headers: { Cookie: b } })
-    expect(stillThere.status).toBe(200)
+    expect((await get('/api/me', b)).status).toBe(200)
   })
 
   it('updates settings only for the signed-in user', async () => {
     const a = sessionCookie(await post('/api/users', { name: 'Alpha' }))
     const b = sessionCookie(await post('/api/users', { name: 'Beta' }))
 
-    await SELF.fetch('http://localhost/api/me', {
+    await request('/api/me', {
       method: 'PUT',
-      headers: { ...JSON_HEADERS, Cookie: a },
-      body: JSON.stringify({
+      cookie: a,
+      body: {
         theme: 'dark',
         showPersian: false,
         defaultModel: 'gemini-3.7-flash',
         askForProofread: true,
-      }),
+      },
     })
 
-    const afterA = (await (await get('/api/me', a)).json()) as {
-      user: { settings: { theme: string } }
-    }
-    const afterB = (await (await get('/api/me', b)).json()) as {
-      user: { settings: { theme: string } }
-    }
+    const afterA = await json<{ user: { settings: { theme: string } } }>(await get('/api/me', a))
+    const afterB = await json<{ user: { settings: { theme: string } } }>(await get('/api/me', b))
     expect(afterA.user.settings.theme).toBe('dark')
     expect(afterB.user.settings.theme).toBe('system')
   })
@@ -148,14 +113,10 @@ describe('per-user isolation', () => {
   it('deletes the account and drops the session', async () => {
     const res = await post('/api/users', { name: 'Temp' })
     const cookie = sessionCookie(res)
-    const del = await SELF.fetch('http://localhost/api/me', {
-      method: 'DELETE',
-      headers: { ...JSON_HEADERS, Cookie: cookie },
-      body: JSON.stringify({ name: 'Temp' }),
-    })
+    const del = await request('/api/me', { method: 'DELETE', cookie, body: { name: 'Temp' } })
     expect(del.status).toBe(200)
     expect((await get('/api/me', cookie)).status).toBe(401)
-    const list = (await (await get('/api/users')).json()) as { users: { name: string }[] }
+    const list = await json<{ users: { name: string }[] }>(await get('/api/users'))
     expect(list.users.some((u) => u.name === 'Temp')).toBe(false)
   })
 })

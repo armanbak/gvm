@@ -1,0 +1,38 @@
+import type { Word } from '@wortschatz/shared'
+
+/** Denormalised text stored in the `words_fts` shadow table for one word. */
+export interface FtsText {
+  lemma: string
+  persian: string
+  german: string
+  examples: string
+}
+
+/** Flattens a word into the four searchable columns the FTS index carries. */
+export function buildFtsText(word: Word): FtsText {
+  return {
+    lemma: word.lemma,
+    persian: word.meanings.map((m) => m.persian).join(' '),
+    german: word.meanings.map((m) => m.germanExplanation).join(' '),
+    examples: word.meanings
+      .flatMap((m) => m.examples)
+      .map((e) => `${e.german} ${e.persian}`)
+      .join(' '),
+  }
+}
+
+const NON_WORD = /[^\p{L}\p{N}]+/gu
+const MAX_TOKENS = 8
+
+/**
+ * Turns user input into a safe FTS5 MATCH expression: punctuation is dropped,
+ * tokens are ANDed, and the final token gets a `*` so "bahn" finds "Bahnhof".
+ * Returns `null` when the query has no searchable characters at all.
+ */
+export function toFtsQuery(input: string): string | null {
+  const tokens = input.toLowerCase().split(NON_WORD).filter(Boolean).slice(0, MAX_TOKENS)
+  if (!tokens.length) return null
+  return tokens
+    .map((token, index) => (index === tokens.length - 1 ? `${token}*` : token))
+    .join(' AND ')
+}

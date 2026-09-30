@@ -1,8 +1,11 @@
 import { Hono } from 'hono'
 import { csrfGuard } from '../middleware/guards'
 import { sessionMiddleware } from '../middleware/session'
+import { categoriesRoutes } from './categories'
 import { meRoutes } from './me'
+import { sectionsRoutes } from './sections'
 import { usersRoutes } from './users'
+import { wordsRoutes } from './words'
 import type { AppEnv } from '../types'
 
 /** Version 1 of the API. Route modules are mounted here as phases land. */
@@ -17,3 +20,6 @@ api.get('/health', (c) =>
 
 api.route('/users', usersRoutes)
 api.route('/me', meRoutes)
+api.route('/categories', categoriesRoutes)
+api.route('/sections', sectionsRoutes)
+api.route('/words', wordsRoutes)
