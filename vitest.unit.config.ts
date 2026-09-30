@@ -9,6 +9,7 @@ export default defineConfig({
   plugins: [react()],
   test: {
     name: 'unit',
+    env: { VITE_API_BASE: 'http://localhost/api' },
     environment: 'node',
     include: ['shared/**/*.test.ts', 'apps/web/src/**/*.test.ts', 'apps/worker/src/**/*.test.ts'],
     passWithNoTests: true,
