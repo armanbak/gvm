@@ -1,0 +1,161 @@
+/*
+ * Self-hosted fonts. The two 400 faces are the ones preloaded by index.html, so
+ * their `src` points at the stable `/fonts/...` copies; every other weight comes
+ * from the @fontsource packages and is only fetched when it is first used.
+ */
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/inter-latin-400.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Vazirmatn';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/vazirmatn-arabic-400.woff2') format('woff2');
+  unicode-range:
+    U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E,
+    U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
+}
+
+/* ---------------------------------------------------------------- palette */
+
+:root {
+  color-scheme: light;
+
+  --bg: #f6f4ef;
+  --surface: #ffffff;
+  --surface-2: #fbfaf7;
+  --border: #e7e3da;
+
+  --text: #1e2230;
+  --text-muted: #686d7d;
+
+  --accent: #5563c1;
+  --accent-soft: #e9ecfa;
+  --accent-strong: #4451ab;
+  --on-accent: #ffffff;
+
+  --der: #4c7bd9;
+  --der-soft: #e6eefb;
+  --der-strong: #345eb0;
+  --die: #d4607a;
+  --die-soft: #fbe8ed;
+  --die-strong: #a84056;
+  --das: #4fae86;
+  --das-soft: #e4f4ec;
+  --das-strong: #257455;
+
+  --success: #4fae86;
+  --success-strong: #257455;
+  --success-soft: #e4f4ec;
+  --danger: #d4607a;
+  --danger-strong: #a84056;
+  --danger-soft: #fbe8ed;
+  --warning: #d9a441;
+  --warning-strong: #856317;
+  --warning-soft: #faf1de;
+  --star: #e0a93b;
+
+  --card-shadow: 0 1px 2px rgba(20, 22, 30, 0.05), 0 4px 16px rgba(20, 22, 30, 0.04);
+  --focus-ring: #5563c1;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg: #14161c;
+  --surface: #1c1f27;
+  --surface-2: #222632;
+  --border: #2c3140;
+
+  --text: #eceef4;
+  --text-muted: #9aa0b2;
+
+  --accent: #8a96e8;
+  --accent-soft: #262b4a;
+  --accent-strong: #9aa4ee;
+  --on-accent: #14161c;
+
+  --der: #7ea2ec;
+  --der-soft: rgba(126, 162, 236, 0.18);
+  --der-strong: #7ea2ec;
+  --die: #e58aa0;
+  --die-soft: rgba(229, 138, 160, 0.18);
+  --die-strong: #e58aa0;
+  --das: #77c9a4;
+  --das-soft: rgba(119, 201, 164, 0.18);
+  --das-strong: #77c9a4;
+
+  --success: #77c9a4;
+  --success-strong: #77c9a4;
+  --success-soft: rgba(119, 201, 164, 0.16);
+  --danger: #e58aa0;
+  --danger-strong: #e58aa0;
+  --danger-soft: rgba(229, 138, 160, 0.16);
+  --warning: #e0b661;
+  --warning-strong: #e0b661;
+  --warning-soft: rgba(224, 182, 97, 0.16);
+  --star: #e5b85a;
+
+  --card-shadow: none;
+  --focus-ring: #8a96e8;
+}
+
+/* Eight muted category presets, light and dark variants. */
+[data-cat='slate'] {
+  --cat: #64748b;
+}
+[data-cat='indigo'] {
+  --cat: #5563c1;
+}
+[data-cat='teal'] {
+  --cat: #3f9e9e;
+}
+[data-cat='sage'] {
+  --cat: #7a9a6b;
+}
+[data-cat='sand'] {
+  --cat: #a8834a;
+}
+[data-cat='clay'] {
+  --cat: #b4705a;
+}
+[data-cat='rose'] {
+  --cat: #d4607a;
+}
+[data-cat='plum'] {
+  --cat: #8e6bae;
+}
+[data-theme='dark'][data-cat='slate'] {
+  --cat: #94a3b8;
+}
+[data-theme='dark'][data-cat='indigo'] {
+  --cat: #8a96e8;
+}
+[data-theme='dark'][data-cat='teal'] {
+  --cat: #6fc9c4;
+}
+[data-theme='dark'][data-cat='sage'] {
+  --cat: #a3c295;
+}
+[data-theme='dark'][data-cat='sand'] {
+  --cat: #cfa96b;
+}
+[data-theme='dark'][data-cat='clay'] {
+  --cat: #d1947e;
+}
+[data-theme='dark'][data-cat='rose'] {
+  --cat: #e58aa0;
+}
+[data-theme='dark'][data-cat='plum'] {
+  --cat: #ae8dd0;
+}

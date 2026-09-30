@@ -1,0 +1,149 @@
+/**
+ * Quiz question builders shared by the UI and the unit tests. Wrong options are
+ * always taken from real data (other verbs' actual prepositions), never invented.
+ */
+import type { Article } from './constants'
+import { ARTICLES } from './constants'
+import type { StoredWord } from './schemas'
+
+export type Rng = () => number
+
+/** Deterministic Fisher-Yates so tests can inject a seeded rng. */
+export function shuffle<T>(items: T[], rng: Rng = Math.random): T[] {
+  const out = [...items]
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1))
+    const a = out[i]!
+    const b = out[j]!
+    out[i] = b
+    out[j] = a
+  }
+  return out
+}
+
+export interface ArticleQuestion {
+  kind: 'article'
+  wordId: string
+  lemma: string
+  correct: Article
+  options: Article[]
+}
+
+/** Article quiz: every question offers der/die/das, shuffled. */
+export function buildArticleQuestions(
+  words: StoredWord[],
+  count: number,
+  rng: Rng = Math.random,
+): ArticleQuestion[] {
+  const nouns = words.filter((w) => w.type === 'noun')
+  return shuffle(nouns, rng)
+    .slice(0, count)
+    .map((w) => ({
+      kind: 'article' as const,
+      wordId: w.id,
+      lemma: w.lemma,
+      correct: w.details.article,
+      options: shuffle([...ARTICLES], rng),
+    }))
+}
+
+export interface VerbPrepSource {
+  wordId: string
+  meaningId: string
+  lemma: string
+  preposition: string
+  prepositionCase: 'akkusativ' | 'dativ'
+  examples: string[]
+}
+
+export interface VerbPrepQuestion {
+  kind: 'verbprep'
+  wordId: string
+  meaningId: string
+  lemma: string
+  sentence: string
+  correct: string
+  options: string[]
+}
+
+export function formatPrepOption(preposition: string, prepCase: 'akkusativ' | 'dativ'): string {
+  return `${preposition} + ${prepCase === 'akkusativ' ? 'Akkusativ' : 'Dativ'}`
+}
+
+/** Replaces the first standalone occurrence of the preposition with a blank. */
+export function blankPreposition(sentence: string, preposition: string): string | null {
+  const tokens = sentence.split(/(\s+)/)
+  let found = false
+  const out = tokens.map((token) => {
+    if (found || /^\s+$/.test(token)) return token
+    const bare = token.replace(/[,;.!?]+$/g, '')
+    if (bare.toLowerCase() === preposition.toLowerCase()) {
+      found = true
+      return '____'
+    }
+    return token
+  })
+  return found ? out.join('') : null
+}
+
+/**
+ * Verb + preposition quiz. Only meanings with a real preposition participate, and
+ * every distractor is another verb's real preposition/case pair.
+ */
+export function buildVerbPrepQuestions(
+  items: VerbPrepSource[],
+  count: number,
+  rng: Rng = Math.random,
+): VerbPrepQuestion[] {
+  const pool = [...new Set(items.map((i) => formatPrepOption(i.preposition, i.prepositionCase)))]
+  const questions: VerbPrepQuestion[] = []
+  for (const item of shuffle(items, rng)) {
+    if (questions.length >= count) break
+    const correct = formatPrepOption(item.preposition, item.prepositionCase)
+    const distractors = shuffle(
+      pool.filter((option) => option !== correct),
+      rng,
+    ).slice(0, 3)
+    if (distractors.length === 0) continue
+    const sentence = firstBlankedExample(item.examples, item.preposition)
+    if (!sentence) continue
+    questions.push({
+      kind: 'verbprep',
+      wordId: item.wordId,
+      meaningId: item.meaningId,
+      lemma: item.lemma,
+      sentence,
+      correct,
+      options: shuffle([correct, ...distractors], rng),
+    })
+  }
+  return questions
+}
+
+function firstBlankedExample(examples: string[], preposition: string): string | null {
+  for (const example of examples) {
+    const blanked = blankPreposition(example, preposition)
+    if (blanked) return blanked
+  }
+  return null
+}
+
+/** Extracts the verb+preposition sources the quiz is built from. */
+export function verbPrepSources(words: StoredWord[]): VerbPrepSource[] {
+  const out: VerbPrepSource[] = []
+  for (const word of words) {
+    if (word.type !== 'verb') continue
+    word.meanings.forEach((meaning, index) => {
+      if (!meaning.preposition || !meaning.prepositionCase) return
+      out.push({
+        wordId: word.id,
+        meaningId: `${word.id}:${index}`,
+        lemma: word.lemma,
+        preposition: meaning.preposition,
+        prepositionCase: meaning.prepositionCase,
+        examples: meaning.examples.map((e) => e.german),
+      })
+    })
+  }
+  return out
+}

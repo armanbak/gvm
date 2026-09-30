@@ -1,0 +1,7 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["vitest.unit.config.ts", "vitest.web.config.ts", "vitest.worker.config.ts"]
+}

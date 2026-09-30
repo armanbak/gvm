@@ -1,0 +1,4 @@
+# Copy this file to `.dev.vars` for local development.
+# Comma-separated list of Gemini API keys. The worker picks one uniformly at random
+# per request and never exposes it to the browser.
+GEMINI_API_KEYS=AIzaSy...example-key-1,AIzaSy...example-key-2

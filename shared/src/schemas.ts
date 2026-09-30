@@ -1,0 +1,234 @@
+/**
+ * Single source of truth for every data shape in Wortschatz. The web app and the
+ * worker both import these schemas, so client-side validation errors and
+ * server-side validation errors are literally the same code path.
+ */
+import { z } from 'zod'
+import {
+  ARTICLES,
+  AUXILIARIES,
+  CATEGORY_COLOR_KEYS,
+  CEFR_LEVELS,
+  KNOWN_STATUSES,
+  PREPOSITION_CASES,
+  REGISTERS,
+  type WordType,
+  WORD_TYPES,
+} from './constants'
+
+/** Short opaque ids (ULIDs are 26 chars; we allow any stable string id). */
+export const idSchema = z.string().min(1).max(64)
+
+export const text = (max: number, min = 1) => z.string().trim().min(min).max(max)
+
+export const nullableText = (max: number) => z.string().trim().max(max).nullable()
+
+export const exampleSchema = z.object({
+  german: text(300),
+  persian: text(300),
+})
+export type Example = z.infer<typeof exampleSchema>
+
+export const meaningSchema = z
+  .object({
+    persian: text(300),
+    germanExplanation: text(600),
+    persianNote: nullableText(600),
+    preposition: text(30).nullable(),
+    prepositionCase: z.enum(PREPOSITION_CASES).nullable(),
+    isMain: z.boolean(),
+    examples: z.array(exampleSchema).min(2).max(8),
+  })
+  .superRefine((m, ctx) => {
+    if (m.preposition === null && m.prepositionCase !== null) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['prepositionCase'],
+        message: 'A case can only be set together with a preposition.',
+      })
+    }
+    if (m.preposition !== null && m.prepositionCase === null) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['prepositionCase'],
+        message: 'Choose accusative or dative for this preposition.',
+      })
+    }
+  })
+export type Meaning = z.infer<typeof meaningSchema>
+
+/* ---------- type specific details (stored in `details_json`) ---------- */
+
+export const nounDetailsSchema = z.object({
+  article: z.enum(ARTICLES),
+  plural: text(80),
+  genitive: nullableText(80),
+})
+export type NounDetails = z.infer<typeof nounDetailsSchema>
+
+export const verbDetailsSchema = z.object({
+  mainVerb: text(80),
+  praeteritum: text(80),
+  partizipPerfekt: text(80),
+  auxiliary: z.enum(AUXILIARIES),
+  isReflexive: z.boolean(),
+  reflexiveCase: z.enum(PREPOSITION_CASES).nullable(),
+  isSeparable: z.boolean(),
+})
+export type VerbDetails = z.infer<typeof verbDetailsSchema>
+
+export const adjectiveDetailsSchema = z.object({
+  comparative: nullableText(80),
+  superlative: nullableText(80),
+  opposite: nullableText(80),
+})
+export type AdjectiveDetails = z.infer<typeof adjectiveDetailsSchema>
+
+export const registerDetailsSchema = z.object({
+  register: z.enum(REGISTERS),
+  usageNote: nullableText(300),
+})
+export type RegisterDetails = z.infer<typeof registerDetailsSchema>
+
+/* ---------- word (discriminated on `type` so bad details are rejected) ---------- */
+
+const wordShape = {
+  lemma: text(120),
+  cefrLevel: z.enum(CEFR_LEVELS).nullable(),
+  isImportant: z.boolean(),
+  knownStatus: z.enum(KNOWN_STATUSES),
+  notes: nullableText(2000),
+  meanings: z.array(meaningSchema).min(1).max(6),
+}
+
+const wordVariants = z.discriminatedUnion('type', [
+  z.object({ ...wordShape, type: z.literal('noun'), details: nounDetailsSchema }),
+  z.object({ ...wordShape, type: z.literal('verb'), details: verbDetailsSchema }),
+  z.object({ ...wordShape, type: z.literal('adjective'), details: adjectiveDetailsSchema }),
+  z.object({ ...wordShape, type: z.literal('phrase'), details: registerDetailsSchema }),
+  z.object({ ...wordShape, type: z.literal('adverb'), details: registerDetailsSchema }),
+  z.object({ ...wordShape, type: z.literal('other'), details: registerDetailsSchema }),
+])
+
+/** Enforces the "exactly one main meaning" rule on top of the per-meaning rules. */
+export const wordSchema = wordVariants.superRefine((w, ctx) => {
+  const mainCount = w.meanings.filter((m) => m.isMain).length
+  if (mainCount !== 1) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['meanings'],
+      message: 'Exactly one meaning must be marked as the main meaning.',
+    })
+  }
+  w.meanings.forEach((m, i) => {
+    if (m.examples.length < 2) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['meanings', i, 'examples'],
+        message: 'Every meaning needs at least 2 examples.',
+      })
+    }
+  })
+})
+export type Word = z.infer<typeof wordSchema>
+export type WordTypeVariant = Word['type']
+
+/** A persisted word as returned by the API: identity, timestamps and section links. */
+export type StoredWord = Word & {
+  id: string
+  createdAt: string
+  updatedAt: string
+  sectionIds: string[]
+}
+
+export function detailsSchemaFor(type: WordType) {
+  switch (type) {
+    case 'noun':
+      return nounDetailsSchema
+    case 'verb':
+      return verbDetailsSchema
+    case 'adjective':
+      return adjectiveDetailsSchema
+    default:
+      return registerDetailsSchema
+  }
+}
+
+/* ---------- taxonomy ---------- */
+
+export const categorySchema = z.object({
+  id: idSchema,
+  name: text(60),
+  color: z.enum(CATEGORY_COLOR_KEYS),
+  sortOrder: z.number().int(),
+  createdAt: z.string().optional(),
+  updatedAt: z.string().optional(),
+})
+export type Category = z.infer<typeof categorySchema>
+
+export const sectionSchema = z.object({
+  id: idSchema,
+  categoryId: idSchema,
+  name: text(60),
+  sortOrder: z.number().int(),
+  createdAt: z.string().optional(),
+  updatedAt: z.string().optional(),
+})
+export type Section = z.infer<typeof sectionSchema>
+
+/* ---------- users and settings ---------- */
+
+export const userNameSchema = text(30, 2)
+
+export const themeSchema = z.enum(['light', 'dark', 'system'])
+
+export const settingsSchema = z.object({
+  theme: themeSchema,
+  showPersian: z.boolean(),
+  defaultModel: z.string().max(80),
+  askForProofread: z.boolean(),
+})
+
+export const createUserSchema = z.object({ name: userNameSchema })
+
+export const userSchema = z.object({
+  name: userNameSchema,
+  settings: settingsSchema,
+  createdAt: z.string().optional(),
+})
+
+/* ---------- API envelopes ---------- */
+
+export const paginationSchema = z.object({
+  cursor: z.string().max(64).optional(),
+  limit: z.number().int().min(1).max(200).default(50),
+})
+
+export const sectionWordsActionSchema = z.object({
+  action: z.enum(['move', 'copy', 'remove']),
+  wordIds: z.array(idSchema).min(1).max(500),
+  targetSectionId: idSchema.optional(),
+  currentSectionId: idSchema.optional(),
+})
+export type SectionWordsAction = z.infer<typeof sectionWordsActionSchema>
+
+export const bulkWordsActionSchema = z.object({
+  action: z.enum([
+    'markImportant',
+    'unmarkImportant',
+    'markKnown',
+    'markUnknown',
+    'deleteAll',
+    'smartDelete',
+    'move',
+    'copy',
+    'removeFromSection',
+  ]),
+  wordIds: z.array(idSchema).min(1).max(500),
+  targetSectionId: idSchema.optional(),
+  currentSectionId: idSchema.optional(),
+})
+export type BulkWordsAction = z.infer<typeof bulkWordsActionSchema>
+
+export const wordTypeFilterSchema = z.enum([...WORD_TYPES, 'all'])
+export type WordTypeFilter = z.infer<typeof wordTypeFilterSchema>
