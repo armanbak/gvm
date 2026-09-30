@@ -205,3 +205,42 @@ export const AI_TASKS = [
   'verify',
 ] as const
 export type AiTaskName = (typeof AI_TASKS)[number]
+
+/**
+ * What the browser may ask the worker to run. Each task declares the fields it
+ * needs, so an empty `POST /api/ai` fails here rather than in the model.
+ */
+export const aiRequestSchema = z
+  .object({
+    task: z.enum(AI_TASKS),
+    model: z.string().max(80).optional(),
+    words: z.array(z.string().min(1).max(120)).max(20).optional(),
+    lemma: z.string().max(120).optional(),
+    type: z.enum(WORD_TYPES).optional(),
+    hint: z.string().max(600).optional(),
+    selection: z.string().max(600).optional(),
+    context: z.string().max(600).optional(),
+    entries: z.unknown().optional(),
+  })
+  .superRefine((value, ctx) => {
+    const needs = (ok: boolean, message: string, path: string) => {
+      if (!ok) ctx.addIssue({ code: 'custom', path: [path], message })
+    }
+    if (value.task === 'generate') {
+      needs((value.words ?? []).length > 0, 'At least one word is required.', 'words')
+    }
+    if (
+      value.task === 'regenerate' ||
+      value.task === 'derive_noun_from_verb' ||
+      value.task === 'derive_verb_from_noun'
+    ) {
+      needs(Boolean(value.lemma?.trim()), 'A lemma is required.', 'lemma')
+    }
+    if (value.task === 'meaning_for_selection') {
+      needs(Boolean(value.selection?.trim()), 'A selection is required.', 'selection')
+    }
+    if (value.task === 'verify') {
+      needs(value.entries !== undefined, 'Entries are required.', 'entries')
+    }
+  })
+export type AiRequest = z.infer<typeof aiRequestSchema>
