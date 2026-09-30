@@ -185,3 +185,29 @@ brief was ambiguous, the simplest sensible option was taken and recorded here.
 - **Word cards are not links yet**: opening a word belongs with the editor, and a
   card that looks tappable but only renders a list would be a dead affordance.
   The star and the known toggle are live, so the card already does real work.
+
+## Word editor (web)
+
+- **The client validates with the worker's own schema**: `validate()` runs
+  `wordSchema.safeParse` and keys each issue by its path
+  (`meanings.0.examples`), so a field can look up its own message and the same
+  wording appears whether the mistake was caught here or at the API.
+- **A brand-new draft is deliberately invalid** — empty lemma, plural and
+  examples — because `Save` should surface the real messages instead of
+  accepting a half-filled form. Nothing is POSTed until the draft passes.
+- **Switching word type rebuilds the draft** (`changeType`) rather than
+  assigning `details`: `Word` is a discriminated union, so the new `details`
+  and the old `type` cannot be made to agree by a partial patch. Identity
+  fields (lemma, star, status, meanings) are carried over.
+- **`patch()` carries a `WordPatch`** — `{ [K in keyof Word]?: Word[K] }` — the
+  distributed `Partial<Word>` cannot express "any variant's `details`".
+- **Save and Cancel return to wherever you came from** (`location.state.from`,
+  defaulting to `/library`), which keeps the Library's filters intact. The word
+  card passes that state when it links to the editor.
+- **Word cards became links only now**, completing the note from the Library
+  section: a link to an editor that did not exist would have been a dead
+  affordance.
+- **Deleting a word needs a Radix alertdialog**, like every other destructive
+  confirmation; the native `confirm()` is never used.
+- **`components/ui/FormField.tsx` and `Toggle.tsx`** are shared by the filter
+  sheet and the editor so label/description/`aria-invalid` wiring exists once.

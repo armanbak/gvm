@@ -1,3 +1,4 @@
+import { Link, useLocation } from 'react-router-dom'
 import { CheckCircle, Checks, Circle, Star } from '@phosphor-icons/react'
 import type { Article, StoredWord } from '@wortschatz/shared'
 
@@ -41,6 +42,26 @@ export function WordCard({
 }: WordCardProps) {
   const article = word.type === 'noun' ? word.details.article : null
   const known = word.knownStatus === 'known'
+  const { pathname, search } = useLocation()
+  const to = { pathname: `/words/${word.id}`, state: { from: `${pathname}${search}` } }
+
+  const body = (
+    <div className="min-w-0 flex-1">
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <h3 className="truncate text-lg font-semibold">{word.lemma}</h3>
+        <span className="chip bg-surface-2 text-muted">{word.type}</span>
+        {word.cefrLevel && <span className="chip bg-surface-2 text-muted">{word.cefrLevel}</span>}
+        {word.meanings.length > 1 && (
+          <span className="chip bg-surface-2 text-muted">{word.meanings.length} meanings</span>
+        )}
+      </div>
+
+      {showPersian && mainMeaning(word) && <p className="fa mt-1 truncate">{mainMeaning(word)}</p>}
+      {germanLine(word) && (
+        <p className="mt-0.5 line-clamp-2 text-base text-muted">{germanLine(word)}</p>
+      )}
+    </div>
+  )
 
   return (
     <li
@@ -74,23 +95,18 @@ export function WordCard({
         </span>
       ) : null}
 
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-          <h3 className="truncate text-lg font-semibold">{word.lemma}</h3>
-          <span className="chip bg-surface-2 text-muted">{word.type}</span>
-          {word.cefrLevel && <span className="chip bg-surface-2 text-muted">{word.cefrLevel}</span>}
-          {word.meanings.length > 1 && (
-            <span className="chip bg-surface-2 text-muted">{word.meanings.length} meanings</span>
-          )}
-        </div>
-
-        {showPersian && mainMeaning(word) && (
-          <p className="fa mt-1 truncate">{mainMeaning(word)}</p>
-        )}
-        {germanLine(word) && (
-          <p className="mt-0.5 line-clamp-2 text-base text-muted">{germanLine(word)}</p>
-        )}
-      </div>
+      {selectMode ? (
+        <button
+          type="button"
+          className="flex min-w-0 flex-1 items-start gap-3 text-left"
+          aria-label={`Select ${word.lemma}`}
+          onClick={() => onToggleSelect(word.id)}
+        >
+          {body}
+        </button>
+      ) : (
+        <Link to={to}>{body}</Link>
+      )}
 
       <div className="flex shrink-0 items-center gap-0.5">
         <button
