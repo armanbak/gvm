@@ -156,3 +156,32 @@ brief was ambiguous, the simplest sensible option was taken and recorded here.
   `SettingsPush` mounts only after that happens. Without the split, the first
   local-change effect would run in the same commit as the adoption effect, with
   the pre-adoption values, and would immediately overwrite the server.
+
+## Library (web)
+
+- **The URL owns the filters**: `type`, `article`, `known`, `important`, `cefr`,
+  `multi`, `q` and `sort` are parsed with `listQuerySchema`, so a filtered
+  Library view is bookmarkable and the back button behaves. Invalid values fall
+  back to the neutral default instead of throwing. The search box commits after
+  a 250 ms debounce with `replace: true`, so typing does not fill the history.
+- **Switching scope keeps the filters** — category and section chips carry
+  `location.search` with them. Scope answers "where am I looking", filters
+  answer "what am I looking for"; resetting one on the other was the obvious
+  footgun.
+- **Pagination accumulates locally**: `useWordPages` keys the page state on the
+  filters, resets to page one when they change or after a bulk action, and
+  de-duplicates on `id` when appending. `limit` is 50, matching the worker's
+  default page size.
+- **Bulk actions go through `POST /api/words/actions`**: Star/Unstar/Known/
+  Learning use the flag actions, Move uses `move` (which replaces the section
+  links), and Delete uses `deleteAll` behind a Radix dialog — never the native
+  `confirm()`. The Library is not section-scoped, so `smartDelete`/`removeFromSection`
+  do not apply here.
+- **Select mode is a fixed bar** (z-50, above the bottom nav) rather than a
+  toolbar in the page, because it also has to hold the Move and Delete dialogs.
+- **Category colour dots use the `data-cat` attribute + `var(--cat)`**, the same
+  mechanism the tokens file already defines, instead of eight duplicated Tailwind
+  classes.
+- **Word cards are not links yet**: opening a word belongs with the editor, and a
+  card that looks tappable but only renders a list would be a dead affordance.
+  The star and the known toggle are live, so the card already does real work.
