@@ -298,12 +298,12 @@ brief was ambiguous, the simplest sensible option was taken and recorded here.
 ## Import and export (final phase)
 
 - **The backup is the whole library, the CSV is one row per word.**
-  `GET /api/backup` returns `wortschatz-export/v1` — categories, sections and
-  every word with its meanings and examples — so a restore is a real transfer
-  between profiles. `GET /api/backup/csv` flattens only the words for a
-  spreadsheet, and both are plain `<a download>` links: they need no dialog,
-  no spinner and no state, and the browser's own save prompt is the one users
-  already know.
+  `GET /api/export?scope=…` returns the nested `wortschatz-export` document —
+  a folder tree plus the words that live outside it — so a restore is a real
+  transfer between profiles; the spreadsheet is the same document flattened by
+  `wrapperToCsv`. `GET /api/backup` still serves the original flat
+  `wortschatz-export/v1` for files people already downloaded, and
+  `POST /api/backup {mode:'replace'}` still performs the legacy replace.
 - **Settings stay out of the file.** A backup describes what you know, not how
   you like your interface; carrying a theme or a default model across
   profiles would silently overwrite the reader's own preferences.
@@ -320,15 +320,61 @@ brief was ambiguous, the simplest sensible option was taken and recorded here.
   somebody else's record.
 - **Three ways in, one review screen.** The pasted Gemini answer, the word
   list routed through `generate`, and the backup file all end in the same
-  `ImportPreview` — the reader presses one button, sees exactly what will be
+  `ReviewScreen` — the reader presses one button, sees exactly what will be
   written, and nothing is saved before they do. The word list goes through the
   model because `wordSchema` demands real Persian content, and inventing it
   client-side would defeat the point of the phase.
-- **`ImportPreview` owns its success card** and asks the panel to drop the raw
+- **`ReviewScreen` owns its success card** and asks the panel to drop the raw
   input afterwards (`onImported`) rather than unmounting itself; "Import more"
-  is what finally clears the preview (`onReset`). Clearing on save would leave
+  is what finally clears the review (`onReset`). Clearing on save would leave
   the reader staring at an empty textarea with no confirmation.
 - **The import methods are Radix tabs** because all three panels are short
   and mutually exclusive, and inactive tabs stay out of the way without a
   back-and-forth of route changes. Activation happens on pointer-down, which
   the tests reproduce explicitly.
+- **Two formats, one reader.** `parseImportInput` decides by `format`: a
+  document that declares `wortschatz-export` is read as the nested wrapper,
+  anything else is read as the flat v1 backup through `importInputFromLegacy`.
+  One parsing entry point means both files reach the same review screen and
+  the same duplicate rules, instead of two code paths that drift.
+- **The nested wrapper keeps folders and words apart.** Categories hold their
+  sections and their words; `words` holds only what has no section, so a flat
+  library round-trips losslessly. A scope request (`library`, `category`,
+  `section`, `selection`) is flattened into that shape and labelled
+  `scope: 'backup'` or `'selection'`, so a reader can tell a full transfer
+  from a handful of words at a glance.
+- **`POST /api/import/commit` is one `db.batch`.** Categories, sections and
+  words are built as statements in a single batch (an implicit transaction in
+  D1), so a failed import cannot leave half a folder behind. The choices are
+  `add | skip | keepBoth | replace | linkOnly`, and an id that belongs to
+  another account comes back as 404 rather than being silently dropped.
+- **Restore is wipe + replay.** `POST /api/import/restore` clears the library
+  and then runs the very same commit path, so "replace" and "merge" cannot
+  disagree about what a word looks like. The legacy replace stays on
+  `POST /api/backup` because it was already specified there.
+- **Duplicates start on Skip.** Every row is checked, but a row the library
+  already owns defaults to `choice: 'skip'`; the sticky bar counts only rows
+  that are checked _and_ not skipping, and the header says
+  "N of M words will be imported" so the number is visible before the click.
+- **The export dialog downloads on the client.** The wrapper is fetched once
+  and turned into a Blob (`exportBody` → `saveFile`), because switching
+  between JSON and CSV must not round-trip through the server again — and
+  because a plain `<a download>` cannot show what was written or report the
+  failure.
+- **Restore needs the word `REPLACE` typed** (`TypeToConfirmDialog`), the same
+  discipline Settings already uses for deleting a profile; an accidental click
+  on a destructive button is the one failure mode a confirm dialog alone does
+  not cover.
+- **Copy AI prompt uses the app's own prompt.** The button copies
+  `fullPrompt('generate', …)` with a `{{PASTE YOUR WORDS HERE}}` slot, so
+  someone who prefers another model starts from the identical instructions,
+  including the Persian and German rules. The async clipboard API is tried
+  first and a hidden textarea covers the rest.
+- **Radix hides a toast behind an open dialog.** `aria-hidden` on everything
+  outside a modal puts the confirmation out of the accessibility tree, so the
+  preview dialog confirms on the button itself and the toast waits until the
+  dialog is gone.
+- **Playwright runs against both dev servers.** Two `webServer` entries wait
+  on `/api/health` and on Vite, so a cold start cannot race the first request;
+  the smoke test signs in at 390×844, reaches the import screen, copies the
+  prompt and writes `docs/screenshots` at 390×844 and 1440×900.

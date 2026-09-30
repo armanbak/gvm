@@ -1,0 +1,141 @@
+# Wortschatz
+
+A German vocabulary manager for Persian-speaking learners: words with articles,
+plurals, Persian meanings, German explanations and examples — organised into
+categories and sections, with Learn, Quiz and Verb-group practice built on top.
+
+![Import and export on a phone](docs/screenshots/import-mobile-390x844.png)
+
+## What is in the box
+
+- **Library** — search, filter by type/article/known/starred/CEFR, multi-select
+  and bulk actions, pagination that keeps your filters.
+- **Word editor** — validated with the same schema the API uses, so the message
+  you see is the message the server would send.
+- **Categories and sections** — one word can live in several sections without
+  being copied.
+- **Practice** — flashcards, articles and verb-preposition quizzes, verb groups
+  sorted by frequency.
+- **AI** — Gemini writes or proof-reads an entry; every answer goes through a
+  review step first.
+- **Import and export** — full backup, spreadsheet CSV, and three ways to bring
+  words in (see below).
+
+## Stack
+
+| Layer | Choice                                                                 |
+| ----- | ---------------------------------------------------------------------- |
+| Web   | React 18, TypeScript, Vite, Redux Toolkit Query, Tailwind v4, Radix UI |
+| API   | Cloudflare Workers, Hono, Zod, Drizzle ORM, D1 (SQLite, FTS5)          |
+| Tests | Vitest (unit / web / worker projects), Testing Library, Playwright     |
+
+## Getting started
+
+```bash
+npm run setup      # install + apply the local D1 migrations
+npm run dev        # Vite on :5173, the Worker on :8787 (proxied by Vite)
+```
+
+Open <http://localhost:5173>. Create a profile, then either type a word by hand
+or paste a list into **Import & export → Word list**.
+
+`npm run seed` loads a demo account (3 categories, 6 sections, 12 words) if you
+want something to look at.
+
+### Gemini key (optional)
+
+Copy `.dev.vars.example` to `.dev.vars` and put one or more comma-separated
+keys in `GEMINI_API_KEYS`, then restart `npm run dev`. Without a key the app
+still works; only the AI buttons reply with
+`No Gemini API keys are configured on the server.`
+
+For a deployed Worker:
+
+```bash
+npx wrangler secret put GEMINI_API_KEYS
+```
+
+## Backup and restore
+
+Everything lives under **Settings → Your data** and **Import & export**
+(`/import`).
+
+### Exporting
+
+Open the **Export** dialog from Settings, from the Import & export header, or
+from the Library's menu (including _this scope_ or _selected words_), and pick a
+format:
+
+- **Backup (JSON)** — the whole folder tree: categories, sections, every word
+  with its meanings and examples, plus the words that have no section. This is
+  the file to move between profiles or machines.
+- **Spreadsheet (CSV)** — one row per word (`lemma`, `type`, `article`,
+  `plural`, main Persian meaning, explanation, two examples, section, category),
+  UTF-8 with a BOM so Persian script survives Excel.
+
+The file is named `wortschatz-backup-YYYY-MM-DD.json` or
+`wortschatz-words-YYYY-MM-DD.csv`.
+
+### Importing
+
+Three tabs, one review screen, and **nothing is written until you press
+Import**:
+
+| Tab         | Paste                                    | What happens                                        |
+| ----------- | ---------------------------------------- | --------------------------------------------------- |
+| AI answer   | the JSON your model returned             | validated against the same schema the API uses      |
+| Word list   | one German word per line                 | sent to Gemini in batches of ten, then reviewed     |
+| Backup file | a backup JSON (new or older `v1` format) | read, and offered as a merge — or as a full replace |
+
+The review screen shows what will be written: the lemma, its type and article,
+the main meaning (editable in place) and any word the model flagged with
+`needsReview`. Words your library already has are marked _Already in your
+library_ and start on **Skip** — you choose _Keep both_, _Replace existing_ or
+_Add to section only_ per word. The header always says
+`N of M words will be imported`.
+
+**Merge** adds what is missing and leaves the rest alone. **Replace** is
+destructive: it asks you to type `REPLACE`, then wipes the library and writes
+the file's contents in its place.
+
+Older backups (`wortschatz-export/v1`) work too — they are read through the
+same review screen, and their _Replace_ mode goes through the original
+`POST /api/backup` route.
+
+### Files and API
+
+| Route                      | Purpose                                                                      |
+| -------------------------- | ---------------------------------------------------------------------------- |
+| `GET /api/export`          | nested wrapper for any scope (`library`, `category`, `section`, `selection`) |
+| `POST /api/import/commit`  | write the reviewed words in one D1 batch                                     |
+| `POST /api/import/restore` | wipe the library, then replay a backup through `commit`                      |
+| `GET /api/import/existing` | keys of the words you already own (for duplicate hints)                      |
+| `GET/POST /api/backup`     | the original flat v1 export and its merge/replace modes                      |
+
+## Scripts
+
+| Command            | What it does                                                       |
+| ------------------ | ------------------------------------------------------------------ |
+| `npm run dev`      | Vite + `wrangler dev` together                                     |
+| `npm run migrate`  | apply migrations to the local D1                                   |
+| `npm run seed`     | load the demo account                                              |
+| `npm run verify`   | typecheck + lint (zero warnings) + all three test projects + build |
+| `npm run test:e2e` | Playwright smoke test (starts both dev servers)                    |
+| `npm run build`    | build the SPA and dry-run the Worker bundle                        |
+| `npm run deploy`   | build, apply remote migrations, `wrangler deploy`                  |
+
+The Playwright run also writes the screenshots in `docs/screenshots/`
+(390×844 and 1440×900).
+
+## Repository layout
+
+```
+shared/            Zod schemas, prompts, pure operations — used by both sides
+apps/web/          the SPA
+apps/worker/       the Hono API, D1 repositories, migrations consumer
+migrations/        SQL migrations
+e2e/               Playwright specs
+docs/              DECISIONS.md and screenshots
+```
+
+Every non-obvious choice is recorded in [`docs/DECISIONS.md`](docs/DECISIONS.md).
