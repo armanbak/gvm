@@ -1,19 +1,14 @@
 /**
- * Backup format (`wortschatz-export/v1`), CSV export and the three import
- * parsers used by the Import page: pasted AI JSON, a plain word list, and a
- * backup file.
+ * The legacy `wortschatz-export/v1` backup shape and the three parsers behind
+ * the Import page's first attempts: a pasted model answer, a plain word list and
+ * a backup file. Reading a human's text lives in `importInput.ts`; the current
+ * export file itself is described in `exportFormat.ts`.
  */
 import { z } from 'zod'
 import { MAX_IMPORT_WORDS } from './constants'
 import { aiResponseSchema, type AiResponse } from './ai'
-import {
-  categorySchema,
-  idSchema,
-  sectionSchema,
-  settingsSchema,
-  wordSchema,
-  type StoredWord,
-} from './schemas'
+import { categorySchema, idSchema, sectionSchema, settingsSchema, wordSchema } from './schemas'
+import { jsonErrorInfo, stripJsonFences, toParseIssue, type ParseResult } from './importInput'
 
 /** A word plus the identity fields the backup needs to restore it. */
 export const exportWordSchema = z.intersection(
@@ -53,70 +48,14 @@ export interface ImportCounts {
   skipped: number
 }
 
-/* ------------------------------- CSV ------------------------------- */
-
-function csvCell(value: string): string {
-  return /[";\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
-}
-
-/** Spreadsheet-friendly export: one row per word with its main meaning. */
-export function wordsToCsv(words: StoredWord[]): string {
-  const header = [
-    'lemma',
-    'type',
-    'article',
-    'plural',
-    'cefr',
-    'known',
-    'important',
-    'persian',
-    'german_explanation',
-    'sections',
-    'notes',
-  ]
-  const rows = words.map((w) => {
-    const main = w.meanings.find((m) => m.isMain) ?? w.meanings[0]!
-    const noun = w.type === 'noun' ? w.details : null
-    return [
-      w.lemma,
-      w.type,
-      noun?.article ?? '',
-      noun?.plural ?? '',
-      w.cefrLevel ?? '',
-      w.knownStatus,
-      w.isImportant ? 'yes' : 'no',
-      main.persian,
-      main.germanExplanation,
-      w.sectionIds.join(' | '),
-      w.notes ?? '',
-    ]
-      .map((cell) => csvCell(String(cell)))
-      .join(';')
-  })
-  return [header.join(';'), ...rows].join('\n')
-}
-
 /* --------------------------- AI paste tab --------------------------- */
-
-export interface ParseIssue {
-  path: string
-  message: string
-  line?: number
-}
-
-export interface ParseResult<T> {
-  ok: boolean
-  data?: T
-  issues: ParseIssue[]
-}
 
 /** Parses the JSON produced by any model and validates it against the AI schema. */
 export function parseAiResult(text: string): ParseResult<AiResponse> {
-  const trimmed = text.trim()
-  if (!trimmed) {
+  const unfenced = stripJsonFences(text)
+  if (!unfenced.trim()) {
     return { ok: false, issues: [{ path: 'input', message: 'Paste the AI answer first.' }] }
   }
-  const unfenced = trimmed.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')
   let json: unknown
   try {
     json = JSON.parse(unfenced)
@@ -138,22 +77,6 @@ export function parseAiResult(text: string): ParseResult<AiResponse> {
     }
   }
   return { ok: true, data: parsed.data, issues: [] }
-}
-
-function toParseIssue(issue: z.core.$ZodIssue): ParseIssue {
-  return {
-    path: issue.path.length ? issue.path.map(String).join('.') : '(root)',
-    message: issue.message,
-  }
-}
-
-/** JSON.parse messages carry a character offset; turn it into a 1-based line. */
-function jsonErrorInfo(error: unknown, source: string): { message: string; line?: number } {
-  const message = error instanceof Error ? error.message : 'Invalid JSON.'
-  const match = /position (\d+)/.exec(message)
-  if (!match?.[1]) return { message }
-  const line = source.slice(0, Number(match[1])).split('\n').length
-  return { message, line }
 }
 
 /* --------------------------- word list tab --------------------------- */

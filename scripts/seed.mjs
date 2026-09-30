@@ -120,7 +120,7 @@ function wordStatements() {
            'createdAt',
            'updatedAt',
          ],
-      )};`,
+       )};`,
     )
 
     word.meanings.forEach((meaning, meaningIndex) => {
@@ -156,7 +156,7 @@ function wordStatements() {
              'createdAt',
              'updatedAt',
            ],
-        )};`,
+         )};`,
       )
       meaning.examples.forEach((example, exampleIndex) => {
         examplesSql.push(
@@ -172,7 +172,16 @@ function wordStatements() {
                createdAt,
                updatedAt: now,
              },
-             ['id', 'userId', 'meaningId', 'german', 'persian', 'sortOrder', 'createdAt', 'updatedAt'],
+             [
+               'id',
+               'userId',
+               'meaningId',
+               'german',
+               'persian',
+               'sortOrder',
+               'createdAt',
+               'updatedAt',
+             ],
            )};`,
         )
       })
@@ -193,7 +202,7 @@ function wordStatements() {
              updatedAt: now,
            },
            ['sectionId', 'wordId', 'userId', 'sortOrder', 'createdAt', 'updatedAt'],
-        )};`,
+         )};`,
       )
     })
 

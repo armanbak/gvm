@@ -43,10 +43,17 @@ export const words = [
     details: noun('der', 'die Bahnhöfe', 'des Bahnhofs'),
     sectionIds: ['seed_sec_5', 'seed_sec_6'],
     meanings: [
-      meaning('ایستگاه قطار', 'Der Ort, an dem Züge halten und die Fahrgäste ein- und aussteigen.', [
-        ex('Ich warte am Bahnhof auf den Zug.', 'من در ایستگاه قطار منتظر قطار هستم.'),
-        ex('Der Bahnhof ist fünf Minuten zu Fuß entfernt.', 'ایستگاه قطار پنج دقیقه پیاده فاصله دارد.'),
-      ]),
+      meaning(
+        'ایستگاه قطار',
+        'Der Ort, an dem Züge halten und die Fahrgäste ein- und aussteigen.',
+        [
+          ex('Ich warte am Bahnhof auf den Zug.', 'من در ایستگاه قطار منتظر قطار هستم.'),
+          ex(
+            'Der Bahnhof ist fünf Minuten zu Fuß entfernt.',
+            'ایستگاه قطار پنج دقیقه پیاده فاصله دارد.',
+          ),
+        ],
+      ),
     ],
   },
   {
@@ -143,10 +150,15 @@ export const words = [
         ex('Wir gehen jeden Abend im Park.', 'ما هر شب در پارک قدم می‌زنیم.'),
         ex('Ich gehe um acht zur Arbeit.', 'من ساعت هشت به سر کار می‌روم.'),
       ]),
-      meaning('کار کردن، روشن بودن', 'Funktionieren oder in Betrieb sein.', [
-        ex('Mein Computer geht nicht mehr.', 'رایانه‌ام دیگر کار نمی‌کند.'),
-        ex('Die Maschine geht nur langsam.', 'دستگاه فقط کند کار می‌کند.'),
-      ], { isMain: false }),
+      meaning(
+        'کار کردن، روشن بودن',
+        'Funktionieren oder in Betrieb sein.',
+        [
+          ex('Mein Computer geht nicht mehr.', 'رایانه‌ام دیگر کار نمی‌کند.'),
+          ex('Die Maschine geht nur langsam.', 'دستگاه فقط کند کار می‌کند.'),
+        ],
+        { isMain: false },
+      ),
     ],
   },
   {
@@ -161,7 +173,10 @@ export const words = [
     meanings: [
       meaning('بحث کردن، مذاکره کردن', 'Über etwas reden, um zu einer Entscheidung zu kommen.', [
         ex('Wir besprechen das Problem morgen.', 'ما فردا دربارهٔ مشکل صحبت می‌کنیم.'),
-        ex('Sie hat den Vertrag mit dem Chef besprochen.', 'او قرارداد را با رئیسش مورد بحث قرار داد.'),
+        ex(
+          'Sie hat den Vertrag mit dem Chef besprochen.',
+          'او قرارداد را با رئیسش مورد بحث قرار داد.',
+        ),
       ]),
     ],
   },
@@ -204,7 +219,10 @@ export const words = [
     cefrLevel: 'B2',
     isImportant: false,
     knownStatus: 'unknown',
-    details: register('informal', 'Umgangssprachlich; bedeutet, dass einem etwas gleichgültig ist.'),
+    details: register(
+      'informal',
+      'Umgangssprachlich; bedeutet, dass einem etwas gleichgültig ist.',
+    ),
     sectionIds: ['seed_sec_1'],
     meanings: [
       meaning('برایم فرقی ندارد', 'Ein umgangssprachlicher Ausdruck für „Es ist mir egal“.', [

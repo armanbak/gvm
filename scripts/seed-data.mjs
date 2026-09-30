@@ -27,4 +27,3 @@ export const sections = [
   { id: 'seed_sec_5', categoryId: 'seed_cat_3', name: 'Unterwegs', sortOrder: 1 },
   { id: 'seed_sec_6', categoryId: 'seed_cat_3', name: 'Probleme', sortOrder: 2 },
 ]
-

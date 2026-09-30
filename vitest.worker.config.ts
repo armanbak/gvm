@@ -18,7 +18,10 @@ export default defineWorkersConfig({
         wrangler: { configPath: './vitest.wrangler.toml' },
         miniflare: {
           compatibilityFlags: ['nodejs_compat'],
-          bindings: { MIGRATIONS: migrations },
+          // A developer's `.dev.vars` must never reach the test runtime: two
+          // tests assert on the "no key configured" message, and a real key
+          // would send them to the network instead.
+          bindings: { MIGRATIONS: migrations, GEMINI_API_KEYS: '' },
         },
       },
     },
