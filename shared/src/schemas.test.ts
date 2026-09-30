@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { z } from 'zod'
-import { categorySchema, createUserSchema, exampleSchema, meaningSchema, paginationSchema, sectionWordsActionSchema, wordSchema } from './schemas'
+import { categorySchema, createUserSchema, exampleSchema, meaningSchema, wordSchema } from './schemas'
+import { paginationSchema, sectionWordsActionSchema } from './requests'
 
 function example(german = 'Ein Satz mit dem Wort.') {
   return { german, persian: 'جمله‌ای با این واژه' }

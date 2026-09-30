@@ -13,7 +13,6 @@ import {
   PREPOSITION_CASES,
   REGISTERS,
   type WordType,
-  WORD_TYPES,
 } from './constants'
 
 /** Short opaque ids (ULIDs are 26 chars; we allow any stable string id). */
@@ -166,6 +165,15 @@ export const categorySchema = z.object({
 })
 export type Category = z.infer<typeof categorySchema>
 
+/** What the create form sends; the worker assigns id, sortOrder and timestamps. */
+export const categoryInputSchema = z.object({
+  name: text(60),
+  color: z.enum(CATEGORY_COLOR_KEYS),
+})
+export const categoryPatchSchema = categoryInputSchema.partial().extend({
+  sortOrder: z.number().int().min(0).max(9999).optional(),
+})
+
 export const sectionSchema = z.object({
   id: idSchema,
   categoryId: idSchema,
@@ -175,6 +183,16 @@ export const sectionSchema = z.object({
   updatedAt: z.string().optional(),
 })
 export type Section = z.infer<typeof sectionSchema>
+
+export const sectionInputSchema = z.object({
+  categoryId: idSchema,
+  name: text(60),
+})
+export const sectionPatchSchema = z.object({
+  categoryId: idSchema.optional(),
+  name: text(60).optional(),
+  sortOrder: z.number().int().min(0).max(9999).optional(),
+})
 
 /* ---------- users and settings ---------- */
 
@@ -196,39 +214,3 @@ export const userSchema = z.object({
   settings: settingsSchema,
   createdAt: z.string().optional(),
 })
-
-/* ---------- API envelopes ---------- */
-
-export const paginationSchema = z.object({
-  cursor: z.string().max(64).optional(),
-  limit: z.number().int().min(1).max(200).default(50),
-})
-
-export const sectionWordsActionSchema = z.object({
-  action: z.enum(['move', 'copy', 'remove']),
-  wordIds: z.array(idSchema).min(1).max(500),
-  targetSectionId: idSchema.optional(),
-  currentSectionId: idSchema.optional(),
-})
-export type SectionWordsAction = z.infer<typeof sectionWordsActionSchema>
-
-export const bulkWordsActionSchema = z.object({
-  action: z.enum([
-    'markImportant',
-    'unmarkImportant',
-    'markKnown',
-    'markUnknown',
-    'deleteAll',
-    'smartDelete',
-    'move',
-    'copy',
-    'removeFromSection',
-  ]),
-  wordIds: z.array(idSchema).min(1).max(500),
-  targetSectionId: idSchema.optional(),
-  currentSectionId: idSchema.optional(),
-})
-export type BulkWordsAction = z.infer<typeof bulkWordsActionSchema>
-
-export const wordTypeFilterSchema = z.enum([...WORD_TYPES, 'all'])
-export type WordTypeFilter = z.infer<typeof wordTypeFilterSchema>
