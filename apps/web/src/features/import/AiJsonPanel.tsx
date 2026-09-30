@@ -1,28 +1,32 @@
 import { useState } from 'react'
-import { parseAiResult, type AiWord, type ParseIssue } from '@wortschatz/shared'
+import { parseImportInput, type ImportInput, type ParseIssue } from '@wortschatz/shared'
 import { TextArea } from '../../components/ui/FormField'
+import { ErrorList } from './ErrorList'
 import { ImportPreview } from './ImportPreview'
 
-/** Paste the JSON any model produced; it is validated before anything is saved. */
+/**
+ * Paste whatever JSON a model produced. Both export shapes and the bare
+ * `{"words": [...]}` answer are accepted, code fences and all.
+ */
 export function AiJsonPanel() {
   const [text, setText] = useState('')
-  const [words, setWords] = useState<AiWord[] | null>(null)
+  const [input, setInput] = useState<ImportInput | null>(null)
   const [issues, setIssues] = useState<ParseIssue[]>([])
 
   function preview(): void {
-    const result = parseAiResult(text)
+    const result = parseImportInput(text)
     if (!result.ok || !result.data) {
-      setWords(null)
+      setInput(null)
       setIssues(result.issues)
       return
     }
     setIssues([])
-    setWords(result.data.words)
+    setInput(result.data)
   }
 
   function reset(): void {
     setText('')
-    setWords(null)
+    setInput(null)
     setIssues([])
   }
 
@@ -44,29 +48,15 @@ export function AiJsonPanel() {
         Check it
       </button>
 
-      {issues.length > 0 && (
-        <ul
-          className="rounded-control border border-danger bg-danger-soft p-3 text-base"
-          role="alert"
-        >
-          {issues.map((issue, index) => (
-            <li key={index}>
-              {issue.line ? `Line ${issue.line}: ` : ''}
-              {issue.path}: {issue.message}
-            </li>
-          ))}
-        </ul>
-      )}
+      <ErrorList issues={issues} />
 
-      {words && (
-        <ImportPreview
-          words={words}
-          onImported={() => {
-            setText('')
-            setIssues([])
-          }}
-          onReset={reset}
-        />
+      {input && (
+        <>
+          <p className="muted-label">
+            {input.entries.length} {input.entries.length === 1 ? 'word' : 'words'} recognised.
+          </p>
+          <ImportPreview input={input} onImported={() => setText('')} onReset={reset} />
+        </>
       )}
     </div>
   )

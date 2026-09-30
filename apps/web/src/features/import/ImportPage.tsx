@@ -1,7 +1,11 @@
+import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import * as Tabs from '@radix-ui/react-tabs'
+import { motion, useReducedMotion } from 'framer-motion'
 import { DownloadSimple, FileCsv } from '@phosphor-icons/react'
 import { PageHeader } from '../../components/ui/PageHeader'
+import { ExportDialog } from '../export/ExportDialog'
+import type { ExportFormat } from '../export/exportDownload'
 import { AiJsonPanel } from './AiJsonPanel'
 import { BackupPanel } from './BackupPanel'
 import { WordListPanel } from './WordListPanel'
@@ -12,11 +16,35 @@ const TABS = [
   { value: 'backup', label: 'Backup file' },
 ] as const
 
-function triggerClass(active: boolean): string {
-  return [
-    'rounded-control px-3 py-2 text-sm font-semibold transition-colors',
-    active ? 'bg-surface text-text shadow-card' : 'text-muted hover:text-text',
-  ].join(' ')
+function Trigger({
+  value,
+  label,
+  active,
+  still,
+}: {
+  value: string
+  label: string
+  active: boolean
+  still: boolean
+}) {
+  return (
+    <Tabs.Trigger
+      value={value}
+      className={[
+        'relative rounded-control px-3 py-2 text-sm font-semibold transition-colors',
+        active ? 'text-text' : 'text-muted hover:text-text',
+      ].join(' ')}
+    >
+      {active && !still && (
+        <motion.span
+          layoutId="import-tab-highlight"
+          className="absolute inset-0 rounded-control bg-surface shadow-card"
+          transition={{ type: 'spring', stiffness: 480, damping: 38 }}
+        />
+      )}
+      <span className="relative">{label}</span>
+    </Tabs.Trigger>
+  )
 }
 
 /** Import / export hub: three ways in, two ways out. */
@@ -26,6 +54,8 @@ export default function ImportPage() {
   const active = TABS.some((tab) => tab.value === params.get('tab'))
     ? params.get('tab')!
     : TABS[0].value
+  const [exportFormat, setExportFormat] = useState<ExportFormat | null>(null)
+  const still = useReducedMotion() ?? false
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -40,14 +70,22 @@ export default function ImportPage() {
           profile. The CSV is one row per word for a spreadsheet.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
-          <a className="btn btn-outline" href="/api/backup" download="wortschatz-backup.json">
+          <button
+            type="button"
+            className="btn btn-outline"
+            onClick={() => setExportFormat('backup')}
+          >
             <DownloadSimple size={18} weight="bold" />
             Backup file (JSON)
-          </a>
-          <a className="btn btn-outline" href="/api/backup/csv" download="wortschatz-words.csv">
+          </button>
+          <button
+            type="button"
+            className="btn btn-outline"
+            onClick={() => setExportFormat('words')}
+          >
             <FileCsv size={18} weight="bold" />
             Words (CSV)
-          </a>
+          </button>
         </div>
       </section>
 
@@ -60,20 +98,20 @@ export default function ImportPage() {
           className="flex flex-wrap gap-1 rounded-control border border-border bg-surface-2 p-1"
         >
           {TABS.map((tab) => (
-            <Tabs.Trigger
+            <Trigger
               key={tab.value}
               value={tab.value}
-              className={triggerClass(tab.value === 'ai')}
-            >
-              {tab.label}
-            </Tabs.Trigger>
+              label={tab.label}
+              active={tab.value === active}
+              still={still}
+            />
           ))}
         </Tabs.List>
 
         <Tabs.Content value="ai" className="mt-4 focus:outline-none">
           <p className="mb-3 text-base text-muted">
-            Paste the JSON a model gave you. It is checked against the same schema the AI endpoint
-            uses, and nothing is saved until it passes.
+            Paste the JSON a model gave you. Both export files and a bare answer are accepted, code
+            fences and all, and nothing is saved until it passes.
           </p>
           <AiJsonPanel />
         </Tabs.Content>
@@ -81,19 +119,28 @@ export default function ImportPage() {
         <Tabs.Content value="list" className="mt-4 focus:outline-none">
           <p className="mb-3 text-base text-muted">
             Just have words? Paste them and Gemini writes the Persian meanings, the explanations and
-            the examples.
+            the examples, ten at a time.
           </p>
           <WordListPanel />
         </Tabs.Content>
 
         <Tabs.Content value="backup" className="mt-4 focus:outline-none">
           <p className="mb-3 text-base text-muted">
-            Restore a file exported from Wortschatz. Merge keeps what you have; replace starts from
-            the file alone.
+            Restore a file exported from Wortschatz. Merge shows you what is changing; replace
+            starts from the file alone.
           </p>
           <BackupPanel />
         </Tabs.Content>
       </Tabs.Root>
+
+      <ExportDialog
+        open={exportFormat !== null}
+        onOpenChange={(open) => {
+          if (!open) setExportFormat(null)
+        }}
+        query={{ scope: 'library' }}
+        format={exportFormat ?? 'backup'}
+      />
     </div>
   )
 }

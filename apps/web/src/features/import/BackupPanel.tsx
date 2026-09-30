@@ -1,66 +1,145 @@
 import { useRef, useState } from 'react'
-import { FileArrowUp, WarningCircle } from '@phosphor-icons/react'
+import { FileArrowUp } from '@phosphor-icons/react'
 import {
-  parseBackup,
+  countWrapperWords,
+  exportWrapperSchema,
+  importInputFromLegacy,
+  importInputFromWrapper,
+  stripJsonFences,
+  wortschatzExportSchema,
+  type ExportWrapper,
+  type ImportInput,
   type ImportMode,
   type ParseIssue,
-  type WortschatzExport,
 } from '@wortschatz/shared'
 import { SegmentedControl } from '../../components/ui/SegmentedControl'
 import { TextArea } from '../../components/ui/FormField'
+import { TypeToConfirmDialog } from '../../components/ui/TypeToConfirmDialog'
 import { messageFor } from '../account/apiError'
-import { useImportBackupMutation } from '../api/apiSlice'
+import { useImportBackupMutation, useImportRestoreMutation } from '../api/apiSlice'
+import { BackupSummaryCard, type BackupSummary } from './BackupSummary'
+import { ErrorList } from './ErrorList'
+import { ImportPreview } from './ImportPreview'
 
-/** Restore a `wortschatz-export/v1` file, either merging or replacing. */
+const EMPTY_SUMMARY: BackupSummary = { words: 0, categories: 0, sections: 0, date: null }
+
+function readJson(text: string): unknown | null {
+  try {
+    return JSON.parse(stripJsonFences(text))
+  } catch {
+    return null
+  }
+}
+
+/** Restore a backup, current file or the older one, merging or replacing. */
 export function BackupPanel() {
-  const [importBackup, importState] = useImportBackupMutation()
+  const [importBackup, backupState] = useImportBackupMutation()
+  const [restore, restoreState] = useImportRestoreMutation()
   const fileInput = useRef<HTMLInputElement>(null)
 
   const [text, setText] = useState('')
   const [fileName, setFileName] = useState<string | null>(null)
   const [mode, setMode] = useState<ImportMode>('merge')
   const [issues, setIssues] = useState<ParseIssue[]>([])
-  const [backup, setBackup] = useState<WortschatzExport | null>(null)
-  const [summary, setSummary] = useState<string | null>(null)
+  const [input, setInput] = useState<ImportInput | null>(null)
+  const [summary, setSummary] = useState<BackupSummary | null>(null)
+  const [wrapper, setWrapper] = useState<ExportWrapper | null>(null)
+  const [reviewing, setReviewing] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const [done, setDone] = useState<string | null>(null)
+  const [replaceError, setReplaceError] = useState<string | null>(null)
+  const busy = backupState.isLoading || restoreState.isLoading
+
+  function clear(): void {
+    setInput(null)
+    setSummary(null)
+    setReviewing(false)
+    setWrapper(null)
+  }
+
+  function apply(content: string, name: string | null): void {
+    setText(content)
+    setFileName(name)
+    setDone(null)
+    setReplaceError(null)
+    const json = readJson(content)
+    if (json === null) {
+      clear()
+      setIssues([{ path: 'json', message: 'That is not valid JSON.' }])
+      return
+    }
+
+    const current = exportWrapperSchema.safeParse(json)
+    if (current.success) {
+      const value = current.data
+      setIssues([])
+      setWrapper(value)
+      setInput(importInputFromWrapper(value))
+      setSummary({
+        words: countWrapperWords(value),
+        categories: value.categories.length,
+        sections: value.categories.reduce((total, c) => total + c.sections.length, 0),
+        date: value.exportedAt || null,
+      })
+      setReviewing(false)
+      return
+    }
+
+    const older = wortschatzExportSchema.safeParse(json)
+    if (older.success) {
+      const value = older.data
+      setIssues([])
+      setWrapper(null)
+      setInput(importInputFromLegacy(value))
+      setSummary({
+        words: value.words.length,
+        categories: value.categories.length,
+        sections: value.sections.length,
+        date: value.exportedAt ?? null,
+      })
+      setReviewing(false)
+      return
+    }
+
+    clear()
+    setWrapper(null)
+    setIssues([{ path: 'backup', message: 'That file is not a Wortschatz backup.' }])
+  }
 
   async function readFile(file: File | undefined): Promise<void> {
     if (!file) return
-    const content = await file.text()
-    setFileName(file.name)
-    apply(content)
+    apply(await file.text(), file.name)
   }
 
-  function apply(content: string): void {
-    setText(content)
-    setSummary(null)
-    const result = parseBackup(content)
-    if (!result.ok || !result.data) {
-      setBackup(null)
-      setIssues(result.issues)
-      return
-    }
-    setIssues([])
-    setBackup(result.data)
-  }
-
-  async function restore(): Promise<void> {
-    if (!backup) return
-    setSummary(null)
+  async function replaceEverything(): Promise<void> {
+    setReplaceError(null)
+    const counts: BackupSummary = { ...EMPTY_SUMMARY }
     try {
-      const counts = await importBackup({ backup, mode }).unwrap()
-      setSummary(
-        `Restored ${counts.words} ${counts.words === 1 ? 'word' : 'words'}, ` +
+      if (wrapper) {
+        const result = await restore({ backup: wrapper }).unwrap()
+        counts.words = result.added
+        counts.categories = result.categories
+        counts.sections = result.sections
+      } else {
+        const parsed = wortschatzExportSchema.safeParse(readJson(text))
+        if (!parsed.success) return
+        const result = await importBackup({ backup: parsed.data, mode: 'replace' }).unwrap()
+        counts.words = result.words
+        counts.categories = result.categories
+        counts.sections = result.sections
+      }
+      setConfirming(false)
+      setDone(
+        `Replaced your library with ${counts.words} ${counts.words === 1 ? 'word' : 'words'}, ` +
           `${counts.categories} ${counts.categories === 1 ? 'category' : 'categories'} and ` +
-          `${counts.sections} ${counts.sections === 1 ? 'section' : 'sections'}` +
-          (counts.skipped ? ` — ${counts.skipped} already existed.` : '.'),
+          `${counts.sections} ${counts.sections === 1 ? 'section' : 'sections'}.`,
       )
-      setBackup(null)
       setText('')
       setFileName(null)
+      clear()
+      setIssues([])
     } catch (err) {
-      setIssues([
-        { path: 'backup', message: messageFor(err, 'That backup could not be restored.') },
-      ])
+      setReplaceError(messageFor(err, 'That backup could not be restored.'))
     }
   }
 
@@ -74,22 +153,32 @@ export function BackupPanel() {
         aria-label="Backup file"
         onChange={(event) => void readFile(event.target.files?.[0])}
       />
-      <button
-        type="button"
-        className="btn btn-outline w-full"
-        onClick={() => fileInput.current?.click()}
+      <div
+        className="rounded-control border border-dashed border-border bg-surface-2 p-4 text-center"
+        onDragOver={(event) => event.preventDefault()}
+        onDrop={(event) => {
+          event.preventDefault()
+          void readFile(event.dataTransfer.files?.[0])
+        }}
       >
-        <FileArrowUp size={18} weight="bold" />
-        Choose a backup file
-      </button>
+        <button
+          type="button"
+          className="btn btn-outline w-full"
+          onClick={() => fileInput.current?.click()}
+        >
+          <FileArrowUp size={18} weight="bold" />
+          Choose a backup file
+        </button>
+        <p className="muted-label mt-2">or drop it here, or paste it below</p>
+      </div>
       {fileName && <p className="muted-label">{fileName}</p>}
 
       <TextArea
         label="Paste the backup"
         value={text}
         rows={6}
-        placeholder='{"version":"wortschatz-export/v1", ...}'
-        onChange={(value) => apply(value)}
+        placeholder='{"format":"wortschatz-export", ...}'
+        onChange={(value) => apply(value, null)}
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -107,52 +196,53 @@ export function BackupPanel() {
       </div>
       <p className="text-base text-muted">
         {mode === 'merge'
-          ? 'Keeps everything you have and adds what is missing. Words you already own are skipped.'
+          ? 'Keeps everything you have. The file is shown next to your library so you can decide word by word.'
           : 'Deletes every word, section and category first, then restores the file exactly.'}
       </p>
 
-      {issues.length > 0 && (
-        <ul
-          className="rounded-control border border-danger bg-danger-soft p-3 text-base"
-          role="alert"
-        >
-          {issues.map((issue, index) => (
-            <li key={index}>
-              {issue.path}: {issue.message}
-            </li>
-          ))}
-        </ul>
+      <ErrorList issues={issues} />
+
+      {summary && !reviewing && (
+        <BackupSummaryCard
+          summary={summary}
+          fileName={fileName}
+          mode={mode}
+          busy={busy}
+          error={replaceError}
+          onMerge={() => setReviewing(true)}
+          onReplace={() => setConfirming(true)}
+        />
       )}
 
-      {backup && (
-        <div className="card">
-          <p className="text-md font-semibold">
-            {backup.words.length} {backup.words.length === 1 ? 'word' : 'words'} ·{' '}
-            {backup.categories.length} {backup.categories.length === 1 ? 'category' : 'categories'}{' '}
-            · {backup.sections.length} {backup.sections.length === 1 ? 'section' : 'sections'}
-          </p>
-          <p className="muted-label mt-1">Exported {backup.exportedAt ?? 'at an unknown time'}</p>
+      {summary && reviewing && input && (
+        <div className="space-y-3">
           <button
             type="button"
-            className={`btn ${mode === 'replace' ? 'btn-danger' : 'btn-primary'} mt-3 w-full`}
-            disabled={importState.isLoading}
-            onClick={() => void restore()}
+            className="btn btn-ghost w-full"
+            onClick={() => setReviewing(false)}
           >
-            {importState.isLoading
-              ? 'Restoring…'
-              : mode === 'replace'
-                ? 'Replace my library'
-                : 'Merge into my library'}
+            Back to the file
           </button>
+          <ImportPreview input={input} onImported={clear} onReset={clear} />
         </div>
       )}
 
-      {summary && (
-        <p role="status" className="card flex items-start gap-2 text-md text-success">
-          <WarningCircle size={16} className="mt-0.5 shrink-0" />
-          {summary}
+      {done && (
+        <p role="status" className="text-md text-success">
+          {done}
         </p>
       )}
+
+      <TypeToConfirmDialog
+        open={confirming}
+        title="Replace your whole library?"
+        description="Everything you have now is deleted first, then this file is restored exactly. This cannot be undone."
+        word="REPLACE"
+        confirmLabel="Replace everything"
+        busy={busy}
+        onOpenChange={setConfirming}
+        onConfirm={() => void replaceEverything()}
+      />
     </div>
   )
 }
