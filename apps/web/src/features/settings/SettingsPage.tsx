@@ -1,8 +1,13 @@
-import { useAppDispatch, useAppSelector } from '../../app/hooks'
-import { setTheme } from './settingsSlice'
+import { Link } from 'react-router-dom'
 import type { ThemeChoice } from '@wortschatz/shared'
+import { GEMINI_MODELS } from '@wortschatz/shared'
+import { useAppDispatch, useAppSelector } from '../../app/hooks'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { SegmentedControl } from '../../components/ui/SegmentedControl'
+import { SelectField } from '../../components/ui/FormField'
+import { Toggle } from '../../components/ui/Toggle'
+import { AccountSection } from './AccountSection'
+import { setAskForProofread, setDefaultModel, setShowPersian, setTheme } from './settingsSlice'
 
 const THEME_OPTIONS: { value: ThemeChoice; label: string }[] = [
   { value: 'light', label: 'Light' },
@@ -10,30 +15,79 @@ const THEME_OPTIONS: { value: ThemeChoice; label: string }[] = [
   { value: 'system', label: 'System' },
 ]
 
+const MODEL_OPTIONS = GEMINI_MODELS.map((model) => ({
+  value: model.id,
+  label: model.label,
+}))
+
 /** User preferences: appearance, Persian visibility, AI defaults and account. */
 export default function SettingsPage() {
   const dispatch = useAppDispatch()
-  const theme = useAppSelector((s) => s.settings.theme)
+  const settings = useAppSelector((state) => state.settings)
 
   return (
-    <>
+    <div className="mx-auto max-w-2xl">
       <PageHeader title="Settings" description="Appearance, AI and your data." />
 
-      <section className="card mb-3" aria-labelledby="settings-appearance">
-        <h2 id="settings-appearance" className="muted-label mb-3">
-          Appearance
-        </h2>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <span className="text-md">Theme</span>
-          <SegmentedControl
-            name="theme"
-            label="Theme"
-            options={THEME_OPTIONS}
-            value={theme}
-            onChange={(value) => dispatch(setTheme(value))}
+      <div className="space-y-3">
+        <section className="card" aria-labelledby="settings-appearance">
+          <h2 id="settings-appearance" className="muted-label mb-3">
+            Appearance
+          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="text-md">Theme</span>
+            <SegmentedControl
+              name="theme"
+              label="Theme"
+              options={THEME_OPTIONS}
+              value={settings.theme}
+              onChange={(value) => dispatch(setTheme(value))}
+            />
+          </div>
+          <div className="mt-3">
+            <Toggle
+              label="Show Persian text"
+              checked={settings.showPersian}
+              onChange={(checked) => dispatch(setShowPersian(checked))}
+            />
+          </div>
+        </section>
+
+        <section className="card" aria-labelledby="settings-ai">
+          <h2 id="settings-ai" className="muted-label mb-3">
+            AI
+          </h2>
+          <SelectField
+            label="Default model"
+            value={settings.defaultModel}
+            options={MODEL_OPTIONS}
+            onChange={(value) => dispatch(setDefaultModel(value))}
           />
-        </div>
-      </section>
-    </>
+          <div className="mt-3">
+            <Toggle
+              label="Ask Gemini to proofread what I write"
+              checked={settings.askForProofread}
+              onChange={(checked) => dispatch(setAskForProofread(checked))}
+            />
+          </div>
+        </section>
+
+        <section className="card" aria-labelledby="settings-data">
+          <h2 id="settings-data" className="muted-label mb-3">
+            Your data
+          </h2>
+          <Link className="btn btn-outline w-full" to="/categories">
+            Manage categories and sections
+          </Link>
+        </section>
+
+        <section className="card" aria-labelledby="settings-account">
+          <h2 id="settings-account" className="muted-label mb-3">
+            Account
+          </h2>
+          <AccountSection />
+        </section>
+      </div>
+    </div>
   )
 }

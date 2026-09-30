@@ -211,3 +211,28 @@ brief was ambiguous, the simplest sensible option was taken and recorded here.
   confirmation; the native `confirm()` is never used.
 - **`components/ui/FormField.tsx` and `Toggle.tsx`** are shared by the filter
   sheet and the editor so label/description/`aria-invalid` wiring exists once.
+
+## Categories, sections and settings (web)
+
+- **A dedicated `/categories` screen, not a modal**: renaming, recolouring and
+  editing sections of several categories in a row is a batch job, and a
+  dialog would have forced the library behind it to close between each edit.
+  It is reachable from a dashed `Manage` chip in the Library scope rail and
+  from Settings → Your data.
+- **Inline editing everywhere**: category and section names are edited in
+  place (Enter/blur commits, Escape restores) because every one of them is a
+  single field — a form-per-item would triple the clicks for no gain.
+- **Colour is written on click, not on save**: the eight swatches call
+  `updateCategory` immediately, so the rail's dots and the library's chips
+  stay in sync with nothing to forget.
+- **`components/ui/ConfirmDialog.tsx`**: the destructive confirmation used by
+  word deletion, bulk deletion, category/section deletion and account actions
+  is now one component with `role="alertdialog"` — the ad-hoc copies in
+  `SelectBar` and `WordEditorPage` were removed rather than kept in parallel.
+- **Settings writes stay debounced server-side**: the page only dispatches to
+  `settingsSlice`; `SettingsPush` in `SessionGate` already PUTs `/me` after
+  400 ms, so there is no second save path to keep in step. The test mounts
+  `SessionGate` for exactly that reason.
+- **Account deletion is gated by typing the profile name** — the field stays
+  disabled until it matches exactly, so a stray click cannot reach the
+  confirmation, and the confirmation itself names what is lost.

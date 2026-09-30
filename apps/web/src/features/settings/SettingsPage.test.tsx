@@ -1,0 +1,144 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { configureStore } from '@reduxjs/toolkit'
+import { Provider } from 'react-redux'
+import { MemoryRouter } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_SETTINGS, type Settings } from '@wortschatz/shared'
+import { apiSlice } from '../api/apiSlice'
+import { settingsReducer } from './settingsSlice'
+import { SessionGate } from '../account/SessionGate'
+import SettingsPage from './SettingsPage'
+
+type FetchArgs = Parameters<typeof fetch>
+const fetchMock = vi.fn<(input: FetchArgs[0], init?: FetchArgs[1]) => Promise<Response>>()
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+const PROFILE = {
+  id: 'u1',
+  name: 'Arman',
+  settings: DEFAULT_SETTINGS,
+}
+
+function renderPage() {
+  const store = configureStore({
+    reducer: { settings: settingsReducer, [apiSlice.reducerPath]: apiSlice.reducer },
+    middleware: (getDefault) =>
+      getDefault({ serializableCheck: false }).concat(apiSlice.middleware),
+  })
+  render(
+    <Provider store={store}>
+      <MemoryRouter initialEntries={['/settings']}>
+        <SessionGate>
+          <SettingsPage />
+        </SessionGate>
+      </MemoryRouter>
+    </Provider>,
+  )
+  return store
+}
+
+/** Bodies can only be read once, so each Request's payload is memoised. */
+const bodyCache = new Map<Request, unknown>()
+
+async function bodyOf(request: Request): Promise<unknown> {
+  if (bodyCache.has(request)) return bodyCache.get(request)
+  const text = await request.text()
+  const parsed = text ? (JSON.parse(text) as unknown) : null
+  bodyCache.set(request, parsed)
+  return parsed
+}
+
+/** Every mutating call the page makes, as `{ path, method, body }`. */
+async function mutations(): Promise<{ path: string; method: string; body: unknown }[]> {
+  const out: { path: string; method: string; body: unknown }[] = []
+  for (const [input, init] of fetchMock.mock.calls) {
+    const request = input instanceof Request ? input : new Request(String(input), init)
+    const method = init?.method ?? request.method
+    if (method === 'GET') continue
+    out.push({ path: new URL(request.url).pathname, method, body: await bodyOf(request) })
+  }
+  return out
+}
+
+beforeEach(() => {
+  fetchMock.mockReset()
+  bodyCache.clear()
+  vi.stubGlobal('fetch', fetchMock)
+  fetchMock.mockImplementation((input) => {
+    const request = input instanceof Request ? input : new Request(String(input))
+    if (request.method === 'GET' && request.url.includes('/me')) {
+      return Promise.resolve(json({ user: PROFILE }))
+    }
+    if (request.method === 'GET' && request.url.includes('/users')) {
+      return Promise.resolve(json({ users: [PROFILE] }))
+    }
+    return Promise.resolve(json({ user: PROFILE }))
+  })
+})
+
+describe('SettingsPage', () => {
+  it('renders the appearance, AI, data and account sections', async () => {
+    renderPage()
+
+    expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument()
+    expect(screen.getByText('Appearance')).toBeInTheDocument()
+    expect(screen.getByText('AI')).toBeInTheDocument()
+    expect(screen.getByText('Your data')).toBeInTheDocument()
+    expect(screen.getByLabelText('Default model')).toHaveValue('gemini-3.8-flash')
+    expect(screen.getByRole('link', { name: 'Manage categories and sections' })).toHaveAttribute(
+      'href',
+      '/categories',
+    )
+  })
+
+  it('pushes a changed preference to the account', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Settings' })
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Show Persian text' }))
+
+    await waitFor(async () => {
+      const saves = (await mutations()).filter((call) => call.method === 'PUT')
+      expect(saves).toHaveLength(1)
+    })
+    const saves = (await mutations()).filter((call) => call.method === 'PUT')
+    expect(saves).toHaveLength(1)
+    expect(saves[0]?.path).toBe('/api/me')
+    expect((saves[0]?.body as Settings).showPersian).toBe(false)
+    expect((saves[0]?.body as Settings).theme).toBe('system')
+  })
+
+  it('hides delete behind the exact profile name', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Settings' })
+
+    const button = screen.getByRole('button', { name: /Delete this account/ })
+    expect(button).toBeDisabled()
+
+    fireEvent.change(screen.getByLabelText('Type your profile name to confirm'), {
+      target: { value: 'Arman' },
+    })
+    expect(button).toBeEnabled()
+  })
+
+  it('signing out asks for confirmation first', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Settings' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('Your words stay on this profile.')
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Sign out' }))
+    await waitFor(async () => {
+      const posts = (await mutations()).filter((call) => call.method === 'POST')
+      expect(posts.map((call) => call.path)).toContain('/api/me/logout')
+    })
+  })
+})
