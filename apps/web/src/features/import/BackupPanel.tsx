@@ -1,11 +1,6 @@
 import { useRef, useState } from 'react'
 import { FileArrowUp } from '@phosphor-icons/react'
 import {
-  countWrapperWords,
-  exportWrapperSchema,
-  importInputFromLegacy,
-  importInputFromWrapper,
-  stripJsonFences,
   wortschatzExportSchema,
   type ExportWrapper,
   type ImportInput,
@@ -19,17 +14,10 @@ import { messageFor } from '../account/apiError'
 import { useImportBackupMutation, useImportRestoreMutation } from '../api/apiSlice'
 import { BackupSummaryCard, type BackupSummary } from './BackupSummary'
 import { ErrorList } from './ErrorList'
-import { ImportPreview } from './ImportPreview'
+import { readJson, parseBackupFile } from './backupFile'
+import { ReviewScreen } from './ReviewScreen'
 
 const EMPTY_SUMMARY: BackupSummary = { words: 0, categories: 0, sections: 0, date: null }
-
-function readJson(text: string): unknown | null {
-  try {
-    return JSON.parse(stripJsonFences(text))
-  } catch {
-    return null
-  }
-}
 
 /** Restore a backup, current file or the older one, merging or replacing. */
 export function BackupPanel() {
@@ -62,48 +50,18 @@ export function BackupPanel() {
     setFileName(name)
     setDone(null)
     setReplaceError(null)
-    const json = readJson(content)
-    if (json === null) {
+    setReviewing(false)
+    const parsed = parseBackupFile(content)
+    if (!parsed.ok) {
       clear()
-      setIssues([{ path: 'json', message: 'That is not valid JSON.' }])
-      return
-    }
-
-    const current = exportWrapperSchema.safeParse(json)
-    if (current.success) {
-      const value = current.data
-      setIssues([])
-      setWrapper(value)
-      setInput(importInputFromWrapper(value))
-      setSummary({
-        words: countWrapperWords(value),
-        categories: value.categories.length,
-        sections: value.categories.reduce((total, c) => total + c.sections.length, 0),
-        date: value.exportedAt || null,
-      })
-      setReviewing(false)
-      return
-    }
-
-    const older = wortschatzExportSchema.safeParse(json)
-    if (older.success) {
-      const value = older.data
-      setIssues([])
       setWrapper(null)
-      setInput(importInputFromLegacy(value))
-      setSummary({
-        words: value.words.length,
-        categories: value.categories.length,
-        sections: value.sections.length,
-        date: value.exportedAt ?? null,
-      })
-      setReviewing(false)
+      setIssues(parsed.issues)
       return
     }
-
-    clear()
-    setWrapper(null)
-    setIssues([{ path: 'backup', message: 'That file is not a Wortschatz backup.' }])
+    setIssues([])
+    setWrapper(parsed.value.wrapper)
+    setInput(parsed.value.input)
+    setSummary(parsed.value.summary)
   }
 
   async function readFile(file: File | undefined): Promise<void> {
@@ -214,7 +172,7 @@ export function BackupPanel() {
         />
       )}
 
-      {summary && reviewing && input && (
+      {reviewing && input && (
         <div className="space-y-3">
           <button
             type="button"
@@ -223,7 +181,23 @@ export function BackupPanel() {
           >
             Back to the file
           </button>
-          <ImportPreview input={input} onImported={clear} onReset={clear} />
+          <ReviewScreen
+            input={input}
+            onImported={() => {
+              setText('')
+              setFileName(null)
+              setSummary(null)
+              setIssues([])
+            }}
+            onReset={() => {
+              setReviewing(false)
+              setText('')
+              setFileName(null)
+              setSummary(null)
+              setIssues([])
+              setInput(null)
+            }}
+          />
         </div>
       )}
 

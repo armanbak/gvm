@@ -156,13 +156,15 @@ describe('ImportPage', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Check it' }))
 
-    expect(await screen.findByText('1 entry ready to import')).toBeInTheDocument()
+    expect(await screen.findByText('1 of 1 word will be imported')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Import 1 word' }))
 
     await waitFor(async () => expect(await postsTo('/api/import/commit')).toHaveLength(1))
     const [body] = await postsTo('/api/import/commit')
     expect(body).toMatchObject({ items: [{ entry: { lemma: 'Bahnhof' }, choice: 'add' }] })
-    expect(await screen.findByRole('status')).toHaveTextContent('1 word added to your library.')
+    expect(await screen.findByRole('dialog')).toHaveTextContent(
+      '1 added · 0 replaced · 0 skipped · 0 linked',
+    )
   })
 
   it('sends a word list to the model ten at a time', async () => {
@@ -226,7 +228,7 @@ describe('ImportPage', () => {
     expect(await screen.findByText(/1 word · 1 category · 1 section/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Review 1 word to merge' }))
 
-    expect(await screen.findByText('1 entry ready to import')).toBeInTheDocument()
+    expect(await screen.findByText('1 of 1 word will be imported')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Import 1 word' }))
 
     await waitFor(async () => expect(await postsTo('/api/import/commit')).toHaveLength(1))
@@ -234,5 +236,6 @@ describe('ImportPage', () => {
     expect(body).toMatchObject({
       items: [{ placements: [{ category: 'Travel', section: 'Station' }] }],
     })
+    expect(await screen.findByRole('dialog')).toHaveTextContent('1 added')
   })
 })

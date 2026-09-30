@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { parseImportInput, type ImportInput, type ParseIssue } from '@wortschatz/shared'
 import { TextArea } from '../../components/ui/FormField'
 import { ErrorList } from './ErrorList'
-import { ImportPreview } from './ImportPreview'
+import { ReviewScreen } from './ReviewScreen'
 
 /**
  * Paste whatever JSON a model produced. Both export shapes and the bare
@@ -55,7 +55,7 @@ export function AiJsonPanel() {
           <p className="muted-label">
             {input.entries.length} {input.entries.length === 1 ? 'word' : 'words'} recognised.
           </p>
-          <ImportPreview input={input} onImported={() => setText('')} onReset={reset} />
+          <ReviewScreen input={input} onImported={() => setText('')} onReset={reset} />
         </>
       )}
     </div>

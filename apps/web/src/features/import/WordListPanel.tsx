@@ -9,7 +9,7 @@ import {
 import { useAppSelector } from '../../app/hooks'
 import { SelectField, TextArea } from '../../components/ui/FormField'
 import { useGenerateWordsMutation } from '../api/apiSlice'
-import { ImportPreview } from './ImportPreview'
+import { ReviewScreen } from './ReviewScreen'
 
 /** One model call is capped here so a long list cannot time out the Worker. */
 const BATCH_SIZE = 10
@@ -150,7 +150,7 @@ export function WordListPanel() {
       )}
 
       {entries && entries.length > 0 && (
-        <ImportPreview
+        <ReviewScreen
           input={{ entries, placements: {} }}
           onImported={() => setText('')}
           onReset={reset}
