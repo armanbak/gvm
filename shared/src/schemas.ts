@@ -210,7 +210,11 @@ export const settingsSchema = z.object({
 export const createUserSchema = z.object({ name: userNameSchema })
 
 export const userSchema = z.object({
+  id: idSchema,
   name: userNameSchema,
   settings: settingsSchema,
   createdAt: z.string().optional(),
+  updatedAt: z.string().optional(),
 })
+
+export type User = z.infer<typeof userSchema>

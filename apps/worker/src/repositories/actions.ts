@@ -1,4 +1,4 @@
-import type { WordAction } from '@wortschatz/shared'
+import type { WordAction, WordActionResult } from '@wortschatz/shared'
 import { planBulkSmartDelete } from '@wortschatz/shared'
 import { badRequest, notFound } from '../lib/http'
 import type { Db } from './db'
@@ -6,13 +6,6 @@ import { copyWords, moveWords, setWordFlags, unlinkWords } from './links'
 import { getSection } from './sections'
 import { deleteWords } from './wordWrite'
 import { ownedWordIds, wordSectionMap } from './words'
-
-/** What actually happened, so the UI can phrase its toast precisely. */
-export interface WordActionResult {
-  affected: number
-  deleted: number
-  unlinked: number
-}
 
 const nothingHappened: WordActionResult = { affected: 0, deleted: 0, unlinked: 0 }
 

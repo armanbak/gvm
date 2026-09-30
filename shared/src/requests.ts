@@ -4,14 +4,8 @@
  * and so the URL/JSON wire format has one obvious home.
  */
 import { z } from 'zod'
-import {
-  ARTICLES,
-  CEFR_LEVELS,
-  KNOWN_STATUSES,
-  SORT_ORDERS,
-  WORD_TYPES,
-} from './constants'
-import { idSchema, wordSchema } from './schemas'
+import { ARTICLES, CEFR_LEVELS, KNOWN_STATUSES, SORT_ORDERS, WORD_TYPES } from './constants'
+import { idSchema, wordSchema, type StoredWord } from './schemas'
 
 /* ---------- API envelopes ---------- */
 
@@ -72,7 +66,10 @@ export const listQuerySchema = z.object({
   sort: z.enum(SORT_ORDERS).optional(),
   sectionId: idSchema.optional(),
   categoryId: idSchema.optional(),
-  cursor: z.string().regex(/^\d{1,7}$/).optional(),
+  cursor: z
+    .string()
+    .regex(/^\d{1,7}$/)
+    .optional(),
   limit: z.coerce.number().int().min(1).max(200).optional(),
 })
 export type ListQuery = z.infer<typeof listQuerySchema>
@@ -87,3 +84,30 @@ export type ListQuery = z.infer<typeof listQuerySchema>
 export const wordActionSchema = z.union([sectionWordsActionSchema, bulkWordsActionSchema])
 export type WordAction = z.infer<typeof wordActionSchema>
 
+/* ---------- response shapes ---------- */
+
+export interface WordPage {
+  words: StoredWord[]
+  nextCursor: string | null
+}
+
+/** What `POST /api/words/actions` reports back, so the toast can be precise. */
+export const wordActionResultSchema = z.object({
+  affected: z.number().int().min(0),
+  deleted: z.number().int().min(0),
+  unlinked: z.number().int().min(0),
+})
+export type WordActionResult = z.infer<typeof wordActionResultSchema>
+
+/**
+ * Serialises a list query for the wire, dropping absent values so an unset
+ * filter never becomes the literal string "undefined".
+ */
+export function listQueryParams(query: ListQuery): Record<string, string> {
+  const params: Record<string, string> = {}
+  for (const [key, value] of Object.entries(query)) {
+    if (value === undefined || value === '') continue
+    params[key] = String(value)
+  }
+  return params
+}
