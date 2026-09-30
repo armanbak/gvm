@@ -294,3 +294,41 @@ brief was ambiguous, the simplest sensible option was taken and recorded here.
 - **`test/words.ts` holds the fixtures** (a noun and a verb with and without a
   preposition) so the three practice screens test the same data shape the API
   actually returns.
+
+## Import and export (final phase)
+
+- **The backup is the whole library, the CSV is one row per word.**
+  `GET /api/backup` returns `wortschatz-export/v1` — categories, sections and
+  every word with its meanings and examples — so a restore is a real transfer
+  between profiles. `GET /api/backup/csv` flattens only the words for a
+  spreadsheet, and both are plain `<a download>` links: they need no dialog,
+  no spinner and no state, and the browser's own save prompt is the one users
+  already know.
+- **Settings stay out of the file.** A backup describes what you know, not how
+  you like your interface; carrying a theme or a default model across
+  profiles would silently overwrite the reader's own preferences.
+- **Merge is by identity, replace is by wipe.** During a merge a category is
+  matched on its name and a section on `categoryId + name`, so the same travel
+  vocabulary filed in both profiles lands in one place instead of two;
+  words are matched on `type + lowercased lemma` and skipped, counted rather
+  than silently deduped. Replace deletes everything first through the same
+  repositories the app uses, so there is one definition of "delete" in the
+  codebase.
+- **Identity is stripped on the way in, not trusted on the way out.** Ids in
+  the file are used only to re-link a word to its sections after import;
+  everything written gets a fresh row, so a pasted file can never overwrite
+  somebody else's record.
+- **Three ways in, one review screen.** The pasted Gemini answer, the word
+  list routed through `generate`, and the backup file all end in the same
+  `ImportPreview` — the reader presses one button, sees exactly what will be
+  written, and nothing is saved before they do. The word list goes through the
+  model because `wordSchema` demands real Persian content, and inventing it
+  client-side would defeat the point of the phase.
+- **`ImportPreview` owns its success card** and asks the panel to drop the raw
+  input afterwards (`onImported`) rather than unmounting itself; "Import more"
+  is what finally clears the preview (`onReset`). Clearing on save would leave
+  the reader staring at an empty textarea with no confirmation.
+- **The import methods are Radix tabs** because all three panels are short
+  and mutually exclusive, and inactive tabs stay out of the way without a
+  back-and-forth of route changes. Activation happens on pointer-down, which
+  the tests reproduce explicitly.

@@ -2,7 +2,9 @@ import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
 import type {
   AiRequest,
   AiWord,
+  BackupImport,
   Category,
+  ImportCounts,
   ListQuery,
   Section,
   Settings,
@@ -130,6 +132,10 @@ export const apiSlice = createApi({
       query: (id) => ({ url: `/words/${id}`, method: 'DELETE' }),
       invalidatesTags: ['Words'],
     }),
+    importBackup: builder.mutation<ImportCounts, BackupImport>({
+      query: (body) => ({ url: '/backup', method: 'POST', body }),
+      invalidatesTags: ['Words', 'Categories', 'Sections'],
+    }),
     generateWords: builder.mutation<{ words: AiWord[] }, AiRequest>({
       query: (body) => ({ url: '/ai', method: 'POST', body }),
     }),
@@ -163,4 +169,5 @@ export const {
   useDeleteWordMutation,
   useRunWordActionMutation,
   useGenerateWordsMutation,
+  useImportBackupMutation,
 } = apiSlice
