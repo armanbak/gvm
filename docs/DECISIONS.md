@@ -87,3 +87,40 @@ brief was ambiguous, the simplest sensible option was taken and recorded here.
   a filter id that can never match.
 - `words_fts` gets a Drizzle table definition purely to generate SQL — it is a
   virtual table, never inserted into directly.
+
+## Catalogue and words (API)
+
+- **Search semantics**: `GET /api/words?q=` runs an FTS5 `MATCH` built by
+  `toFtsQuery()` — punctuation is stripped, tokens are ANDed and the last token
+  gets a `*`, so "bahn" finds "Bahnhof". A query with no letters or digits at all
+  matches nothing. In-memory lists (Learn, Quiz, verb groups) keep the
+  client-side substring behaviour of `matchesFilters()`.
+- **One action endpoint**: `POST /api/words/actions` accepts the union of
+  `sectionWordsActionSchema` (the section detail page) and
+  `bulkWordsActionSchema` (the Library select-mode bar), so the worker has a
+  single place to enforce section ownership.
+- **Bulk actions drop foreign word ids** instead of returning 404: a select-mode
+  action may race with a delete, and never writing another account's row matters
+  more than reporting the discrepancy. The integration test asserts the other
+  account's word is untouched.
+- **Deleting a category or a section never deletes words** — only `section_words`
+  links. Words belong to the library, folders are a view over it.
+- **Pagination is an offset cursor** (`cursor` = decimal offset, `limit + 1`
+  lookahead) with `id` as a tiebreaker in every `ORDER BY`, so a page boundary is
+  stable for a fixed sort. Keyset cursors would have needed three different
+  encodings for the three sort orders.
+- **`shared/src/requests.ts`** holds the wire-format schemas (pagination, list
+  query, word actions) while `shared/src/schemas.ts` holds stored entities;
+  both are re-exported from the barrel so callers still import from
+  `@wortschatz/shared`.
+
+## Seed data
+
+- `npm run seed` runs `wrangler d1 migrations apply --local`, writes a temporary
+  SQL file and applies it with `wrangler d1 execute --local --file`, then removes
+  the file. Ids are stable (`seed_user`, `seed_cat_1`, …) and the script starts
+  by deleting those rows, so re-seeding replaces the demo account instead of
+  duplicating it.
+- The demo account is 3 categories, 6 sections and 12 words (13 meanings —
+  `gehen` has two — 26 examples, 13 section links, `der Bahnhof` in two sections)
+  covering all six word types, the four articles and CEFR A1–B2.
