@@ -1,0 +1,32 @@
+import { z } from 'zod'
+import { badRequest } from './http'
+
+/** Parses a JSON body with a shared Zod schema, mapping issues onto a 400. */
+export async function readJson<T>(request: Request, schema: z.ZodType<T>): Promise<T> {
+  let raw: unknown
+  try {
+    raw = await request.json()
+  } catch {
+    throw badRequest('The request body must be valid JSON.')
+  }
+  const result = schema.safeParse(raw)
+  if (!result.success) {
+    throw badRequest(
+      'Some fields are invalid.',
+      result.error.issues.map((issue) => ({
+        path: issue.path.map(String).join('.') || '(root)',
+        message: issue.message,
+      })),
+    )
+  }
+  return result.data
+}
+
+/** Parses a single query-string parameter. */
+export function readQuery<T>(value: string | null | undefined, schema: z.ZodType<T>, name: string): T {
+  const result = schema.safeParse(value ?? '')
+  if (!result.success) {
+    throw badRequest(`Invalid query parameter "${name}".`)
+  }
+  return result.data
+}

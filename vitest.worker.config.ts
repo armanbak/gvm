@@ -1,18 +1,25 @@
-import { defineWorkersConfig } from '@cloudflare/vitest-pool-workers/config'
+import { defineWorkersConfig, readD1Migrations } from '@cloudflare/vitest-pool-workers/config'
 
 /**
- * Worker integration tests run inside workerd with a real local D1, so they
- * exercise migrations, sessions and per-user isolation end to end.
+ * Worker integration tests run inside workerd with a real local D1. Migrations
+ * are read here (Node side) and handed to the test runtime, where
+ * `tests/setup.ts` applies them before the first test.
  */
+const migrations = await readD1Migrations('./migrations')
+
 export default defineWorkersConfig({
   test: {
     name: 'worker',
     include: ['apps/worker/tests/**/*.test.ts'],
+    setupFiles: ['./apps/worker/tests/setup.ts'],
     passWithNoTests: true,
     poolOptions: {
       workers: {
         wrangler: { configPath: './vitest.wrangler.toml' },
-        miniflare: { compatibilityFlags: ['nodejs_compat'] },
+        miniflare: {
+          compatibilityFlags: ['nodejs_compat'],
+          bindings: { MIGRATIONS: migrations },
+        },
       },
     },
   },

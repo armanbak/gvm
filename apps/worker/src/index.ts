@@ -1,5 +1,7 @@
 import { Hono } from 'hono'
+import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import { securityHeaders } from './middleware/security'
+import { HttpError } from './lib/http'
 import { api } from './routes'
 import type { AppEnv } from './types'
 
@@ -17,10 +19,17 @@ app.notFound(async (c) => {
   if (c.req.path.startsWith('/api/')) {
     return c.json({ error: 'Not found' }, 404)
   }
+  if (!c.env.ASSETS) return c.json({ error: 'Not found' }, 404)
   return c.env.ASSETS.fetch(c.req.raw)
 })
 
 app.onError((error, c) => {
+  if (error instanceof HttpError) {
+    return c.json(
+      { error: error.message, code: error.code, issues: error.issues ?? undefined },
+      error.status as ContentfulStatusCode,
+    )
+  }
   // Details stay server-side; the client only ever sees a generic message.
   console.error('Unhandled error', error?.name, error?.message)
   return c.json({ error: 'Something went wrong.' }, 500)

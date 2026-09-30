@@ -1,9 +1,19 @@
 import { Hono } from 'hono'
+import { csrfGuard } from '../middleware/guards'
+import { sessionMiddleware } from '../middleware/session'
+import { meRoutes } from './me'
+import { usersRoutes } from './users'
 import type { AppEnv } from '../types'
 
 /** Version 1 of the API. Route modules are mounted here as phases land. */
 export const api = new Hono<AppEnv>()
 
+api.use('*', csrfGuard)
+api.use('*', sessionMiddleware)
+
 api.get('/health', (c) =>
   c.json({ ok: true, service: 'wortschatz' }, 200, { 'Cache-Control': 'no-store' }),
 )
+
+api.route('/users', usersRoutes)
+api.route('/me', meRoutes)

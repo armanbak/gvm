@@ -68,3 +68,22 @@ brief was ambiguous, the simplest sensible option was taken and recorded here.
 - The `Settings` types live in `@wortschatz/shared/settings` (no Zod import) so
   the app shell can read `DEFAULT_SETTINGS` without pulling Zod into the initial
   bundle (~25 kB gzip).
+
+## Worker, D1 and testing
+
+- **Migrations in tests**: `vitest-pool-workers` does *not* auto-apply D1
+  migrations, so `vitest.worker.config.ts` reads them on the Node side with
+  `readD1Migrations('./migrations')`, passes them in as a `MIGRATIONS` binding,
+  and `apps/worker/tests/setup.ts` calls `applyD1Migrations(env.DB, env.MIGRATIONS)`
+  in a `beforeAll`. The `ProvidedEnv` augmentation lives in
+  `apps/worker/tests/env.d.ts`.
+- `apps/worker/tsconfig.json` adds `@cloudflare/vitest-pool-workers` to `types`
+  so the ambient `cloudflare:test` module resolves for `tsc --noEmit`.
+- **Transactional account deletion** uses one `db.batch([...])` (D1 batches are
+  implicit transactions). Drizzle's `BatchItem` only accepts query builders, not
+  raw `sql` templates, so FTS cleanup is expressed as
+  `db.delete(wordsFts).where(inArray(...))` against a shadow Drizzle table for
+  `words_fts`. An empty word list still needs a statement, so it falls back to
+  a filter id that can never match.
+- `words_fts` gets a Drizzle table definition purely to generate SQL — it is a
+  virtual table, never inserted into directly.
