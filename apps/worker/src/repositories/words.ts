@@ -135,6 +135,22 @@ export async function getWord(db: Db, userId: string, id: string): Promise<Store
   return stored ?? null
 }
 
+/** Words by id, in chunks so a large selection never overflows one statement. */
+export async function getWordsByIds(db: Db, userId: string, ids: string[]): Promise<StoredWord[]> {
+  const unique = [...new Set(ids)]
+  const out: StoredWord[] = []
+  for (let i = 0; i < unique.length; i += 400) {
+    const chunk = unique.slice(i, i + 400)
+    const rows = await db
+      .select()
+      .from(t.words)
+      .where(and(eq(t.words.userId, userId), inArray(t.words.id, chunk)))
+      .orderBy(asc(t.words.lemma), asc(t.words.id))
+    out.push(...(await hydrate(db, userId, rows)))
+  }
+  return out
+}
+
 /** The subset of `wordIds` the user actually owns; foreign ids are dropped. */
 export async function ownedWordIds(db: Db, userId: string, wordIds: string[]): Promise<string[]> {
   if (!wordIds.length) return []

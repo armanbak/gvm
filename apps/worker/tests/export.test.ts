@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest'
+import { createCategory, createSection, createWord, get, json, sampleWord, signUp } from './helpers'
+
+interface Wrapper {
+  format: string
+  version: number
+  exportedAt: string
+  scope: string
+  settings?: { theme: string }
+  categories: {
+    name: string
+    color: string
+    sections: { name: string; words: { lemma: string; type: string }[] }[]
+  }[]
+  words: { lemma: string }[]
+}
+
+const exportAt = async (query: string, cookie?: string) =>
+  json<Wrapper>(await get(`/api/export${query}`, cookie))
+
+/** Two accounts, each with a category, a section and one word of its own. */
+async function twoAccounts(prefix: string) {
+  const alice = await signUp(`${prefix}-alice`)
+  const aliceCategory = await createCategory(alice, 'Travel', 'teal')
+  const aliceSection = await createSection(alice, aliceCategory.id, 'At the station')
+  const aliceWord = await createWord(alice, sampleWord('Bahnhof'), [aliceSection.id])
+
+  const bob = await signUp(`${prefix}-bob`)
+  const bobCategory = await createCategory(bob, 'Kitchen', 'clay')
+  const bobSection = await createSection(bob, bobCategory.id, 'Utensils')
+  const bobWord = await createWord(bob, sampleWord('Löffel'), [bobSection.id])
+
+  return { alice, aliceSection, aliceWord, bob, bobSection, bobWord }
+}
+
+describe('GET /api/export', () => {
+  it('requires a session', async () => {
+    expect((await get('/api/export?scope=library')).status).toBe(401)
+  })
+
+  it('rejects a scope that does not say what it wants', async () => {
+    const cookie = await signUp('export-badquery')
+    const response = await get('/api/export?scope=section', cookie)
+    expect(response.status).toBe(400)
+  })
+
+  it('nests the whole library and carries the settings', async () => {
+    const { alice } = await twoAccounts('export-lib')
+    const wrapper = await exportAt('?scope=library', alice)
+
+    expect(wrapper.format).toBe('wortschatz-export')
+    expect(wrapper.version).toBe(1)
+    expect(wrapper.scope).toBe('backup')
+    expect(wrapper.settings?.theme).toBeDefined()
+    expect(wrapper.categories[0]).toMatchObject({ name: 'Travel', color: 'teal' })
+    expect(wrapper.categories[0]?.sections[0]?.name).toBe('At the station')
+    expect(wrapper.categories[0]?.sections[0]?.words[0]).toMatchObject({
+      lemma: 'Bahnhof',
+      type: 'noun',
+      isImportant: false,
+      knownStatus: 'unknown',
+    })
+    expect(wrapper.words).toEqual([])
+  })
+
+  it('exports one section without its settings', async () => {
+    const { alice, aliceSection } = await twoAccounts('export-section')
+    const wrapper = await exportAt(`?scope=section&id=${aliceSection.id}`, alice)
+
+    expect(wrapper.scope).toBe('backup')
+    expect(wrapper.settings).toBeUndefined()
+    expect(wrapper.categories.flatMap((c) => c.sections.flatMap((s) => s.words))).toHaveLength(1)
+  })
+
+  it('exports a selection and leaves out ids that belong to someone else', async () => {
+    const { alice, aliceWord, bobWord } = await twoAccounts('export-selection')
+    const wrapper = await exportAt(`?scope=selection&ids=${aliceWord.id},${bobWord.id}`, alice)
+
+    expect(wrapper.scope).toBe('selection')
+    expect(wrapper.settings).toBeUndefined()
+    const exported = wrapper.categories.flatMap((c) => c.sections.flatMap((s) => s.words))
+    expect(exported.map((entry) => entry.lemma)).toEqual(['Bahnhof'])
+  })
+
+  it('never leaks another profile’s words into a library export', async () => {
+    const { alice, bob } = await twoAccounts('export-isolation')
+    const mine = await exportAt('?scope=library', alice)
+    const theirs = await exportAt('?scope=library', bob)
+    const lemmas = (wrapper: Wrapper) =>
+      wrapper.categories.flatMap((c) => c.sections.flatMap((s) => s.words.map((w) => w.lemma)))
+
+    expect(lemmas(mine)).toEqual(['Bahnhof'])
+    expect(lemmas(theirs)).toEqual(['Löffel'])
+  })
+
+  it('files a word with no section at the top level', async () => {
+    const cookie = await signUp('export-unfiled')
+    await createWord(cookie, sampleWord('Fade'))
+    const wrapper = await exportAt('?scope=library', cookie)
+
+    expect(wrapper.words.map((entry) => entry.lemma)).toEqual(['Fade'])
+    expect(wrapper.categories).toEqual([])
+  })
+})
