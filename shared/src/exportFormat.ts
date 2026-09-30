@@ -48,6 +48,18 @@ export const exportWrapperSchema = z.object({
 })
 export type ExportWrapper = z.infer<typeof exportWrapperSchema>
 
+/** Every word in a file, wherever it happens to sit in the folder tree. */
+export function countWrapperWords(wrapper: ExportWrapper): number {
+  return (
+    wrapper.words.length +
+    wrapper.categories.reduce(
+      (total, category) =>
+        total + category.sections.reduce((inner, section) => inner + section.words.length, 0),
+      0,
+    )
+  )
+}
+
 /* ------------------------------- queries ------------------------------- */
 
 export const EXPORT_SCOPES = ['library', 'category', 'section', 'selection'] as const
@@ -73,6 +85,14 @@ export const exportQuerySchema = z
     }
   })
 export type ExportQuery = z.infer<typeof exportQuerySchema>
+
+/** Only the parameters the scope actually uses, so no `?id=undefined` leaks out. */
+export function exportQueryParams(query: ExportQuery): Record<string, string> {
+  const params: Record<string, string> = { scope: query.scope }
+  if (query.id) params.id = query.id
+  if (query.ids) params.ids = query.ids
+  return params
+}
 
 export function splitIds(ids: string | undefined): string[] {
   return (ids ?? '')

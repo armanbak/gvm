@@ -4,6 +4,10 @@ import type {
   AiWord,
   BackupImport,
   Category,
+  CommitResult,
+  ExportQuery,
+  ExportWrapper,
+  ImportCommit,
   ImportCounts,
   ListQuery,
   Section,
@@ -15,7 +19,7 @@ import type {
   WordActionResult,
   WordPage,
 } from '@wortschatz/shared'
-import { listQueryParams } from '@wortschatz/shared'
+import { exportQueryParams, listQueryParams } from '@wortschatz/shared'
 
 /**
  * Same-origin in production (the worker serves the SPA and the API), but tests
@@ -136,6 +140,22 @@ export const apiSlice = createApi({
       query: (body) => ({ url: '/backup', method: 'POST', body }),
       invalidatesTags: ['Words', 'Categories', 'Sections'],
     }),
+    /* ---------- import and export ---------- */
+    exportLibrary: builder.query<ExportWrapper, ExportQuery>({
+      query: (query) => ({ url: '/export', params: exportQueryParams(query) }),
+    }),
+    importCommit: builder.mutation<CommitResult, ImportCommit>({
+      query: (body) => ({ url: '/import/commit', method: 'POST', body }),
+      invalidatesTags: ['Words', 'Categories', 'Sections'],
+    }),
+    importRestore: builder.mutation<CommitResult, { backup: ExportWrapper }>({
+      query: (body) => ({ url: '/import/restore', method: 'POST', body }),
+      invalidatesTags: ['Words', 'Categories', 'Sections'],
+    }),
+    listExistingWords: builder.query<{ words: { key: string; id: string }[] }, void>({
+      query: () => '/import/existing',
+      providesTags: ['Words'],
+    }),
     generateWords: builder.mutation<{ words: AiWord[] }, AiRequest>({
       query: (body) => ({ url: '/ai', method: 'POST', body }),
     }),
@@ -170,4 +190,9 @@ export const {
   useRunWordActionMutation,
   useGenerateWordsMutation,
   useImportBackupMutation,
+  useExportLibraryQuery,
+  useLazyExportLibraryQuery,
+  useImportCommitMutation,
+  useImportRestoreMutation,
+  useListExistingWordsQuery,
 } = apiSlice

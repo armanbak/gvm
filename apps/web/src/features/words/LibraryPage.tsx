@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Plus, Sparkle, SquaresFour } from '@phosphor-icons/react'
-import { activeFilterCount, type BulkWordsAction, type StoredWord } from '@wortschatz/shared'
+import {
+  activeFilterCount,
+  type BulkWordsAction,
+  type ExportQuery,
+  type StoredWord,
+} from '@wortschatz/shared'
 import { useAppSelector } from '../../app/hooks'
 import { PageHeader } from '../../components/ui/PageHeader'
 import {
@@ -10,7 +15,9 @@ import {
   useRunWordActionMutation,
 } from '../api/apiSlice'
 import { AiDialog } from '../ai/AiDialog'
+import { ExportDialog } from '../export/ExportDialog'
 import { FilterBar } from './FilterBar'
+import { LibraryMenu } from './LibraryMenu'
 import { FilterSheet } from './FilterSheet'
 import { ScopeRail } from './ScopeRail'
 import { SelectBar } from './SelectBar'
@@ -48,6 +55,7 @@ export default function LibraryPage() {
   const words = pages.words
 
   const [filterSheetOpen, setFilterSheetOpen] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
   const [aiOpen, setAiOpen] = useState(false)
   const [selectMode, setSelectMode] = useState(false)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
@@ -72,6 +80,15 @@ export default function LibraryPage() {
 
   const filtered = activeFilterCount(state.filters) > 0
   const ids = useMemo(() => [...selected], [selected])
+  const scopeQuery = useMemo<ExportQuery>(() => {
+    if (scopeType === 'section' && scopeId) return { scope: 'section', id: scopeId }
+    if (scopeType === 'category' && scopeId) return { scope: 'category', id: scopeId }
+    return { scope: 'library' }
+  }, [scopeType, scopeId])
+  const selectionQuery = useMemo<ExportQuery>(
+    () => ({ scope: 'selection', ids: ids.join(',') }),
+    [ids],
+  )
   const { reset } = pages
 
   const run = useCallback(
@@ -133,6 +150,7 @@ export default function LibraryPage() {
                   Select
                 </button>
               )}
+              <LibraryMenu query={scopeQuery} />
             </>
           ) : undefined
         }
@@ -184,6 +202,8 @@ export default function LibraryPage() {
         onToggleKnown={toggleKnown}
       />
 
+      <ExportDialog open={exportOpen} onOpenChange={setExportOpen} query={selectionQuery} />
+
       <FilterSheet
         open={filterSheetOpen}
         filters={state.filters}
@@ -212,6 +232,7 @@ export default function LibraryPage() {
           onRun={(action) => void run(action, ids)}
           onMove={(sectionId) => void run('move', ids, { targetSectionId: sectionId })}
           onDelete={() => void run('deleteAll', ids)}
+          onExport={() => setExportOpen(true)}
           onSelectAll={() =>
             setSelected(
               ids.length === words.length ? new Set() : new Set(words.map((word) => word.id)),

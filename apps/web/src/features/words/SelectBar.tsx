@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Star, Trash, X } from '@phosphor-icons/react'
+import { DownloadSimple, Star, Trash, X } from '@phosphor-icons/react'
 import type { BulkWordsAction, Category, Section } from '@wortschatz/shared'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { SectionPicker } from './SectionPicker'
@@ -14,6 +14,7 @@ interface SelectBarProps {
   onRun: (action: BulkWordsAction['action']) => void
   onMove: (sectionId: string) => void
   onDelete: () => void
+  onExport: () => void
   onSelectAll: () => void
   onClear: () => void
 }
@@ -42,6 +43,7 @@ export function SelectBar({
   onRun,
   onMove,
   onDelete,
+  onExport,
   onSelectAll,
   onClear,
 }: SelectBarProps) {
@@ -95,6 +97,15 @@ export function SelectBar({
           disabled={none || busy || sections.length === 0}
         >
           Move…
+        </button>
+        <button
+          type="button"
+          className="btn btn-soft min-h-10 shrink-0 px-3 text-sm"
+          onClick={onExport}
+          disabled={none || busy}
+        >
+          <DownloadSimple size={16} />
+          Export selected
         </button>
         <button
           type="button"

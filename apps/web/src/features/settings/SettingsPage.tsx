@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { FileArrowUp, FileCsv } from '@phosphor-icons/react'
 import type { ThemeChoice } from '@wortschatz/shared'
 import { GEMINI_MODELS } from '@wortschatz/shared'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
@@ -6,6 +8,8 @@ import { PageHeader } from '../../components/ui/PageHeader'
 import { SegmentedControl } from '../../components/ui/SegmentedControl'
 import { SelectField } from '../../components/ui/FormField'
 import { Toggle } from '../../components/ui/Toggle'
+import { ExportDialog } from '../export/ExportDialog'
+import type { ExportFormat } from '../export/exportDownload'
 import { AccountSection } from './AccountSection'
 import { setAskForProofread, setDefaultModel, setShowPersian, setTheme } from './settingsSlice'
 
@@ -24,6 +28,7 @@ const MODEL_OPTIONS = GEMINI_MODELS.map((model) => ({
 export default function SettingsPage() {
   const dispatch = useAppDispatch()
   const settings = useAppSelector((state) => state.settings)
+  const [exportFormat, setExportFormat] = useState<ExportFormat | null>(null)
 
   return (
     <div className="mx-auto max-w-2xl">
@@ -76,9 +81,41 @@ export default function SettingsPage() {
           <h2 id="settings-data" className="muted-label mb-3">
             Your data
           </h2>
-          <Link className="btn btn-outline w-full" to="/categories">
-            Manage categories and sections
-          </Link>
+          <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              className="btn btn-outline w-full"
+              onClick={() => setExportFormat('backup')}
+            >
+              <FileArrowUp size={18} weight="bold" />
+              Download backup (JSON)
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline w-full"
+              onClick={() => setExportFormat('words')}
+            >
+              <FileCsv size={18} weight="bold" />
+              Export words (CSV)
+            </button>
+            <Link className="btn btn-outline w-full" to="/import">
+              Import words
+            </Link>
+            <Link className="btn btn-outline w-full" to="/import?tab=backup">
+              Restore a backup
+            </Link>
+            <Link className="btn btn-outline w-full" to="/categories">
+              Manage categories and sections
+            </Link>
+          </div>
+          <ExportDialog
+            open={exportFormat !== null}
+            onOpenChange={(open) => {
+              if (!open) setExportFormat(null)
+            }}
+            query={{ scope: 'library' }}
+            format={exportFormat ?? 'backup'}
+          />
         </section>
 
         <section className="card" aria-labelledby="settings-account">

@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom'
 import * as Tabs from '@radix-ui/react-tabs'
 import { DownloadSimple, FileCsv } from '@phosphor-icons/react'
 import { PageHeader } from '../../components/ui/PageHeader'
@@ -20,6 +21,12 @@ function triggerClass(active: boolean): string {
 
 /** Import / export hub: three ways in, two ways out. */
 export default function ImportPage() {
+  // Settings deep-links straight to a tab, so the URL is the state.
+  const [params, setParams] = useSearchParams()
+  const active = TABS.some((tab) => tab.value === params.get('tab'))
+    ? params.get('tab')!
+    : TABS[0].value
+
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader title="Import & export" description="Bring words in, take backups out." />
@@ -44,7 +51,10 @@ export default function ImportPage() {
         </div>
       </section>
 
-      <Tabs.Root defaultValue="ai">
+      <Tabs.Root
+        value={active}
+        onValueChange={(value) => setParams(value === TABS[0].value ? {} : { tab: value })}
+      >
         <Tabs.List
           aria-label="Import methods"
           className="flex flex-wrap gap-1 rounded-control border border-border bg-surface-2 p-1"
