@@ -9,6 +9,7 @@ import {
 import { useAppSelector } from '../../app/hooks'
 import { SelectField, TextArea } from '../../components/ui/FormField'
 import { useGenerateWordsMutation } from '../api/apiSlice'
+import { CopyPromptButton } from './CopyPromptButton'
 import { ReviewScreen } from './ReviewScreen'
 
 /** One model call is capped here so a long list cannot time out the Worker. */
@@ -111,6 +112,13 @@ export function WordListPanel() {
       </p>
 
       <SelectField label="Model" value={model} options={MODEL_OPTIONS} onChange={setModel} />
+
+      <div className="rounded-control border border-border bg-surface-2 p-3">
+        <p className="muted-label">Prefer another model?</p>
+        <div className="mt-2">
+          <CopyPromptButton />
+        </div>
+      </div>
 
       <button
         type="button"

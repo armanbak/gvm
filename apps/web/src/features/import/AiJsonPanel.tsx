@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { parseImportInput, type ImportInput, type ParseIssue } from '@wortschatz/shared'
 import { TextArea } from '../../components/ui/FormField'
+import { CopyPromptButton } from './CopyPromptButton'
 import { ErrorList } from './ErrorList'
 import { ReviewScreen } from './ReviewScreen'
 
@@ -47,6 +48,13 @@ export function AiJsonPanel() {
       >
         Check it
       </button>
+
+      <div className="rounded-control border border-border bg-surface-2 p-3">
+        <p className="muted-label">No model yet?</p>
+        <div className="mt-2">
+          <CopyPromptButton />
+        </div>
+      </div>
 
       <ErrorList issues={issues} />
 
