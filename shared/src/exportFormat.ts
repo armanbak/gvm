@@ -135,6 +135,9 @@ export interface CommitResult {
   replaced: number
   skipped: number
   linked: number
+  /** Folders the commit had to create, so a restore can report the whole tree. */
+  categories: number
+  sections: number
   sectionId?: string
   categoryId?: string
 }

@@ -4,6 +4,7 @@ import { sessionMiddleware } from '../middleware/session'
 import { aiRoutes } from './ai'
 import { backupRoutes } from './backup'
 import { exportRoutes } from './export'
+import { importRoutes } from './import'
 import { categoriesRoutes } from './categories'
 import { meRoutes } from './me'
 import { sectionsRoutes } from './sections'
@@ -29,3 +30,4 @@ api.route('/words', wordsRoutes)
 api.route('/ai', aiRoutes)
 api.route('/backup', backupRoutes)
 api.route('/export', exportRoutes)
+api.route('/import', importRoutes)

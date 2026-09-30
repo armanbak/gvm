@@ -1,11 +1,11 @@
 import { z } from 'zod'
 import { badRequest } from './http'
 
-/** Parses a JSON body with a shared Zod schema, mapping issues onto a 400. */
-export async function readJson<T>(request: Request, schema: z.ZodType<T>): Promise<T> {
+/** Parses already-read JSON text with a shared schema, mapping issues onto a 400. */
+export function parseJsonText<T>(text: string, schema: z.ZodType<T>): T {
   let raw: unknown
   try {
-    raw = await request.json()
+    raw = JSON.parse(text)
   } catch {
     throw badRequest('The request body must be valid JSON.')
   }
@@ -20,6 +20,17 @@ export async function readJson<T>(request: Request, schema: z.ZodType<T>): Promi
     )
   }
   return result.data
+}
+
+/** Parses a JSON body with a shared Zod schema, mapping issues onto a 400. */
+export async function readJson<T>(request: Request, schema: z.ZodType<T>): Promise<T> {
+  let text: string
+  try {
+    text = await request.text()
+  } catch {
+    throw badRequest('The request body must be valid JSON.')
+  }
+  return parseJsonText(text, schema)
 }
 
 /** Parses a single query-string parameter. */

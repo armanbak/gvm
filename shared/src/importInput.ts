@@ -132,11 +132,27 @@ export function parseImportInput(text: string): ParseResult<ImportInput> {
 }
 
 function fromWrapper(wrapper: ExportWrapper): ParseResult<ImportInput> {
+  const flat = flattenWrapper(wrapper)
+  return { ok: true, data: mergeEntries(flat.entries, flat.placements), issues: [] }
+}
+
+/**
+ * The folder tree flattened into words plus where each one was filed. The worker
+ * runs this on restore, so a file means exactly the same thing on both sides.
+ */
+export function flattenWrapper(wrapper: ExportWrapper): {
+  entries: ExportEntry[]
+  placements: Record<string, ImportPlacement[]>
+} {
   const entries: ExportEntry[] = []
   const placements: Record<string, ImportPlacement[]> = {}
-  const push = (entry: ExportEntry, placement: ImportPlacement) => {
+  const push = (entry: ExportEntry, placement?: ImportPlacement) => {
     entries.push(entry)
     const key = entryKey(entry)
+    if (!placement) {
+      placements[key] ??= []
+      return
+    }
     placements[key] = dedupePlacements([...(placements[key] ?? []), placement])
   }
   for (const category of wrapper.categories) {
@@ -146,11 +162,8 @@ function fromWrapper(wrapper: ExportWrapper): ParseResult<ImportInput> {
       }
     }
   }
-  for (const entry of wrapper.words) {
-    entries.push(entry)
-    placements[entryKey(entry)] ??= []
-  }
-  return { ok: true, data: mergeEntries(entries, placements), issues: [] }
+  for (const entry of wrapper.words) push(entry)
+  return { entries, placements }
 }
 
 /**
@@ -188,9 +201,10 @@ function dedupePlacements(list: ImportPlacement[]): ImportPlacement[] {
   })
 }
 
-/** Placement of every word in a flattened import, keyed by `entryKey`. */
-export function flattenPlacements(input: ImportInput): Record<string, ImportPlacement[]> {
-  return input.placements ?? {}
+/** A whole export file as the Import page sees it: words, already de-duplicated. */
+export function importInputFromWrapper(wrapper: ExportWrapper): ImportInput {
+  const flat = flattenWrapper(wrapper)
+  return mergeEntries(flat.entries, flat.placements)
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

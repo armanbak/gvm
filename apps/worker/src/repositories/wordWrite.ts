@@ -2,7 +2,7 @@ import { and, eq, inArray } from 'drizzle-orm'
 import type { StoredWord, Word } from '@wortschatz/shared'
 import { buildFtsText } from '../lib/fts'
 import { nowIso, ulid } from '../lib/ids'
-import { runBatch, type Db } from './db'
+import { runBatch, type BatchStatement, type Db } from './db'
 import * as t from './schema'
 import { linkOrders } from './links'
 import { getWord } from './words'
@@ -16,20 +16,32 @@ async function meaningIdsOf(db: Db, wordId: string): Promise<string[]> {
   return rows.map((row) => row.id)
 }
 
-export async function createWord(
+/** Statements for one insert plus the id the row will get, before any batch runs. */
+export interface PendingCreate {
+  wordId: string
+  statements: BatchStatement[]
+}
+
+/**
+ * Every statement that writes one word. Callers that insert many words share a
+ * `nextOrder` map so each one lands at the end of its section, and hand the
+ * whole array to a single `runBatch`.
+ */
+export async function createWordStatements(
   db: Db,
   userId: string,
   word: Word,
   sectionIds: string[],
-): Promise<StoredWord> {
+  nextOrder?: Map<string, number>,
+): Promise<PendingCreate> {
   const now = nowIso()
   const wordId = ulid()
   const meaningIds = word.meanings.map(() => ulid())
   const exampleIds = word.meanings.map((m) => m.examples.map(() => ulid()))
-  const orders = await linkOrders(db, userId, sectionIds)
+  const orders = nextOrder ?? (await linkOrders(db, userId, sectionIds))
   const fts = buildFtsText(word)
 
-  const statements = [
+  const statements: BatchStatement[] = [
     db.insert(t.words).values({
       id: wordId,
       userId,
@@ -85,19 +97,34 @@ export async function createWord(
     ),
     db.insert(t.wordsFts).values({ wordId, ...fts }),
   ]
-  await runBatch(db, statements)
-  const stored = await getWord(db, userId, wordId)
+  if (nextOrder) {
+    for (const sectionId of sectionIds) {
+      nextOrder.set(sectionId, (nextOrder.get(sectionId) ?? 0) + 1)
+    }
+  }
+  return { wordId, statements }
+}
+
+export async function createWord(
+  db: Db,
+  userId: string,
+  word: Word,
+  sectionIds: string[],
+): Promise<StoredWord> {
+  const pending = await createWordStatements(db, userId, word, sectionIds)
+  await runBatch(db, pending.statements)
+  const stored = await getWord(db, userId, pending.wordId)
   if (!stored) throw new Error('The word could not be read back after insertion.')
   return stored
 }
 
-/** Replaces a word's content wholesale: meanings and examples are rewritten. */
-export async function updateWord(
+/** The statements that rewrite one word's content; `null` when it is not yours. */
+export async function updateWordStatements(
   db: Db,
   userId: string,
   id: string,
   word: Word,
-): Promise<StoredWord | null> {
+): Promise<BatchStatement[] | null> {
   const existing = await getWord(db, userId, id)
   if (!existing) return null
   const oldMeaningIds = await meaningIdsOf(db, id)
@@ -106,7 +133,7 @@ export async function updateWord(
   const exampleIds = word.meanings.map((m) => m.examples.map(() => ulid()))
   const fts = buildFtsText(word)
 
-  const statements = [
+  const statements: BatchStatement[] = [
     oldMeaningIds.length
       ? db.delete(t.examples).where(inArray(t.examples.meaningId, oldMeaningIds))
       : db.delete(t.examples).where(eq(t.examples.meaningId, '__none__')),
@@ -157,6 +184,18 @@ export async function updateWord(
     db.delete(t.wordsFts).where(eq(t.wordsFts.wordId, id)),
     db.insert(t.wordsFts).values({ wordId: id, ...fts }),
   ]
+  return statements
+}
+
+/** Replaces a word's content wholesale: meanings and examples are rewritten. */
+export async function updateWord(
+  db: Db,
+  userId: string,
+  id: string,
+  word: Word,
+): Promise<StoredWord | null> {
+  const statements = await updateWordStatements(db, userId, id, word)
+  if (!statements) return null
   await runBatch(db, statements)
   return getWord(db, userId, id)
 }

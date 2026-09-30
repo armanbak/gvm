@@ -41,7 +41,7 @@ function stripIdentity(word: ExportWord): Word {
 }
 
 /** Removes every word, section and category the user owns. */
-async function wipe(db: Db, userId: string): Promise<void> {
+export async function wipeLibrary(db: Db, userId: string): Promise<void> {
   const ids: string[] = []
   let cursor: string | undefined
   for (;;) {
@@ -78,7 +78,7 @@ export async function importBackup(
   backup: WortschatzExport,
   mode: 'merge' | 'replace',
 ): Promise<ImportCounts> {
-  if (mode === 'replace') await wipe(db, userId)
+  if (mode === 'replace') await wipeLibrary(db, userId)
 
   const counts: ImportCounts = { categories: 0, sections: 0, words: 0, skipped: 0 }
   const categoryMap = new Map<string, string>()
