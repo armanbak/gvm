@@ -8,7 +8,16 @@ import { z } from 'zod'
 import { MAX_IMPORT_WORDS } from './constants'
 import { aiResponseSchema, type AiResponse } from './ai'
 import { categorySchema, idSchema, sectionSchema, settingsSchema, wordSchema } from './schemas'
-import { jsonErrorInfo, stripJsonFences, toParseIssue, type ParseResult } from './importInput'
+import {
+  dedupePlacements,
+  jsonErrorInfo,
+  mergeEntries,
+  stripJsonFences,
+  toParseIssue,
+  type ImportInput,
+  type ParseResult,
+} from './importInput'
+import { entryKey, wordToEntry, type ExportEntry, type ImportPlacement } from './exportFormat'
 
 /** A word plus the identity fields the backup needs to restore it. */
 export const exportWordSchema = z.intersection(
@@ -114,4 +123,32 @@ export function parseBackup(text: string): ParseResult<WortschatzExport> {
     return { ok: false, issues: parsed.error.issues.map(toParseIssue) }
   }
   return { ok: true, data: parsed.data, issues: [] }
+}
+
+/**
+ * An old backup, flattened into the same shape the review screen expects. The
+ * file's own folders become placements, so a merge reads like any other import
+ * instead of silently skipping everything the reader already has.
+ */
+export function importInputFromLegacy(backup: WortschatzExport): ImportInput {
+  const sectionOf = new Map(backup.sections.map((section) => [section.id, section]))
+  const categoryOf = new Map(backup.categories.map((category) => [category.id, category]))
+  const entries: ExportEntry[] = []
+  const placements: Record<string, ImportPlacement[]> = {}
+
+  for (const word of backup.words) {
+    const entry = wordToEntry(word)
+    entries.push(entry)
+    const key = entryKey(entry)
+    const file: ImportPlacement[] = []
+    for (const sectionId of word.sectionIds) {
+      const section = sectionOf.get(sectionId)
+      const category = section ? categoryOf.get(section.categoryId) : undefined
+      if (section && category) {
+        file.push({ category: category.name, color: category.color, section: section.name })
+      }
+    }
+    placements[key] = dedupePlacements([...(placements[key] ?? []), ...file])
+  }
+  return mergeEntries(entries, placements)
 }

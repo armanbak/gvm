@@ -5,7 +5,7 @@
  */
 import { z } from 'zod'
 import { KNOWN_STATUSES, MAX_IMPORT_WORDS } from './constants'
-import { aiWordSchema } from './ai'
+import { aiWordSchema, type AiWord } from './ai'
 import { nullableText } from './schemas'
 import {
   EXPORT_FORMAT,
@@ -170,7 +170,7 @@ export function flattenWrapper(wrapper: ExportWrapper): {
  * One word per key: the first copy wins the content, every place it was filed
  * is kept, which is what makes a multi-section export restore as one word.
  */
-function mergeEntries(
+export function mergeEntries(
   entries: ExportEntry[],
   placements: Record<string, ImportPlacement[]>,
 ): ImportInput {
@@ -191,7 +191,7 @@ function mergeEntries(
   return { entries: merged, placements: out }
 }
 
-function dedupePlacements(list: ImportPlacement[]): ImportPlacement[] {
+export function dedupePlacements(list: ImportPlacement[]): ImportPlacement[] {
   const seen = new Set<string>()
   return list.filter((placement) => {
     const key = `${placement.category}|${placement.section}`
@@ -199,6 +199,11 @@ function dedupePlacements(list: ImportPlacement[]): ImportPlacement[] {
     seen.add(key)
     return true
   })
+}
+
+/** Raw model output, padded out with the two flags the library owns. */
+export function entriesFromAiWords(words: AiWord[]): ExportEntry[] {
+  return words.map((word) => ({ ...word, isImportant: false, knownStatus: 'unknown' }))
 }
 
 /** A whole export file as the Import page sees it: words, already de-duplicated. */
