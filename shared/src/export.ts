@@ -39,6 +39,20 @@ export type WortschatzExport = z.infer<typeof wortschatzExportSchema>
 
 export type ImportMode = 'merge' | 'replace'
 
+/** Body of `POST /api/backup`: the file plus how to apply it. */
+export const backupImportSchema = z.object({
+  backup: wortschatzExportSchema,
+  mode: z.enum(['merge', 'replace']).default('merge'),
+})
+export type BackupImport = z.infer<typeof backupImportSchema>
+
+export interface ImportCounts {
+  categories: number
+  sections: number
+  words: number
+  skipped: number
+}
+
 /* ------------------------------- CSV ------------------------------- */
 
 function csvCell(value: string): string {
