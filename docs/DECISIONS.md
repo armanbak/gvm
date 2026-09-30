@@ -267,3 +267,30 @@ brief was ambiguous, the simplest sensible option was taken and recorded here.
   `editorState.ts`, and the Grammar/Meanings cards export their own section
   wrappers — the split keeps every source file under the 250-line ceiling
   instead of shaving a line here and there.
+
+## Learn, Quiz and Verb groups (web)
+
+- **The deck lives in the page, not in the store**: shuffling on every render
+  would move cards under the reader, so the order is captured once when the
+  word list arrives and only changes on _Shuffle again_. Star and status edits
+  patch the local card immediately and fire the bulk action underneath — the
+  network is allowed to fail without rewinding the session.
+- **Marking a card known advances it**, because a flashcard round is a
+  sequence; going back is still available through _Previous_. Actions stay
+  disabled until the answer is revealed, so nobody can mark a card they have
+  not seen.
+- **Space flips, arrows answer**: the key handler ignores inputs and is
+  re-registered every render so it always sees the current card.
+- **Quizzes are built once per round**, when the mode is chosen, rather than
+  from a live query — a refetch mid-round would otherwise reshuffle the
+  questions. Rounds are capped at ten and modes with no source material are
+  rendered disabled with the reason spelled out.
+- **Every distractor is real**: articles come from `ARTICLES` and verb answers
+  from the other verbs' actual preposition/case pairs via the shared builders,
+  so a wrong option is never nonsense.
+- **Verb groups sort by frequency first**, then alphabetically, so the common
+  patterns (`auf + Akkusativ`, `für + Akkusativ`) sit at the top instead of
+  being alphabetical noise; each group links straight to the word editor.
+- **`test/words.ts` holds the fixtures** (a noun and a verb with and without a
+  preposition) so the three practice screens test the same data shape the API
+  actually returns.
