@@ -5,31 +5,13 @@ import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiSlice } from '../api/apiSlice'
 import { settingsReducer } from '../settings/settingsSlice'
-import { jsonResponse, nounWord } from '../../test/words'
+import { aiEntry, jsonResponse, nounWord } from '../../test/words'
 import ImportPage from './ImportPage'
 
 type FetchArgs = Parameters<typeof fetch>
 const fetchMock = vi.fn<(input: FetchArgs[0], init?: FetchArgs[1]) => Promise<Response>>()
 
-const ENTRY = {
-  lemma: 'Bahnhof',
-  type: 'noun',
-  cefrLevel: 'A1',
-  details: { article: 'der', plural: 'Bahnhöfe' },
-  meanings: [
-    {
-      isMain: true,
-      persian: 'ایستگاه',
-      germanExplanation: 'Wo Züge halten.',
-      examples: [
-        { de: 'Ich warte am Bahnhof.', fa: 'من صبر می‌کنم.' },
-        { de: 'Der Bahnhof ist nah.', fa: 'ایستگاه نزدیک است.' },
-      ],
-    },
-  ],
-  isImportant: false,
-  knownStatus: 'unknown',
-}
+const ENTRY = aiEntry()
 
 const NEW_BACKUP = {
   format: 'wortschatz-export',

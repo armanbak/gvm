@@ -1,4 +1,4 @@
-import type { StoredWord } from '@wortschatz/shared'
+import { exportEntrySchema, type ExportEntry, type StoredWord } from '@wortschatz/shared'
 
 const STAMPS = { createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' }
 
@@ -93,5 +93,39 @@ export function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+/** Overrides the entry the review screen sees; `details` may be only partly filled. */
+type EntryOverrides = Omit<Partial<ExportEntry>, 'details'> & {
+  details?: Partial<ExportEntry['details']>
+}
+
+/** An entry as the import review screen receives it: one main meaning, no placement. */
+export function aiEntry(overrides: EntryOverrides = {}): ExportEntry {
+  const base = {
+    lemma: 'Bahnhof',
+    type: 'noun',
+    cefrLevel: 'A1',
+    details: { article: 'der', plural: 'Bahnhöfe' },
+    meanings: [
+      {
+        isMain: true,
+        persian: 'ایستگاه',
+        germanExplanation: 'Wo Züge halten.',
+        examples: [
+          { de: 'Ich warte am Bahnhof.', fa: 'من صبر می‌کنم.' },
+          { de: 'Der Bahnhof ist nah.', fa: 'ایستگاه نزدیک است.' },
+        ],
+      },
+    ],
+    isImportant: false,
+    knownStatus: 'unknown',
+  }
+  const { details, ...rest } = overrides
+  return exportEntrySchema.parse({
+    ...base,
+    ...rest,
+    details: { ...base.details, ...details },
   })
 }
