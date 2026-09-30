@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
-import { X } from '@phosphor-icons/react'
+import { Check, X } from '@phosphor-icons/react'
 import { copyText } from './copyText'
 
 interface PromptPreviewDialogProps {
@@ -18,15 +18,27 @@ export function PromptPreviewDialog({
   onCopied,
 }: PromptPreviewDialogProps) {
   const [busy, setBusy] = useState(false)
+  const [copied, setCopied] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  // A fresh opening starts from a clean slate, whatever the last visit did.
+  useEffect(() => {
+    if (open) return
+    setCopied(false)
+    setError(null)
+  }, [open])
 
   async function copy(): Promise<void> {
     setBusy(true)
     setError(null)
     const ok = await copyText(text)
     setBusy(false)
-    if (ok) onCopied()
-    else setError('This browser blocked the copy. Select the text below and copy it by hand.')
+    if (ok) {
+      setCopied(true)
+      onCopied()
+    } else {
+      setError('This browser blocked the copy. Select the text below and copy it by hand.')
+    }
   }
 
   return (
@@ -75,7 +87,8 @@ export function PromptPreviewDialog({
               disabled={busy}
               onClick={() => void copy()}
             >
-              {busy ? 'Copying…' : 'Copy prompt'}
+              {copied && <Check size={18} weight="bold" />}
+              {busy ? 'Copying…' : copied ? 'Copied' : 'Copy prompt'}
             </button>
           </div>
         </Dialog.Content>
