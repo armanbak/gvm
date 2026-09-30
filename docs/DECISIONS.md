@@ -71,7 +71,7 @@ brief was ambiguous, the simplest sensible option was taken and recorded here.
 
 ## Worker, D1 and testing
 
-- **Migrations in tests**: `vitest-pool-workers` does *not* auto-apply D1
+- **Migrations in tests**: `vitest-pool-workers` does _not_ auto-apply D1
   migrations, so `vitest.worker.config.ts` reads them on the Node side with
   `readD1Migrations('./migrations')`, passes them in as a `MIGRATIONS` binding,
   and `apps/worker/tests/setup.ts` calls `applyD1Migrations(env.DB, env.MIGRATIONS)`
@@ -124,3 +124,35 @@ brief was ambiguous, the simplest sensible option was taken and recorded here.
 - The demo account is 3 categories, 6 sections and 12 words (13 meanings —
   `gehen` has two — 26 examples, 13 section links, `der Bahnhof` in two sections)
   covering all six word types, the four articles and CEFR A1–B2.
+
+## API slice and session gate (web)
+
+- **One RTK Query slice, no ad-hoc fetch**: `features/api/apiSlice.ts` owns the
+  `/api` base url, the `X-Requested-With` CSRF header and every cache tag, so
+  invalidation rules live next to the endpoint definitions instead of at each
+  call site. The base url comes from `VITE_API_BASE ?? '/api'` — same-origin in
+  production, absolute in tests, because node's `Request` cannot resolve a
+  relative url against jsdom's `location`.
+- **React is pinned at the root too**: `@testing-library/react` pulls `react`
+  in as an auto-installed peer, which npm resolved to 19 while `apps/web`
+  wanted 18 — two copies, and every rendered element failed with "A React
+  Element from an older version of React was rendered". Declaring `react` and
+  `react-dom` in the root `devDependencies` lets npm dedupe to a single 18.3.1.
+- **Test environments are split by file extension**: `.test.tsx` files run under
+  `vitest.web.config` (jsdom, Testing Library) and `.test.ts` files under
+  `vitest.unit.config` (node). The jsdom shim in `apps/web/src/test/setup.ts`
+  drops the `signal` when `Request` is constructed, because jsdom's
+  `AbortController` and node's `Request` disagree; store/network tests never
+  need that, so they stay in the plain node environment.
+- **Node 26 has no `localStorage`** without `--localstorage-file`, and jsdom
+  does not replace it here, so the web test setup installs an in-memory
+  `Storage`. `settingsSlice` already catches storage failures, so production
+  behaviour is unchanged.
+- **`SessionGate` wraps the router**: a 401 from `GET /api/me` renders the
+  profile picker (list, tap-to-login, create form), any other failure renders a
+  retry screen, and only a resolved session mounts `AppRouter`.
+- **Settings sync is adopt-then-push**: `SettingsSync` reads the account's
+  settings once per profile into a `serverJson` ref, and the debounced
+  `SettingsPush` mounts only after that happens. Without the split, the first
+  local-change effect would run in the same commit as the adoption effect, with
+  the pre-adoption values, and would immediately overwrite the server.
