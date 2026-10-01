@@ -1,5 +1,6 @@
 import { WarningCircle } from '@phosphor-icons/react'
 import { WORD_TYPE_LABELS, type AiWord } from '@wortschatz/shared'
+import { aiMeanings, MeaningsList } from '../words/MeaningsList'
 
 interface AiResultsProps {
   words: AiWord[]
@@ -14,7 +15,6 @@ export function AiResults({ words, selectable, selected, onSelect }: AiResultsPr
   return (
     <ul className="mt-4 space-y-3" role={selectable ? 'radiogroup' : 'list'}>
       {words.map((word, index) => {
-        const main = word.meanings.find((m) => m.isMain) ?? word.meanings[0]
         const card = (
           <>
             <p className="flex flex-wrap items-baseline gap-2">
@@ -29,8 +29,9 @@ export function AiResults({ words, selectable, selected, onSelect }: AiResultsPr
               </span>
               {word.cefrLevel && <span className="muted-label">{word.cefrLevel}</span>}
             </p>
-            <p className="fa mt-1 text-md">{main?.persian}</p>
-            <p className="mt-1 text-base text-muted">{main?.germanExplanation}</p>
+            <div className="mt-2 min-w-0">
+              <MeaningsList meanings={aiMeanings(word)} showPersian lemma={word.lemma} />
+            </div>
             {word.needsReview && word.reviewNote && (
               <p className="mt-2 flex items-start gap-2 rounded-control bg-amber-500/10 px-2 py-1.5 text-sm text-amber-700 dark:text-amber-400">
                 <WarningCircle size={16} className="mt-0.5 shrink-0" />
@@ -48,23 +49,32 @@ export function AiResults({ words, selectable, selected, onSelect }: AiResultsPr
           )
         }
 
+        // A radio cannot contain the buttons inside MeaningsList, so it is a
+        // div that answers to the keyboard the way a radio does.
         const active = index === selected
+        const pick = () => onSelect(index)
         return (
           <li key={`${word.lemma}-${index}`}>
-            <button
-              type="button"
+            <div
               role="radio"
               aria-checked={active}
-              onClick={() => onSelect(index)}
+              tabIndex={0}
+              onClick={pick}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault()
+                  pick()
+                }
+              }}
               className={[
-                'w-full rounded-card border p-4 text-left transition-colors',
+                'w-full cursor-pointer rounded-card border p-4 text-left transition-colors',
                 active
                   ? 'border-accent bg-accent-soft'
                   : 'border-border bg-surface hover:border-muted',
               ].join(' ')}
             >
               {card}
-            </button>
+            </div>
           </li>
         )
       })}

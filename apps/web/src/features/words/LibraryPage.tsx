@@ -1,19 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Plus, Sparkle, SquaresFour } from '@phosphor-icons/react'
-import {
-  activeFilterCount,
-  type BulkWordsAction,
-  type ExportQuery,
-  type StoredWord,
-} from '@wortschatz/shared'
+import { activeFilterCount, type ExportQuery } from '@wortschatz/shared'
 import { useAppSelector } from '../../app/hooks'
 import { PageHeader } from '../../components/ui/PageHeader'
-import {
-  useListCategoriesQuery,
-  useListSectionsQuery,
-  useRunWordActionMutation,
-} from '../api/apiSlice'
+import { useListCategoriesQuery, useListSectionsQuery } from '../api/apiSlice'
 import { AiDialog } from '../ai/AiDialog'
 import { ExportDialog } from '../export/ExportDialog'
 import { FilterBar } from './FilterBar'
@@ -23,16 +14,8 @@ import { ScopeRail } from './ScopeRail'
 import { SelectBar } from './SelectBar'
 import { WordList } from './WordList'
 import { toListQuery, useLibraryState } from './libraryState'
+import { useWordCardActions } from './useWordCardActions'
 import { useWordPages } from './useWordPages'
-
-const ACTION_LABEL: Partial<Record<BulkWordsAction['action'], string>> = {
-  markImportant: 'starred',
-  unmarkImportant: 'unstarred',
-  markKnown: 'marked as known',
-  markUnknown: 'moved back to learning',
-  deleteAll: 'deleted',
-  move: 'moved',
-}
 
 /** Home screen: scope rail, filters, the word list and the bulk action bar. */
 export default function LibraryPage() {
@@ -43,7 +26,6 @@ export default function LibraryPage() {
   const categories = categoryData?.categories ?? []
   const sections = sectionData?.sections ?? []
   const { state, update, clearFilters } = useLibraryState()
-  const [runAction, actionState] = useRunWordActionMutation()
 
   const scope = useMemo(() => {
     if (scopeType === 'section' && scopeId) return { sectionId: scopeId }
@@ -91,23 +73,27 @@ export default function LibraryPage() {
   )
   const { reset } = pages
 
+  const cards = useWordCardActions({
+    categories,
+    sections,
+    sectionId: scopeType === 'section' ? scopeId : undefined,
+    onListChanged: reset,
+    notify: setStatus,
+  })
+
   const run = useCallback(
-    async (action: BulkWordsAction['action'], wordIds: string[], extra?: object) => {
-      if (wordIds.length === 0) return
-      try {
-        const result = await runAction({ action, wordIds, ...extra }).unwrap()
-        const count = result.affected || wordIds.length
-        setStatus(`${count} ${count === 1 ? 'word' : 'words'} ${ACTION_LABEL[action] ?? 'updated'}`)
-        reset()
-        if (action === 'deleteAll' || action === 'move') {
-          setSelected(new Set())
-          setSelectMode(false)
-        }
-      } catch {
-        setStatus('That did not work. Please try again.')
+    async (
+      action: Parameters<typeof cards.run>[0],
+      wordIds: string[],
+      extra?: Record<string, unknown>,
+    ) => {
+      const done = await cards.run(action, wordIds, extra)
+      if (done && (action === 'deleteAll' || action === 'move')) {
+        setSelected(new Set())
+        setSelectMode(false)
       }
     },
-    [runAction, reset],
+    [cards],
   )
 
   const toggleSelect = useCallback((id: string) => {
@@ -118,11 +104,6 @@ export default function LibraryPage() {
       return next
     })
   }, [])
-
-  const toggleImportant = (word: StoredWord) =>
-    void run(word.isImportant ? 'unmarkImportant' : 'markImportant', [word.id])
-  const toggleKnown = (word: StoredWord) =>
-    void run(word.knownStatus === 'known' ? 'markUnknown' : 'markKnown', [word.id])
 
   return (
     <>
@@ -197,9 +178,10 @@ export default function LibraryPage() {
         onLoadMore={pages.loadMore}
         onRetry={pages.refetch}
         onClearFilters={clearFilters}
+        inSection={scopeType === 'section'}
         onToggleSelect={toggleSelect}
-        onToggleImportant={toggleImportant}
-        onToggleKnown={toggleKnown}
+        onAction={cards.onAction}
+        onSetMain={cards.onSetMain}
       />
 
       <ExportDialog open={exportOpen} onOpenChange={setExportOpen} query={selectionQuery} />
@@ -211,6 +193,8 @@ export default function LibraryPage() {
         onChange={(filters) => update({ filters })}
         onClear={clearFilters}
       />
+
+      {cards.node}
 
       {status && !selectMode && (
         <div
@@ -225,7 +209,7 @@ export default function LibraryPage() {
         <SelectBar
           count={ids.length}
           total={words.length}
-          busy={actionState.isLoading}
+          busy={cards.busy}
           status={status}
           categories={categories}
           sections={sections}

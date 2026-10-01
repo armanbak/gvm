@@ -3,6 +3,7 @@ import type { StoredWord } from '@wortschatz/shared'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { Spinner } from '../../components/ui/Spinner'
 import { WordCard } from './WordCard'
+import type { WordCardAction } from './WordCardMenu'
 
 interface WordListProps {
   words: StoredWord[]
@@ -14,12 +15,14 @@ interface WordListProps {
   filtered: boolean
   selectMode: boolean
   selectedIds: ReadonlySet<string>
+  /** Whether the list is scoped to one section, so "remove" applies. */
+  inSection: boolean
   onLoadMore: () => void
   onRetry: () => void
   onClearFilters: () => void
   onToggleSelect: (id: string) => void
-  onToggleImportant: (word: StoredWord) => void
-  onToggleKnown: (word: StoredWord) => void
+  onAction: (action: WordCardAction, word: StoredWord) => void
+  onSetMain: (word: StoredWord, index: number) => void
 }
 
 function Skeleton() {
@@ -82,9 +85,10 @@ export function WordList(props: WordListProps) {
             showPersian={props.showPersian}
             selectMode={props.selectMode}
             selected={props.selectedIds.has(word.id)}
+            inSection={props.inSection}
             onToggleSelect={props.onToggleSelect}
-            onToggleImportant={props.onToggleImportant}
-            onToggleKnown={props.onToggleKnown}
+            onAction={props.onAction}
+            onSetMain={props.onSetMain}
           />
         ))}
       </ul>

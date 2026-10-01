@@ -8,6 +8,8 @@ interface SectionPickerProps {
   sections: Section[]
   onOpenChange: (open: boolean) => void
   onPick: (sectionId: string) => void
+  /** Move and copy share the list; only the heading changes. */
+  title?: string
 }
 
 /** Lets a bulk move choose its destination; sections are grouped by category. */
@@ -17,6 +19,7 @@ export function SectionPicker({
   sections,
   onOpenChange,
   onPick,
+  title = 'Move to section',
 }: SectionPickerProps) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -24,7 +27,7 @@ export function SectionPicker({
         <Dialog.Overlay className="overlay fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px]" />
         <Dialog.Content className="sheet fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] w-full overflow-y-auto rounded-t-2xl border border-border bg-surface p-5 shadow-card focus:outline-none md:inset-x-auto md:bottom-auto md:left-1/2 md:top-1/2 md:w-[min(520px,92vw)] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-card">
           <div className="mb-4 flex items-center justify-between gap-3">
-            <Dialog.Title className="text-lg font-bold">Move to section</Dialog.Title>
+            <Dialog.Title className="text-lg font-bold">{title}</Dialog.Title>
             <Dialog.Close className="icon-btn" aria-label="Close">
               <X size={20} />
             </Dialog.Close>

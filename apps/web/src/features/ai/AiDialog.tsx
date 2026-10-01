@@ -4,6 +4,7 @@ import { Sparkle, X } from '@phosphor-icons/react'
 import {
   aiWordToWord,
   GEMINI_MODELS,
+  type AiRequest,
   type AiWord,
   type Word,
   type WordType,
@@ -24,6 +25,11 @@ export interface AiDialogProps {
   onFill?: (word: Word) => void
   /** Called once every result has been written, so the list can start over. */
   onSaved?: () => void
+  /** Which model call to run; only `generate` reads `text` as a word list. */
+  task?: Extract<
+    AiRequest['task'],
+    'generate' | 'regenerate' | 'derive_noun_from_verb' | 'derive_verb_from_noun'
+  >
 }
 
 const MODEL_OPTIONS = GEMINI_MODELS.map((model) => ({ value: model.id, label: model.label }))
@@ -44,6 +50,7 @@ export function AiDialog({
   initialType,
   onFill,
   onSaved,
+  task,
 }: AiDialogProps) {
   const defaultModel = useAppSelector((state) => state.settings.defaultModel)
   const [generate, generateState] = useGenerateWordsMutation()
@@ -65,19 +72,20 @@ export function AiDialog({
   }, [open, initial, defaultModel])
 
   const isSave = mode === 'save'
+  const which = task ?? (isSave ? 'generate' : 'regenerate')
   const busy = generateState.isLoading || createState.isLoading
 
   async function run(): Promise<void> {
-    const words = isSave ? splitWords(text) : []
+    const words = which === 'generate' ? splitWords(text) : []
     const lemma = text.trim()
-    if ((isSave && words.length === 0) || (!isSave && !lemma)) return
+    if ((which === 'generate' && words.length === 0) || (which !== 'generate' && !lemma)) return
     try {
       const answer = await generate({
-        task: isSave ? 'generate' : 'regenerate',
+        task: which,
         model,
-        words: isSave ? words : undefined,
-        lemma: isSave ? undefined : lemma,
-        type: isSave ? undefined : initialType,
+        words: which === 'generate' ? words : undefined,
+        lemma: which === 'generate' ? undefined : lemma,
+        type: which === 'generate' ? undefined : initialType,
       }).unwrap()
       setResults(answer.words)
       setSelected(0)
@@ -119,12 +127,18 @@ export function AiDialog({
           <div className="flex items-start justify-between gap-4">
             <div>
               <Dialog.Title className="text-lg font-bold">
-                {isSave ? 'Add words with AI' : 'Generate with AI'}
+                {which === 'generate'
+                  ? 'Add words with AI'
+                  : which === 'regenerate'
+                    ? 'Generate with AI'
+                    : 'Derive with AI'}
               </Dialog.Title>
               <Dialog.Description className="mt-1 text-base text-muted">
-                {isSave
+                {which === 'generate'
                   ? 'List the German words you want to learn. Gemini writes the Persian meanings and examples.'
-                  : 'Gemini rewrites this entry and keeps its type.'}
+                  : which === 'regenerate'
+                    ? 'Gemini rewrites this entry and keeps its type.'
+                    : 'Gemini writes the entry that belongs to this one, in the matching type.'}
               </Dialog.Description>
             </div>
             <button
@@ -138,7 +152,7 @@ export function AiDialog({
           </div>
 
           <div className="mt-4 space-y-3">
-            {isSave ? (
+            {which === 'generate' ? (
               <TextArea
                 label="German words or phrases"
                 value={text}
@@ -178,7 +192,7 @@ export function AiDialog({
           {results.length > 0 && (
             <AiResults
               words={results}
-              selectable={!isSave}
+              selectable={mode === 'fill'}
               selected={selected}
               onSelect={setSelected}
             />
