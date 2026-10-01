@@ -45,9 +45,9 @@ describe('wordSchema', () => {
     expect(wordSchema.safeParse(noun()).success).toBe(true)
   })
 
-  it('trims the lemma', () => {
+  it('trims the lemma and drops the article it does not need', () => {
     const parsed = wordSchema.parse(noun({ lemma: '  der Hund  ' }))
-    expect(parsed.lemma).toBe('der Hund')
+    expect(parsed.lemma).toBe('Hund')
   })
 
   it('rejects an empty lemma', () => {

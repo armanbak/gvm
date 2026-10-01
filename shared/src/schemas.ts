@@ -91,6 +91,13 @@ export type RegisterDetails = z.infer<typeof registerDetailsSchema>
 
 /* ---------- word (discriminated on `type` so bad details are rejected) ---------- */
 
+/**
+ * A noun's article has its own badge, so "der Tisch" typed in a hurry saves as
+ * "Tisch". Only a leading article followed by a space is dropped: a verb called
+ * "das" is left alone.
+ */
+const nounLemma = text(120).transform((lemma) => lemma.replace(/^(der|die|das)\s+/i, ''))
+
 const wordShape = {
   lemma: text(120),
   cefrLevel: z.enum(CEFR_LEVELS).nullable(),
@@ -101,7 +108,7 @@ const wordShape = {
 }
 
 const wordVariants = z.discriminatedUnion('type', [
-  z.object({ ...wordShape, type: z.literal('noun'), details: nounDetailsSchema }),
+  z.object({ ...wordShape, lemma: nounLemma, type: z.literal('noun'), details: nounDetailsSchema }),
   z.object({ ...wordShape, type: z.literal('verb'), details: verbDetailsSchema }),
   z.object({ ...wordShape, type: z.literal('adjective'), details: adjectiveDetailsSchema }),
   z.object({ ...wordShape, type: z.literal('phrase'), details: registerDetailsSchema }),

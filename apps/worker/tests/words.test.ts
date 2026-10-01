@@ -49,7 +49,7 @@ describe('word creation', () => {
 
     expect(created.sectionIds).toEqual([section.id])
     const stored = await wordAt(`/api/words/${created.id}`, cookie)
-    expect(stored.word.lemma).toBe('der Bahnhof')
+    expect(stored.word.lemma).toBe('Bahnhof')
     expect(stored.word.meanings).toHaveLength(1)
     expect(stored.word.meanings[0]!.examples).toHaveLength(2)
     expect(stored.word.meanings[0]!.isMain).toBe(true)
@@ -124,19 +124,19 @@ describe('library list', () => {
     expect(verbs.words.map((w) => w.lemma)).toEqual(['gehen'])
 
     const feminine = await listAt('/api/words?article=die', cookie)
-    expect(feminine.words.map((w) => w.lemma).sort()).toEqual(['die Nacht', 'die Tasche'])
+    expect(feminine.words.map((w) => w.lemma).sort()).toEqual(['Nacht', 'Tasche'])
 
     const starred = await listAt('/api/words?important=1', cookie)
-    expect(starred.words.map((w) => w.lemma)).toEqual(['der Bahnhof'])
+    expect(starred.words.map((w) => w.lemma)).toEqual(['Bahnhof'])
 
     const a2 = await listAt('/api/words?cefr=A2', cookie)
     expect(a2.words.map((w) => w.lemma)).toEqual(['gehen'])
 
     const both = await listAt('/api/words?type=noun&important=1', cookie)
-    expect(both.words.map((w) => w.lemma)).toEqual(['der Bahnhof'])
+    expect(both.words.map((w) => w.lemma)).toEqual(['Bahnhof'])
 
     const multi = await listAt('/api/words?multi=1', cookie)
-    expect(multi.words.map((w) => w.lemma)).toEqual(['die Nacht'])
+    expect(multi.words.map((w) => w.lemma)).toEqual(['Nacht'])
     expect(words.multi.meanings).toHaveLength(2)
   })
 
@@ -159,10 +159,10 @@ describe('library list', () => {
     const { cookie } = await seed()
 
     const prefix = await listAt('/api/words?q=bahnh', cookie)
-    expect(prefix.words.map((w) => w.lemma)).toEqual(['der Bahnhof'])
+    expect(prefix.words.map((w) => w.lemma)).toEqual(['Bahnhof'])
 
     const german = await listAt('/api/words?q=tasche', cookie)
-    expect(german.words.map((w) => w.lemma)).toEqual(['die Tasche'])
+    expect(german.words.map((w) => w.lemma)).toEqual(['Tasche'])
 
     expect((await listAt('/api/words?q=zzzzz', cookie)).words).toHaveLength(0)
     expect((await listAt('/api/words?q=%2a%2a%2a', cookie)).words).toHaveLength(0)
@@ -184,13 +184,13 @@ describe('word updates and deletion', () => {
     expect(response.status).toBe(200)
 
     const stored = await wordAt(`/api/words/${created.id}`, cookie)
-    expect(stored.word.lemma).toBe('die Gabel')
+    expect(stored.word.lemma).toBe('Gabel')
     expect(stored.word.meanings).toHaveLength(2)
     expect(stored.word.meanings.filter((m) => m.isMain)).toHaveLength(1)
 
     expect((await listAt('/api/words?q=apfel', cookie)).words).toHaveLength(0)
     expect((await listAt('/api/words?q=gabel', cookie)).words.map((w) => w.lemma)).toEqual([
-      'die Gabel',
+      'Gabel',
     ])
   })
 
