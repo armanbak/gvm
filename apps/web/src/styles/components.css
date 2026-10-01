@@ -14,6 +14,20 @@
     font-weight: 500;
   }
 
+  /* One clear button, not two: the browser's own is always hidden. */
+  input[type='search']::-webkit-search-cancel-button,
+  input[type='search']::-webkit-search-decoration {
+    -webkit-appearance: none;
+    appearance: none;
+    display: none;
+  }
+
+  input[type='search']::-ms-clear {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
   .muted-label {
     font-size: 12px;
     font-weight: 600;

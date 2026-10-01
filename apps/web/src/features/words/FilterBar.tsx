@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Funnel, MagnifyingGlass, X } from '@phosphor-icons/react'
 import type { SortOrder } from '@wortschatz/shared'
 import { SegmentedControl } from '../../components/ui/SegmentedControl'
@@ -28,6 +28,12 @@ export function FilterBar({
   onOpenFilters,
 }: FilterBarProps) {
   const [draft, setDraft] = useState(q)
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  function clear(): void {
+    setDraft('')
+    inputRef.current?.focus()
+  }
 
   useEffect(() => setDraft(q), [q])
 
@@ -45,19 +51,27 @@ export function FilterBar({
           className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
         />
         <input
-          type="search"
-          className="field pl-9 pr-9"
+          ref={inputRef}
+          type="text"
+          inputMode="search"
+          enterKeyHint="search"
+          autoComplete="off"
+          spellCheck={false}
+          className="field pl-9 pr-12"
           placeholder="Search words, Persian, examples"
           aria-label="Search words"
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') clear()
+          }}
         />
         {draft && (
           <button
             type="button"
             className="icon-btn absolute right-0 top-1/2 h-11 w-11 -translate-y-1/2"
             aria-label="Clear search"
-            onClick={() => setDraft('')}
+            onClick={clear}
           >
             <X size={16} />
           </button>
