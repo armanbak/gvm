@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import type { z } from 'zod'
 import {
   categorySchema,
   createUserSchema,
@@ -7,38 +6,8 @@ import {
   meaningSchema,
   wordSchema,
 } from './schemas'
+import { example, meaning, noun, verb } from './schemas.fixtures'
 import { paginationSchema, sectionWordsActionSchema } from './requests'
-
-function example(german = 'Ein Satz mit dem Wort.') {
-  return { german, persian: 'جمله‌ای با این واژه' }
-}
-
-function meaning(overrides: Partial<z.input<typeof meaningSchema>> = {}) {
-  return {
-    persian: 'معنی اصلی',
-    germanExplanation: 'Die Grundbedeutung des Wortes.',
-    persianNote: null,
-    preposition: null,
-    prepositionCase: null,
-    isMain: true,
-    examples: [example('Ich benutze das Wort im Satz.'), example('Noch ein Beispiel im Satz.')],
-    ...overrides,
-  }
-}
-
-function noun(overrides: Record<string, unknown> = {}) {
-  return {
-    type: 'noun',
-    lemma: 'der Bahnhof',
-    cefrLevel: 'A1',
-    isImportant: false,
-    knownStatus: 'unknown',
-    notes: null,
-    details: { article: 'der', plural: 'die Bahnhöfe', genitive: 'des Bahnhofs' },
-    meanings: [meaning()],
-    ...overrides,
-  }
-}
 
 describe('wordSchema', () => {
   it('accepts a well-formed noun', () => {
@@ -48,6 +17,17 @@ describe('wordSchema', () => {
   it('trims the lemma and drops the article it does not need', () => {
     const parsed = wordSchema.parse(noun({ lemma: '  der Hund  ' }))
     expect(parsed.lemma).toBe('Hund')
+  })
+
+  it('takes the article off a noun that spells it out, in any case', () => {
+    expect(wordSchema.parse(noun({ lemma: 'der Tisch' })).lemma).toBe('Tisch')
+    expect(wordSchema.parse(noun({ lemma: 'die Tasche' })).lemma).toBe('Tasche')
+    expect(wordSchema.parse(noun({ lemma: 'DAS Kind' })).lemma).toBe('Kind')
+  })
+
+  it('leaves a lemma that is nothing but an article alone', () => {
+    expect(wordSchema.parse(noun({ lemma: 'das' })).lemma).toBe('das')
+    expect(wordSchema.parse(verb({ lemma: 'der' })).lemma).toBe('der')
   })
 
   it('rejects an empty lemma', () => {

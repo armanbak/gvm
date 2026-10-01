@@ -1,0 +1,184 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, useLocation } from 'react-router-dom'
+import { describe, expect, it, vi } from 'vitest'
+import type { StoredWord } from '@wortschatz/shared'
+import { nounWord } from '../../test/words'
+import { WordCard } from './WordCard'
+
+const TWO_MEANINGS: StoredWord['meanings'] = [
+  {
+    persian: 'میز',
+    germanExplanation: 'Möbel zum Schreiben und Essen.',
+    persianNote: null,
+    preposition: null,
+    prepositionCase: null,
+    isMain: true,
+    examples: [{ german: 'Der Tisch ist neu.', persian: 'میز نو است.' }],
+  },
+  {
+    persian: 'میز غذاخوری',
+    germanExplanation: 'Der Ort, an dem gegessen wird.',
+    persianNote: 'auch: Tafel',
+    preposition: null,
+    prepositionCase: null,
+    isMain: false,
+    examples: [
+      { german: 'Der Tisch ist gedeckt.', persian: 'میز چیده شده است.' },
+      { german: 'Wir essen am Tisch.', persian: 'ما سر میز می‌خوریم.' },
+    ],
+  },
+]
+
+function Path() {
+  const location = useLocation()
+  return <div data-testid="path">{location.pathname}</div>
+}
+
+interface Harness {
+  word: StoredWord
+  onToggleSelect: ReturnType<typeof vi.fn>
+  onAction: ReturnType<typeof vi.fn>
+  onSetMain: ReturnType<typeof vi.fn>
+}
+
+function setup(
+  options: {
+    word?: StoredWord
+    selectMode?: boolean
+    selected?: boolean
+    inSection?: boolean
+    showPersian?: boolean
+  } = {},
+): Harness {
+  const onToggleSelect = vi.fn()
+  const onAction = vi.fn()
+  const onSetMain = vi.fn()
+  const word =
+    options.word ??
+    nounWord({ lemma: 'Tasche', details: { article: 'die', plural: 'Taschen', genitive: null } })
+
+  render(
+    <MemoryRouter initialEntries={['/library']}>
+      <Path />
+      <ul>
+        <WordCard
+          word={word}
+          showPersian={options.showPersian ?? true}
+          selectMode={options.selectMode ?? false}
+          selected={options.selected ?? false}
+          inSection={options.inSection ?? false}
+          onToggleSelect={onToggleSelect}
+          onAction={onAction}
+          onSetMain={onSetMain}
+        />
+      </ul>
+    </MemoryRouter>,
+  )
+  return { word, onToggleSelect, onAction, onSetMain }
+}
+
+function card(): HTMLElement {
+  const node = document.querySelector('[data-selectable]')
+  if (!node) throw new Error('card not rendered')
+  return node as HTMLElement
+}
+
+describe('WordCard', () => {
+  it('names the article once, in its own badge and its own colour', () => {
+    setup()
+    const badges = screen.getAllByText('die')
+    expect(badges).toHaveLength(1)
+    expect(badges[0]).toHaveAttribute('aria-label', 'Article die')
+    expect(badges[0]!.className).toContain('text-die-strong')
+    expect(card().className).toContain('border-l-die-strong')
+
+    const lemma = screen.getByRole('heading', { name: 'Tasche' })
+    expect(lemma).toHaveTextContent('Tasche')
+    expect(lemma.textContent).not.toMatch(/\b(die|der|das)\b/i)
+  })
+
+  it('renders every meaning with every example', () => {
+    setup({ word: nounWord({ lemma: 'Tisch', meanings: TWO_MEANINGS }) })
+
+    expect(screen.getByText('Möbel zum Schreiben und Essen.')).toBeInTheDocument()
+    expect(screen.getByText('Der Ort, an dem gegessen wird.')).toBeInTheDocument()
+    expect(screen.getByText('auch: Tafel')).toBeInTheDocument()
+    expect(screen.getByText('Der Tisch ist neu.')).toBeInTheDocument()
+    expect(screen.getByText('Der Tisch ist gedeckt.')).toBeInTheDocument()
+    expect(screen.getByText('Wir essen am Tisch.')).toBeInTheDocument()
+    expect(screen.getByText('2 meanings')).toBeInTheDocument()
+    expect(screen.getAllByText('Examples')).toHaveLength(2)
+  })
+
+  it('keeps Persian right-to-left but left-aligned with the German', () => {
+    setup({ word: nounWord({ lemma: 'Tisch', meanings: TWO_MEANINGS }) })
+    const lines = screen.getAllByText('میز')
+    expect(lines.length).toBeGreaterThan(0)
+    for (const line of lines) {
+      expect(line).toHaveAttribute('dir', 'rtl')
+      expect(line).toHaveAttribute('lang', 'fa')
+      expect(line).toHaveClass('text-left')
+    }
+  })
+
+  it('never navigates when the card itself is clicked', () => {
+    setup()
+    fireEvent.click(card())
+    fireEvent.click(screen.getByRole('heading', { name: 'Tasche' }))
+    expect(screen.getByTestId('path')).toHaveTextContent('/library')
+  })
+
+  it('toggles selection only from the body in select mode', () => {
+    const { word, onToggleSelect, onAction } = setup({ selectMode: true })
+    fireEvent.click(card())
+    expect(onToggleSelect).toHaveBeenCalledTimes(1)
+    expect(onToggleSelect).toHaveBeenCalledWith(word.id)
+
+    fireEvent.click(screen.getByRole('button', { name: `Edit ${word.lemma}` }))
+    expect(onToggleSelect).toHaveBeenCalledTimes(1)
+    expect(onAction).toHaveBeenCalledWith('edit', word)
+  })
+
+  it('offers the edit button and the whole action menu', async () => {
+    const { word } = setup()
+    expect(screen.getByRole('button', { name: `Edit ${word.lemma}` })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: `Star ${word.lemma}` })).toBeInTheDocument()
+
+    fireEvent.keyDown(screen.getByRole('button', { name: `Actions for ${word.lemma}` }), { key: 'Enter' })
+    const menu = await screen.findByRole('menu')
+    for (const label of [
+      'Edit',
+      'Regenerate with AI',
+      'Mark important',
+      'Mark known',
+      'Move to section',
+      'Copy to section',
+      'Smart delete',
+      'Delete everywhere',
+      'Copy word',
+    ]) {
+      expect(within(menu).getByRole('menuitem', { name: label })).toBeInTheDocument()
+    }
+    expect(within(menu).queryByRole('menuitem', { name: 'Remove from this section' })).toBeNull()
+  })
+
+  it('adds "Remove from this section" inside a section', async () => {
+    setup({ inSection: true })
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Actions for Tasche' }), { key: 'Enter' })
+    const menu = await screen.findByRole('menu')
+    expect(
+      within(menu).getByRole('menuitem', { name: 'Remove from this section' }),
+    ).toBeInTheDocument()
+  })
+
+  it('marks a chosen meaning as the main one', async () => {
+    const { word, onSetMain } = setup({
+      word: nounWord({ lemma: 'Tisch', meanings: TWO_MEANINGS }),
+    })
+    const buttons = screen.getAllByRole('button', {
+      name: `Use meaning 2 as the main meaning of ${word.lemma}`,
+    })
+    fireEvent.click(buttons[0]!)
+    await waitFor(() => expect(onSetMain).toHaveBeenCalledWith(word, 1))
+  })
+})

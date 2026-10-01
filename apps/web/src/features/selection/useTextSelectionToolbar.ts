@@ -53,13 +53,17 @@ function read(): TextSelection | null {
   const endBox = elementOf(range.endContainer)?.closest('[data-selectable]')
   if (!startBox || startBox !== endBox) return null
 
-  const rect = range.getBoundingClientRect()
-  if (rect.width === 0 && rect.height === 0) return null
+  // jsdom has no boxes to measure; a browser with an empty one is not worth
+  // following around anyway.
+  const measured =
+    typeof range.getBoundingClientRect === 'function' ? range.getBoundingClientRect() : null
+  if (measured && measured.width === 0 && measured.height === 0) return null
+  const box = measured ?? { left: 0, top: 0, bottom: 0, width: 0 }
 
   return {
     text,
     context: sentenceAround(startBox.textContent ?? '', text),
-    rect: { left: rect.left, top: rect.top, bottom: rect.bottom, width: rect.width },
+    rect: { left: box.left, top: box.top, bottom: box.bottom, width: box.width },
   }
 }
 
