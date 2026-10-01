@@ -19,7 +19,7 @@ export function AppShell() {
       </a>
       <Sidebar />
       <ScrollRestoration />
-      <main id="main-content" className="pb-32 md:ml-[72px] md:pb-10 lg:ml-[248px]">
+      <main id="main-content" className="app-main md:ml-[72px] lg:ml-[248px]">
         <div className="mx-auto w-full max-w-[1100px] px-4 pt-4 md:px-6 lg:px-8">
           <Outlet />
         </div>

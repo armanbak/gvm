@@ -117,7 +117,7 @@ export function ReviewScreen({ input, onImported, onReset }: ReviewScreenProps) 
         </p>
       )}
 
-      <div className="sticky bottom-20 z-30 mt-4 flex gap-2 md:bottom-4">
+      <div className="sticky above-nav z-30 mt-4 flex gap-2">
         <button type="button" className="btn btn-outline flex-1" onClick={onReset}>
           Start over
         </button>

@@ -8,12 +8,8 @@ import { NAV_ITEMS } from './navItems'
  */
 export function BottomNav() {
   return (
-    <nav
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface md:hidden"
-      style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
-      aria-label="Main"
-    >
-      <ul className="mx-auto flex max-w-[560px] items-stretch justify-between px-1">
+    <nav className="bottom-nav md:hidden" aria-label="Main">
+      <ul className="mx-auto flex h-full max-w-[560px] items-stretch justify-between px-1">
         {NAV_ITEMS.map((item) => (
           <li key={item.to} className="flex-1">
             <NavLink

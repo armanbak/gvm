@@ -212,7 +212,7 @@ export default function LibraryPage() {
       {status && !selectMode && (
         <div
           role="status"
-          className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-full border border-border bg-surface px-4 py-2 text-center text-sm font-semibold shadow-card"
+          className="fixed above-nav left-1/2 z-50 -translate-x-1/2 rounded-full border border-border bg-surface px-4 py-2 text-center text-sm font-semibold shadow-card"
         >
           {status}
         </div>

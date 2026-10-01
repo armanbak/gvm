@@ -162,7 +162,7 @@ export function WordEditorForm({ wordId, from, embedded = false, onLeave }: Word
       <div
         className={[
           'sticky z-30 flex gap-2',
-          embedded ? 'bottom-0 bg-surface pb-3 pt-3' : 'bottom-20 md:bottom-4',
+          embedded ? 'bottom-0 bg-surface pb-3 pt-3' : 'above-nav',
         ].join(' ')}
       >
         <button type="button" className="btn btn-outline flex-1" onClick={() => onLeave(false)}>

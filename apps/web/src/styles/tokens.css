@@ -31,6 +31,9 @@
 :root {
   color-scheme: light;
 
+  /* One number for the phone chrome: the 64px bar plus its home inset. */
+  --bottom-nav-h: calc(64px + env(safe-area-inset-bottom));
+
   --bg: #f6f4ef;
   --surface: #ffffff;
   --surface-2: #fbfaf7;

@@ -28,6 +28,39 @@
     height: 0;
   }
 
+  /* Fixed by construction: no animated ancestor can move it off the viewport. */
+  .bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    height: var(--bottom-nav-h);
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+  }
+
+  /* Anything that floats above the bar, on a phone or on a desktop. */
+  .above-nav {
+    bottom: calc(var(--bottom-nav-h) + 16px);
+  }
+
+  /* Room for the bar plus the 16px of air the design puts under content. */
+  .app-main {
+    padding-bottom: calc(var(--bottom-nav-h) + 16px);
+  }
+
+  @media (min-width: 768px) {
+    .above-nav {
+      bottom: 16px;
+    }
+
+    .app-main {
+      padding-bottom: 40px;
+    }
+  }
+
   /* A chip strip scrolls sideways without ever showing a bar. */
   .no-scrollbar {
     -ms-overflow-style: none;
