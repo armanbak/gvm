@@ -38,9 +38,13 @@ const BADGE =
 
 function LangRow({ lang, children }: { lang: 'DE' | 'FA'; children: React.ReactNode }) {
   return (
-    <div className="flex gap-2">
-      <span className="muted-label w-6 shrink-0">{lang}</span>
-      <div className="min-w-0 flex-1">{children}</div>
+    <div className="grid" style={{ gridTemplateColumns: '32px 1fr', columnGap: '10px' }}>
+      <span
+        className={`${BADGE} justify-center ${lang === 'DE' ? 'bg-accent-soft text-accent' : 'bg-das-soft text-das-strong'}`}
+      >
+        {lang}
+      </span>
+      <div className="min-w-0">{children}</div>
     </div>
   )
 }
@@ -66,7 +70,7 @@ function Persian({
       <p
         dir="rtl"
         lang="fa"
-        className={`fa min-w-0 flex-1 ${hidden ? 'select-none blur-[5px]' : ''} ${className}`}
+        className={`fa min-w-0 flex-1 text-left ${hidden ? 'select-none blur-[5px]' : ''} ${className}`}
       >
         {text}
       </p>
@@ -130,8 +134,12 @@ export function MeaningsList({ meanings, showPersian, lemma, onSetMain }: Meanin
             <LangRow lang="FA">
               <Persian text={meaning.persian} show={showPersian} />
               {meaning.persianNote && (
-                <div className="mt-0.5 text-[13px] leading-[1.6] text-muted">
-                  <Persian text={meaning.persianNote} show={showPersian} />
+                <div className="mt-0.5 text-muted">
+                  <Persian
+                    text={meaning.persianNote}
+                    show={showPersian}
+                    className="text-[13px] leading-[1.6] font-normal"
+                  />
                 </div>
               )}
             </LangRow>
