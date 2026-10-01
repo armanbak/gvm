@@ -23,7 +23,13 @@ export function WordHead({ lemma, type, article }: WordHeadProps) {
       >
         {article ?? WORD_TYPE_LABELS[type]}
       </span>
-      <h3 className="min-w-0 truncate text-lg font-semibold">{lemma}</h3>
+      <h3
+        className={['min-w-0 truncate text-lg font-semibold', articleClass(article)]
+          .filter(Boolean)
+          .join(' ')}
+      >
+        {lemma}
+      </h3>
     </div>
   )
 }

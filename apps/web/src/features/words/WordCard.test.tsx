@@ -97,6 +97,52 @@ describe('WordCard', () => {
     expect(lemma.textContent).not.toMatch(/\b(die|der|das)\b/i)
   })
 
+  it('paints every noun with its article colour', () => {
+    const nouns = [
+      {
+        article: 'der',
+        lemma: 'Bahnhof',
+        colour: 'text-der-strong',
+        details: { article: 'der', plural: 'Bahnhöfe', genitive: null },
+      },
+      {
+        article: 'die',
+        lemma: 'Tasche',
+        colour: 'text-die-strong',
+        details: { article: 'die', plural: 'Taschen', genitive: null },
+      },
+      {
+        article: 'das',
+        lemma: 'Haus',
+        colour: 'text-das-strong',
+        details: { article: 'das', plural: 'Häuser', genitive: 'des Hauses' },
+      },
+    ] as const
+
+    for (const noun of nouns) {
+      const { unmount } = render(
+        <MemoryRouter initialEntries={['/library']}>
+          <Path />
+          <ul>
+            <WordCard
+              word={nounWord({ lemma: noun.lemma, details: noun.details })}
+              showPersian
+              selectMode={false}
+              selected={false}
+              inSection={false}
+              onToggleSelect={() => {}}
+              onAction={() => {}}
+              onSetMain={() => {}}
+            />
+          </ul>
+        </MemoryRouter>,
+      )
+
+      expect(screen.getByRole('heading', { name: noun.lemma })).toHaveClass(noun.colour)
+      unmount()
+    }
+  })
+
   it('renders every meaning with every example', () => {
     setup({ word: nounWord({ lemma: 'Tisch', meanings: TWO_MEANINGS }) })
 
@@ -144,7 +190,9 @@ describe('WordCard', () => {
     expect(screen.getByRole('button', { name: `Edit ${word.lemma}` })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: `Star ${word.lemma}` })).toBeInTheDocument()
 
-    fireEvent.keyDown(screen.getByRole('button', { name: `Actions for ${word.lemma}` }), { key: 'Enter' })
+    fireEvent.keyDown(screen.getByRole('button', { name: `Actions for ${word.lemma}` }), {
+      key: 'Enter',
+    })
     const menu = await screen.findByRole('menu')
     for (const label of [
       'Edit',

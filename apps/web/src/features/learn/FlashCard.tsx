@@ -96,7 +96,11 @@ export function FlashCard({ word, flipped, showPersian, onFlip, onToggleStar }: 
                 {article && (
                   <span className={`text-2xl font-bold ${articleClass(article)}`}>{article}</span>
                 )}
-                <span className="text-3xl font-bold tracking-tight break-words">{word.lemma}</span>
+                <span
+                  className={`text-3xl font-bold tracking-tight break-words ${articleClass(article)}`}
+                >
+                  {word.lemma}
+                </span>
               </p>
               <p className="muted-label mt-2">
                 {WORD_TYPE_LABELS[word.type]}
