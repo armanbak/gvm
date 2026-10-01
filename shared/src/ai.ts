@@ -174,12 +174,25 @@ export function geminiResponseSchema(): Record<string, unknown> {
 
 /**
  * Gemini only accepts a subset of JSON Schema. It has no `oneOf`, ignores
- * `additionalProperties`/`default`, and wants `nullable: true` instead of a
- * `type` array containing `"null"`.
+ * `additionalProperties`/`default`, wants `nullable: true` instead of a
+ * `type` array containing `"null"` — and rejects `anyOf` unions such as
+ * `anyOf: [schema, { type: 'null' }]` (what Zod v4 emits for nullable
+ * fields) with `400 INVALID_ARGUMENT: Request contains an invalid argument`.
+ * NULL is not a valid Schema type, so those unions are collapsed here.
  */
 function normalizeForGemini(node: unknown): unknown {
   if (Array.isArray(node)) return node.map(normalizeForGemini)
   if (node === null || typeof node !== 'object') return node
+  const record = node as Record<string, unknown>
+  if (Array.isArray(record['anyOf'])) {
+    const branches = (record['anyOf'] as unknown[]).map(normalizeForGemini)
+    const rest = branches.filter((branch) => !isNullSchema(branch))
+    if (branches.length - rest.length > 0 && rest.length === 1) {
+      return { ...(rest[0] as Record<string, unknown>), nullable: true }
+    }
+    // Any other union is kept, but Gemini requires `anyOf` to stand alone.
+    return { anyOf: branches }
+  }
   const out: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
     if (key === '$schema' || key === 'additionalProperties' || key === 'default') continue
@@ -194,6 +207,13 @@ function normalizeForGemini(node: unknown): unknown {
     out[key] = normalizeForGemini(value)
   }
   return out
+}
+
+/** `{ type: 'null' }` is not a valid Gemini Schema type; nullability is `nullable: true`. */
+function isNullSchema(node: unknown): boolean {
+  if (typeof node !== 'object' || node === null || Array.isArray(node)) return false
+  const record = node as Record<string, unknown>
+  return Object.keys(record).length === 1 && record['type'] === 'null'
 }
 
 export const AI_TASKS = [
