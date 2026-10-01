@@ -17,6 +17,9 @@ import { toListQuery, useLibraryState } from './libraryState'
 import { useWordCardActions } from './useWordCardActions'
 import { useWordPages } from './useWordPages'
 
+/** On a phone the header actions are 44px icon buttons; they gain labels later. */
+const PHONE_ICON = 'w-11 justify-center px-0 md:w-auto md:px-4'
+
 /** Home screen: scope rail, filters, the word list and the bulk action bar. */
 export default function LibraryPage() {
   const { scopeType, scopeId } = useParams()
@@ -110,25 +113,35 @@ export default function LibraryPage() {
       <PageHeader
         title={title}
         description={description}
+        actionsFull
         actions={
           !selectMode ? (
             <>
-              <button type="button" className="btn btn-outline" onClick={() => setAiOpen(true)}>
+              <button
+                type="button"
+                className="btn btn-outline w-full md:w-auto"
+                onClick={() => setAiOpen(true)}
+              >
                 <Sparkle size={18} weight="bold" />
                 Add with AI
               </button>
-              <Link className="btn btn-primary" to="/words/new">
+              <Link
+                className={`btn btn-primary ${PHONE_ICON}`}
+                to="/words/new"
+                aria-label="New word"
+              >
                 <Plus size={18} weight="bold" />
-                New word
+                <span className="hidden md:inline">New word</span>
               </Link>
               {words.length > 0 && (
                 <button
                   type="button"
-                  className="btn btn-outline"
+                  className={`btn btn-outline ${PHONE_ICON}`}
                   onClick={() => setSelectMode(true)}
+                  aria-label="Select"
                 >
                   <SquaresFour size={18} />
-                  Select
+                  <span className="hidden md:inline">Select</span>
                 </button>
               )}
               <LibraryMenu query={scopeQuery} />

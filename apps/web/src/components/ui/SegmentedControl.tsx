@@ -45,7 +45,7 @@ export function SegmentedControl<T extends string>({
             data-testid={`${group}-${option.value}`}
             onClick={() => onChange(option.value)}
             className={[
-              'relative min-h-9 flex-1 rounded-[9px] px-3 text-sm font-semibold transition-colors',
+              'relative min-h-9 min-w-max flex-1 whitespace-nowrap rounded-[9px] px-3 text-sm font-semibold transition-colors',
               active ? 'text-accent-strong' : 'text-muted hover:text-text',
             ].join(' ')}
           >

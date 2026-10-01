@@ -28,6 +28,24 @@
     height: 0;
   }
 
+  /* A chip strip scrolls sideways without ever showing a bar. */
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Nothing may push the page sideways: long words wrap, the shell clips. */
+  .app-root {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    overflow-x: clip;
+  }
+
   .muted-label {
     font-size: 12px;
     font-weight: 600;

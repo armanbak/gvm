@@ -34,14 +34,14 @@ export function ScopeRail({
 
   return (
     <nav aria-label="Categories" className="space-y-2">
-      <ul className="flex flex-wrap gap-2">
-        <li>
+      <ul className="no-scrollbar flex gap-2 overflow-x-auto pb-1 [scroll-snap-type:x_proximity]">
+        <li className="shrink-0 [scroll-snap-align:start]">
           <Link to={to('/library')} className={chipClass(!activeCategoryId)}>
             All words
           </Link>
         </li>
         {categories.map((category) => (
-          <li key={category.id}>
+          <li key={category.id} className="shrink-0 [scroll-snap-align:start]">
             <Link
               to={to(`/library/category/${category.id}`)}
               className={chipClass(category.id === activeCategoryId)}
@@ -56,7 +56,7 @@ export function ScopeRail({
             </Link>
           </li>
         ))}
-        <li className="ml-auto">
+        <li className="ml-auto shrink-0 [scroll-snap-align:start]">
           <Link
             to="/categories"
             className="chip no-select min-h-9 border border-dashed border-border px-3 text-sm text-muted transition-colors hover:text-text"
@@ -67,8 +67,8 @@ export function ScopeRail({
       </ul>
 
       {activeCategoryId && categorySections.length > 0 && (
-        <ul className="flex flex-wrap gap-2">
-          <li>
+        <ul className="no-scrollbar flex gap-2 overflow-x-auto pb-1 [scroll-snap-type:x_proximity]">
+          <li className="shrink-0 [scroll-snap-align:start]">
             <Link
               to={to(`/library/category/${activeCategoryId}`)}
               className={chipClass(!activeSectionId)}
@@ -77,7 +77,7 @@ export function ScopeRail({
             </Link>
           </li>
           {categorySections.map((section) => (
-            <li key={section.id}>
+            <li key={section.id} className="shrink-0 [scroll-snap-align:start]">
               <Link
                 to={to(`/library/section/${section.id}`)}
                 className={chipClass(section.id === activeSectionId)}

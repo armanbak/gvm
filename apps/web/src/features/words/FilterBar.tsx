@@ -44,8 +44,8 @@ export function FilterBar({
   }, [draft, q, onSearch])
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <div className="relative min-w-[180px] flex-1">
+    <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center">
+      <div className="relative w-full min-w-0 md:min-w-[180px] md:flex-1">
         <MagnifyingGlass
           size={18}
           className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
@@ -78,26 +78,43 @@ export function FilterBar({
         )}
       </div>
 
-      <SegmentedControl
-        options={SORT_OPTIONS}
-        value={sort}
-        onChange={onSort}
-        label="Sort words"
-        name="library-sort"
-      />
+      <div className="flex w-full items-center gap-2 md:w-auto md:shrink-0">
+        <select
+          className="field min-w-0 flex-1 md:hidden"
+          aria-label="Sort words"
+          value={sort}
+          onChange={(event) => onSort(event.target.value as SortOrder)}
+        >
+          {SORT_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
 
-      <button
-        type="button"
-        className="btn btn-outline shrink-0"
-        onClick={onOpenFilters}
-        aria-haspopup="dialog"
-      >
-        <Funnel size={18} />
-        Filters
-        {activeFilters > 0 && (
-          <span className="chip bg-accent-soft px-2 text-accent-strong">{activeFilters}</span>
-        )}
-      </button>
+        <div className="hidden shrink-0 md:block">
+          <SegmentedControl
+            options={SORT_OPTIONS}
+            value={sort}
+            onChange={onSort}
+            label="Sort words"
+            name="library-sort"
+          />
+        </div>
+
+        <button
+          type="button"
+          className="btn btn-outline shrink-0"
+          onClick={onOpenFilters}
+          aria-haspopup="dialog"
+        >
+          <Funnel size={18} />
+          Filters
+          {activeFilters > 0 && (
+            <span className="chip bg-accent-soft px-2 text-accent-strong">{activeFilters}</span>
+          )}
+        </button>
+      </div>
     </div>
   )
 }
