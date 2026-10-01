@@ -28,6 +28,12 @@
     height: 0;
   }
 
+  /* Highlighted text gets the custom toolbar instead of the native menu. */
+  [data-selectable] {
+    -webkit-touch-callout: none;
+    user-select: text;
+  }
+
   /* Fixed by construction: no animated ancestor can move it off the viewport. */
   .bottom-nav {
     position: fixed;

@@ -29,6 +29,7 @@ export function FlashCard({ word, flipped, showPersian, onFlip, onToggleStar }: 
             exit={{ opacity: 0, rotateY: 12 }}
             transition={{ duration: 0.22, ease: 'easeOut' }}
             className={`${FACE} text-left`}
+            data-selectable
           >
             <p className="muted-label">
               {word.lemma} · {WORD_TYPE_LABELS[word.type]}
@@ -58,7 +59,10 @@ export function FlashCard({ word, flipped, showPersian, onFlip, onToggleStar }: 
             animate={{ opacity: 1, rotateY: 0 }}
             exit={{ opacity: 0, rotateY: -12 }}
             transition={{ duration: 0.22, ease: 'easeOut' }}
-            onClick={onFlip}
+            onClick={() => {
+              if (!window.getSelection()?.isCollapsed) return
+              onFlip()
+            }}
             aria-label="Show the answer"
             className={`${FACE} relative justify-center text-left focus:outline-none focus:ring-2 focus:ring-accent`}
           >
@@ -87,7 +91,7 @@ export function FlashCard({ word, flipped, showPersian, onFlip, onToggleStar }: 
               />
             </span>
 
-            <div className="mx-auto max-w-full px-10 text-center">
+            <div className="mx-auto max-w-full px-10 text-center" data-selectable>
               <p className="flex flex-wrap items-baseline justify-center gap-2">
                 {article && (
                   <span className={`text-2xl font-bold ${articleClass(article)}`}>{article}</span>

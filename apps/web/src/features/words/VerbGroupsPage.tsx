@@ -86,7 +86,7 @@ export default function VerbGroupsPage() {
             </header>
             <ul className="mt-3 space-y-3 border-t border-border pt-3">
               {group.items.map((item) => (
-                <li key={item.meaningId}>
+                <li key={item.meaningId} data-selectable>
                   <p className="flex flex-wrap items-baseline gap-2">
                     <Link
                       to={`/words/${item.wordId}`}

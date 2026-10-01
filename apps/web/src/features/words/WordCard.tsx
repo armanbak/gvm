@@ -40,6 +40,7 @@ export function WordCard({
 
   return (
     <li
+      data-selectable
       className={[
         'card min-w-0 space-y-3 transition-colors',
         articleClass(article, 'rule'),

@@ -73,7 +73,7 @@ export function ReviewRowItem({ row, onSelected, onChoice, onEntry, onEdit }: Re
   }
 
   return (
-    <li className="card p-3">
+    <li className="card p-3" data-selectable>
       <div className="flex items-start gap-3">
         <input
           type="checkbox"

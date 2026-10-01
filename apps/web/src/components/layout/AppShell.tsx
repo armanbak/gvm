@@ -1,4 +1,5 @@
 import { Outlet, ScrollRestoration } from 'react-router-dom'
+import { SelectionToolbar } from '../../features/selection/SelectionToolbar'
 import { useTheme } from '../../hooks/useTheme'
 import { BottomNav } from './BottomNav'
 import { Sidebar } from './Sidebar'
@@ -24,6 +25,7 @@ export function AppShell() {
           <Outlet />
         </div>
       </main>
+      <SelectionToolbar />
       <BottomNav />
     </div>
   )

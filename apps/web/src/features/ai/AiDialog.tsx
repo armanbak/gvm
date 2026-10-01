@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
-import { Sparkle, X } from '@phosphor-icons/react'
+import { Sparkle } from '@phosphor-icons/react'
 import {
   aiWordToWord,
   GEMINI_MODELS,
-  type AiRequest,
   type AiWord,
   type Word,
   type WordType,
@@ -14,6 +13,7 @@ import { SelectField, TextArea, TextField } from '../../components/ui/FormField'
 import { messageFor } from '../account/apiError'
 import { useCreateWordMutation, useGenerateWordsMutation } from '../api/apiSlice'
 import { AiResults } from './AiResults'
+import { AiDialogHeader, type AiDialogTask } from './AiDialogHeader'
 
 export interface AiDialogProps {
   open: boolean
@@ -26,10 +26,13 @@ export interface AiDialogProps {
   /** Called once every result has been written, so the list can start over. */
   onSaved?: () => void
   /** Which model call to run; only `generate` reads `text` as a word list. */
-  task?: Extract<
-    AiRequest['task'],
-    'generate' | 'regenerate' | 'derive_noun_from_verb' | 'derive_verb_from_noun'
-  >
+  task?: AiDialogTask
+  /** The sentence the selection came from, so the answer has context. */
+  context?: string
+  /** Where a saved entry should land; empty keeps it in the library only. */
+  sectionIds?: string[]
+  /** Overrides the default save button wording. */
+  saveLabel?: string
 }
 
 const MODEL_OPTIONS = GEMINI_MODELS.map((model) => ({ value: model.id, label: model.label }))
@@ -51,6 +54,9 @@ export function AiDialog({
   onFill,
   onSaved,
   task,
+  context,
+  sectionIds = [],
+  saveLabel,
 }: AiDialogProps) {
   const defaultModel = useAppSelector((state) => state.settings.defaultModel)
   const [generate, generateState] = useGenerateWordsMutation()
@@ -84,8 +90,10 @@ export function AiDialog({
         task: which,
         model,
         words: which === 'generate' ? words : undefined,
-        lemma: which === 'generate' ? undefined : lemma,
-        type: which === 'generate' ? undefined : initialType,
+        lemma: which === 'generate' || which === 'meaning_for_selection' ? undefined : lemma,
+        type: which === 'generate' || which === 'meaning_for_selection' ? undefined : initialType,
+        selection: which === 'meaning_for_selection' ? lemma : undefined,
+        context: which === 'meaning_for_selection' ? context : undefined,
       }).unwrap()
       setResults(answer.words)
       setSelected(0)
@@ -103,7 +111,7 @@ export function AiDialog({
   async function save(): Promise<void> {
     try {
       for (const answer of results) {
-        await createWord({ word: aiWordToWord(answer), sectionIds: [] }).unwrap()
+        await createWord({ word: aiWordToWord(answer), sectionIds }).unwrap()
       }
       onSaved?.()
       onOpenChange(false)
@@ -124,32 +132,7 @@ export function AiDialog({
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px]" />
         <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[min(640px,94vw)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-card border border-border bg-surface p-5 shadow-card focus:outline-none">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <Dialog.Title className="text-lg font-bold">
-                {which === 'generate'
-                  ? 'Add words with AI'
-                  : which === 'regenerate'
-                    ? 'Generate with AI'
-                    : 'Derive with AI'}
-              </Dialog.Title>
-              <Dialog.Description className="mt-1 text-base text-muted">
-                {which === 'generate'
-                  ? 'List the German words you want to learn. Gemini writes the Persian meanings and examples.'
-                  : which === 'regenerate'
-                    ? 'Gemini rewrites this entry and keeps its type.'
-                    : 'Gemini writes the entry that belongs to this one, in the matching type.'}
-              </Dialog.Description>
-            </div>
-            <button
-              type="button"
-              className="icon-btn h-9 w-9 shrink-0"
-              aria-label="Close"
-              onClick={() => onOpenChange(false)}
-            >
-              <X size={18} />
-            </button>
-          </div>
+          <AiDialogHeader task={which} onClose={() => onOpenChange(false)} />
 
           <div className="mt-4 space-y-3">
             {which === 'generate' ? (
@@ -159,6 +142,14 @@ export function AiDialog({
                 rows={4}
                 maxLength={2000}
                 placeholder={'Bahnhof\nübermorgen, sich beeilen'}
+                onChange={setText}
+              />
+            ) : which === 'meaning_for_selection' ? (
+              <TextField
+                label="Selected text"
+                value={text}
+                maxLength={600}
+                placeholder="The text you highlighted"
                 onChange={setText}
               />
             ) : (
@@ -216,7 +207,8 @@ export function AiDialog({
                 >
                   {createState.isLoading
                     ? 'Saving…'
-                    : `Save ${results.length} word${results.length === 1 ? '' : 's'}`}
+                    : (saveLabel ??
+                      `Save ${results.length} word${results.length === 1 ? '' : 's'}`)}
                 </button>
               ) : (
                 <button type="button" className="btn btn-primary flex-1" onClick={fill}>
