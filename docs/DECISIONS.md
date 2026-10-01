@@ -378,3 +378,54 @@ brief was ambiguous, the simplest sensible option was taken and recorded here.
   on `/api/health` and on Vite, so a cold start cannot race the first request;
   the smoke test signs in at 390×844, reaches the import screen, copies the
   prompt and writes `docs/screenshots` at 390×844 and 1440×900.
+
+## UI fixes (card, layout, selection, PWA)
+
+- **The phone header keeps "New word" as an icon.** The brief listed only
+  Select and the overflow menu, but dropping the add button would have
+  removed the fastest way to write a word on a phone; it sits beside Select
+  as a 44px icon with an `aria-label`, and the label returns at 480px.
+- **`ReviewRow` keeps its own inline editor.** It is the one surface where
+  meanings are edited in place with a "Main meaning" input, so showing
+  `MeaningsList` underneath would print every meaning twice. The card, the
+  Learn card and the verb groups are where the full list belongs.
+- **Verb groups expose their text but not the meanings list.** `VerbPrepSource`
+  carries a lemma, a preposition and examples only, so it is marked
+  `data-selectable` for the toolbar and left out of `MeaningsList`.
+- **Regenerate merges; derive creates.** Regenerating keeps `cefrLevel`,
+  `isImportant`, `knownStatus` and `notes` and rewrites the content, because
+  those are the reader's own marks. "Create noun from this verb" writes a new
+  word with nothing linking it to the source: the pair is a convenience, not
+  a data relationship, and a hidden link would be a lie.
+- **The article is stripped only when something follows it.** The shared
+  transform (and `0002_strip_noun_articles.sql`, the same rule in SQL) matches
+  `der|die|das` plus whitespace, so `der Tisch` becomes `Tisch` while a lemma
+  that _is_ `das`, and a verb called `der`, survive untouched. The article
+  never disappears: it stays in `details.json` and in the badge.
+- **Every article colour goes through `articleClass`.** The light theme's base
+  `--der/--die/--das` fail AA on white (4.08 / 3.65 / 2.72), so text, badges
+  and the card's left rule all use the `*-strong` variants (6.22 / 5.94 /
+  5.66), and the class names are written out literally so Tailwind sees them.
+- **`--bottom-nav-h` is one number for the phone chrome.** It is
+  `calc(64px + env(safe-area-inset-bottom))` and drives the bar's height, the
+  content's bottom padding and the `above-nav` offset the sticky bars use, so
+  the three can never drift apart. The bar is a plain fixed element outside
+  any animated wrapper, which is why its bottom edge stays on `innerHeight` at
+  every scroll position.
+- **The selection toolbar asks about a selection, not a passage.** Only text
+  inside `[data-selectable]` counts, capped at 200 non-space characters, and
+  the surrounding sentence travels along as `context` so the model explains
+  the word rather than the room it is in. It steps aside on scroll, Escape,
+  an outside tap or a collapsed selection, and it cancels `contextmenu` inside
+  marked blocks so the native menu does not compete with it.
+- **"Save to section" saves into the section you are reading.** The toolbar
+  picks the section from the route (`/library/section/:sectionId`) and passes
+  it to the dialog; outside a section the same button lands the word in the
+  library, which is what an empty section list has always meant.
+- **The icons are generated, not hand-drawn.** `scripts/icons.mjs` rasterises
+  the sidebar's own mark through the Playwright browser into `public/icons`
+  and writes `manifest.webmanifest` beside it, so the favicon, the 192/512
+  icons and the maskable variant can never disagree with the app.
+- **`theme_color` follows the light background** (`#f6f4ef`), matching the
+  `<meta name="theme-color">` the page already ships rather than the accent,
+  so the installed window and the browser chrome agree.
