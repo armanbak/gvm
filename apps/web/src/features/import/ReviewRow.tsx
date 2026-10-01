@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import { WORD_TYPE_LABELS, type ExportEntry, type ImportChoice } from '@wortschatz/shared'
 import { useAppSelector } from '../../app/hooks'
 import { messageFor } from '../account/apiError'
+import { articleClass } from '../../lib/article'
 import { useGenerateWordsMutation } from '../api/apiSlice'
 import { mainMeaning, withMainMeaning, type ReviewRow } from './reviewState'
 
@@ -11,12 +12,6 @@ const CHOICES: { value: ImportChoice; label: string }[] = [
   { value: 'replace', label: 'Replace existing' },
   { value: 'linkOnly', label: 'Add to section only' },
 ]
-
-const ARTICLE_CLASS: Record<string, string> = {
-  der: 'text-der',
-  die: 'text-die',
-  das: 'text-das',
-}
 
 function button(label: string, onClick: () => void, busy: boolean) {
   return (
@@ -91,7 +86,7 @@ export function ReviewRowItem({ row, onSelected, onChoice, onEntry, onEdit }: Re
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-md font-semibold">{row.entry.lemma}</span>
             <span className="chip">{WORD_TYPE_LABELS[row.entry.type]}</span>
-            {article && <span className={`chip ${ARTICLE_CLASS[article] ?? ''}`}>{article}</span>}
+            {article && <span className={`chip ${articleClass(article, 'badge')}`}>{article}</span>}
             {row.entry.needsReview && <span className="chip text-danger">Check this one</span>}
             {row.existingId && <span className="chip">Already in your library</span>}
           </div>

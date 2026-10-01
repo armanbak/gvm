@@ -1,10 +1,5 @@
 import { WORD_TYPE_LABELS, type Article, type StoredWord, type WordType } from '@wortschatz/shared'
-
-const ARTICLE_CLASS: Record<Article, string> = {
-  der: 'bg-der-soft text-der-strong',
-  die: 'bg-die-soft text-die-strong',
-  das: 'bg-das-soft text-das-strong',
-}
+import { articleClass } from '../../lib/article'
 
 interface WordHeadProps {
   lemma: string
@@ -22,7 +17,7 @@ export function WordHead({ lemma, type, article }: WordHeadProps) {
       <span
         className={[
           'chip shrink-0',
-          article ? ARTICLE_CLASS[article] : 'bg-surface-2 text-muted',
+          articleClass(article, 'badge') || 'bg-surface-2 text-muted',
         ].join(' ')}
         aria-label={article ? `Article ${article}` : undefined}
       >

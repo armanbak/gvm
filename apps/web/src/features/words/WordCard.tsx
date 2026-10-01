@@ -1,6 +1,7 @@
 import type { MouseEvent } from 'react'
 import { Checks, PencilSimple, Star } from '@phosphor-icons/react'
 import type { StoredWord } from '@wortschatz/shared'
+import { articleClass } from '../../lib/article'
 import { MeaningsList, storedMeanings } from './MeaningsList'
 import { WordCardMenu, type WordCardAction } from './WordCardMenu'
 import { WordHead, WordMeta } from './WordHead'
@@ -41,6 +42,7 @@ export function WordCard({
     <li
       className={[
         'card min-w-0 space-y-3 transition-colors',
+        articleClass(article, 'rule'),
         selectMode ? 'cursor-pointer' : '',
         selected ? 'border-accent bg-accent-soft/40' : '',
       ]

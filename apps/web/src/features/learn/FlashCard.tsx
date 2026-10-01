@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowsCounterClockwise, Star } from '@phosphor-icons/react'
 import { WORD_TYPE_LABELS, type StoredWord } from '@wortschatz/shared'
+import { articleClass } from '../../lib/article'
 import { MeaningsList, storedMeanings } from '../words/MeaningsList'
 
 interface FlashCardProps {
@@ -88,7 +89,9 @@ export function FlashCard({ word, flipped, showPersian, onFlip, onToggleStar }: 
 
             <div className="mx-auto max-w-full px-10 text-center">
               <p className="flex flex-wrap items-baseline justify-center gap-2">
-                {article && <span className={`text-2xl font-bold ${article}`}>{article}</span>}
+                {article && (
+                  <span className={`text-2xl font-bold ${articleClass(article)}`}>{article}</span>
+                )}
                 <span className="text-3xl font-bold tracking-tight break-words">{word.lemma}</span>
               </p>
               <p className="muted-label mt-2">

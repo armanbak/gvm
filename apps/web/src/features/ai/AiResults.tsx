@@ -1,5 +1,6 @@
 import { WarningCircle } from '@phosphor-icons/react'
 import { WORD_TYPE_LABELS, type AiWord } from '@wortschatz/shared'
+import { articleClass } from '../../lib/article'
 import { aiMeanings, MeaningsList } from '../words/MeaningsList'
 
 interface AiResultsProps {
@@ -19,7 +20,7 @@ export function AiResults({ words, selectable, selected, onSelect }: AiResultsPr
           <>
             <p className="flex flex-wrap items-baseline gap-2">
               {word.type === 'noun' && word.details.article && (
-                <span className={`font-semibold ${word.details.article}`}>
+                <span className={`font-semibold ${articleClass(word.details.article)}`}>
                   {word.details.article}
                 </span>
               )}
