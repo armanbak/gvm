@@ -105,11 +105,7 @@ export function SelectionToolbar() {
         {copied ? <Check size={16} weight="bold" /> : <Copy size={16} />}
         {copied ? 'Copied' : 'Copy'}
       </button>
-      <button
-        type="button"
-        className="btn btn-primary gap-1.5 px-3 text-sm"
-        onClick={generate}
-      >
+      <button type="button" className="btn btn-primary gap-1.5 px-3 text-sm" onClick={generate}>
         <Sparkle size={16} weight="bold" />
         Generate meaning
       </button>

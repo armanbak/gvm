@@ -13,30 +13,33 @@ const SettingsPage = lazy(() => import('./features/settings/SettingsPage'))
 const ImportPage = lazy(() => import('./features/import/ImportPage'))
 
 /** Route-level code splitting: every destination is its own chunk. */
-export const router = createBrowserRouter([
-  {
-    element: <AppShell />,
-    children: [
-      { index: true, element: <Navigate to="/library" replace /> },
-      { path: 'library', element: <LibraryPage /> },
-      { path: 'library/:scopeType/:scopeId', element: <LibraryPage /> },
-      { path: 'words/new', element: <WordEditorPage /> },
-      { path: 'words/:wordId', element: <WordEditorPage /> },
-      { path: 'categories', element: <CategoriesPage /> },
-      { path: 'learn', element: <LearnPage /> },
-      { path: 'quiz', element: <QuizPage /> },
-      { path: 'verbs', element: <VerbGroupsPage /> },
-      { path: 'import', element: <ImportPage /> },
-      { path: 'settings', element: <SettingsPage /> },
-    ],
-  },
-  { path: '*', element: <Navigate to="/" replace /> },
-])
+export const router = createBrowserRouter(
+  [
+    {
+      element: <AppShell />,
+      children: [
+        { index: true, element: <Navigate to="/library" replace /> },
+        { path: 'library', element: <LibraryPage /> },
+        { path: 'library/:scopeType/:scopeId', element: <LibraryPage /> },
+        { path: 'words/new', element: <WordEditorPage /> },
+        { path: 'words/:wordId', element: <WordEditorPage /> },
+        { path: 'categories', element: <CategoriesPage /> },
+        { path: 'learn', element: <LearnPage /> },
+        { path: 'quiz', element: <QuizPage /> },
+        { path: 'verbs', element: <VerbGroupsPage /> },
+        { path: 'import', element: <ImportPage /> },
+        { path: 'settings', element: <SettingsPage /> },
+      ],
+    },
+    { path: '*', element: <Navigate to="/" replace /> },
+  ],
+  { future: { v7_relativeSplatPath: true } },
+)
 
 export function AppRouter() {
   return (
     <Suspense fallback={<PageFallback />}>
-      <RouterProvider router={router} />
+      <RouterProvider router={router} future={{ v7_startTransition: true }} />
     </Suspense>
   )
 }

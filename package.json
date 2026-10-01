@@ -14,6 +14,7 @@
     "migrate": "wrangler d1 migrations apply wortschatz --local",
     "migrate:remote": "wrangler d1 migrations apply wortschatz --remote",
     "seed": "node scripts/seed.mjs",
+    "icons": "node scripts/icons.mjs",
     "build": "npm run build -w @wortschatz/web && npm run build -w @wortschatz/worker",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p shared --noEmit && tsc -p apps/web --noEmit && tsc -p apps/worker --noEmit",
     "lint": "eslint . --max-warnings=0",
