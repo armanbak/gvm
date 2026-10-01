@@ -91,6 +91,9 @@ function wordStatements() {
 
   words.forEach((word, wordIndex) => {
     const createdAt = seedTime(wordIndex)
+    // Migration 0002 keeps the article out of a noun's lemma; the demo data
+    // obeys the same rule, or re-seeding would bring the duplication back.
+    const lemma = word.type === 'noun' ? word.lemma.replace(/^(der|die|das)\s+/i, '') : word.lemma
     wordsSql.push(
       `INSERT INTO words (id, user_id, type, lemma, is_important, known_status, cefr_level, notes, details_json, created_at, updated_at)
        VALUES ${values(
@@ -98,7 +101,7 @@ function wordStatements() {
            id: word.id,
            userId: DEMO_USER_ID,
            type: word.type,
-           lemma: word.lemma,
+           lemma,
            isImportant: flag(word.isImportant),
            knownStatus: word.knownStatus,
            cefrLevel: word.cefrLevel,
@@ -211,7 +214,7 @@ function wordStatements() {
        VALUES ${values(
          {
            wordId: word.id,
-           lemma: word.lemma,
+           lemma,
            persian: word.meanings.map((m) => m.persian).join(' '),
            german: word.meanings.map((m) => m.germanExplanation).join(' '),
            examples: word.meanings
