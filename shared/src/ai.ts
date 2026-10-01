@@ -179,6 +179,11 @@ export function geminiResponseSchema(): Record<string, unknown> {
  * `anyOf: [schema, { type: 'null' }]` (what Zod v4 emits for nullable
  * fields) with `400 INVALID_ARGUMENT: Request contains an invalid argument`.
  * NULL is not a valid Schema type, so those unions are collapsed here.
+ *
+ * Array count constraints (`minItems`/`maxItems`) are dropped as well: the
+ * API rejects them once arrays nest three deep (words → meanings →
+ * examples), even though shallower uses pass. They are only a hint to the
+ * model — `aiResponseSchema` still enforces the real limits on the answer.
  */
 function normalizeForGemini(node: unknown): unknown {
   if (Array.isArray(node)) return node.map(normalizeForGemini)
@@ -195,7 +200,14 @@ function normalizeForGemini(node: unknown): unknown {
   }
   const out: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
-    if (key === '$schema' || key === 'additionalProperties' || key === 'default') continue
+    if (
+      key === '$schema' ||
+      key === 'additionalProperties' ||
+      key === 'default' ||
+      key === 'minItems' ||
+      key === 'maxItems'
+    )
+      continue
     if (key === 'type' && Array.isArray(value)) {
       const rest = (value as string[]).filter((t) => t !== 'null')
       if ((value as string[]).includes('null') && rest.length === 1) {

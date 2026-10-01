@@ -63,8 +63,12 @@ brief was ambiguous, the simplest sensible option was taken and recorded here.
   malformed answer still fails validation and surfaces the spec's
   "The AI answer was malformed" error.
 - `geminiResponseSchema()` derives that JSON Schema from the Zod schema with
-  `z.toJSONSchema()`, then normalises it for Gemini: `type: [T, "null"]` becomes
-  `nullable: true`, and `additionalProperties` / `default` / `$schema` are dropped.
+  `z.toJSONSchema()`, then normalises it for Gemini: `type: [T, "null"]` and
+  `anyOf: [T, { type: "null" }]` unions become `nullable: true`, and
+  `additionalProperties` / `default` / `$schema` / `minItems` / `maxItems` are
+  dropped. The last two are dropped because the API answers `400
+  INVALID_ARGUMENT` once arrays nest three deep (words → meanings →
+  examples); the Zod parse afterwards still enforces the real limits.
 - The `Settings` types live in `@wortschatz/shared/settings` (no Zod import) so
   the app shell can read `DEFAULT_SETTINGS` without pulling Zod into the initial
   bundle (~25 kB gzip).

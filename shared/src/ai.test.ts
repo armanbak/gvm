@@ -22,6 +22,9 @@ describe('geminiResponseSchema', () => {
       expect(record).not.toHaveProperty('$defs')
       expect(record).not.toHaveProperty('additionalProperties')
       expect(record).not.toHaveProperty('default')
+      // Nested array counts (words → meanings → examples) are rejected too.
+      expect(record).not.toHaveProperty('minItems')
+      expect(record).not.toHaveProperty('maxItems')
       if (typeof record['type'] === 'string') expect(record['type']).not.toBe('null')
       if (Array.isArray(record['type'])) {
         expect(record['type'] as string[]).not.toContain('null')
