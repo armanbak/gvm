@@ -17,7 +17,9 @@ aiRoutes.post('/', requireUser, async (c) => {
   const input = await readJson(c.req.raw, aiRequestSchema)
 
   if (!allowAiRequest(c.req.header('cf-connecting-ip') ?? 'unknown')) {
-    throw aiError(mapGeminiError({ rateLimited: true }))
+    const limited = mapGeminiError({ rateLimited: true })
+    logAiFailure(input.model ?? 'default', input.task, limited)
+    throw aiError(limited)
   }
 
   const result = await runGemini({
@@ -35,12 +37,28 @@ aiRoutes.post('/', requireUser, async (c) => {
     },
   })
 
-  if (!result.ok) throw aiError(result.error)
+  if (!result.ok) {
+    // One line per failure. Only model/task/status/message — never keys or prompt text.
+    logAiFailure(input.model ?? 'default', input.task, result.error)
+    throw aiError(result.error)
+  }
   return c.json({ words: result.data.words }, 200, { 'Cache-Control': 'no-store' })
 })
+
+/** Single server log line per AI failure; no keys, headers or prompt text. */
+function logAiFailure(model: string, task: string, error: AiErrorInfo): void {
+  console.error(
+    `[ai] failure model=${model} task=${task} httpStatus=${error.httpStatus ?? error.status ?? '-'} geminiStatus=${error.geminiStatus ?? '-'} message=${error.message}`,
+  )
+}
 
 /** Upstream status when Gemini gave one, else the closest gateway status. */
 function aiError(info: AiErrorInfo): HttpError {
   const status = info.status ?? (info.kind === 'rate_limited' || info.kind === 'quota' ? 429 : 502)
-  return new HttpError(status, info.kind, info.message)
+  return new HttpError(status, info.kind, info.message, undefined, {
+    httpStatus: info.httpStatus ?? info.status,
+    geminiStatus: info.geminiStatus,
+    detail: info.detail,
+    retryAfterSeconds: info.retryAfterSeconds,
+  })
 }

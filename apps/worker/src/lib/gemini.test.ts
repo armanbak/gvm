@@ -119,15 +119,141 @@ describe('runGemini', () => {
     const result = await runGemini(options({ fetchImpl }))
     expect(result.ok === false && result.error).toMatchObject({
       kind: 'quota',
-      message: 'This key hit its usage limit. Try again later or pick another model.',
+      httpStatus: 429,
     })
+    expect(result.ok === false && result.error.message).toContain('Usage limit reached')
   })
 
   it('maps a 500 onto the server message', async () => {
     const fetchImpl = responder(() => new Response('boom', { status: 503 }))
     const result = await runGemini(options({ fetchImpl }))
     expect(result.ok === false && result.error.kind).toBe('server')
-    expect(result.ok === false && result.error.message).toContain('error 503')
+    expect(result.ok === false && result.error.message).toContain(
+      'Gemini is having a problem on its side',
+    )
+  })
+
+  it('maps RESOURCE_EXHAUSTED with retryDelay onto quota + retry seconds', async () => {
+    const google = {
+      error: {
+        code: 429,
+        message: 'Quota exceeded for metric.',
+        status: 'RESOURCE_EXHAUSTED',
+        details: [
+          {
+            '@type': 'type.googleapis.com/google.rpc.RetryInfo',
+            retryDelay: '32s',
+          },
+        ],
+      },
+    }
+    const fetchImpl = responder(
+      () => new Response(JSON.stringify(google), { status: 429 }),
+    )
+    const result = await runGemini(options({ fetchImpl }))
+    expect(result.ok).toBe(false)
+    if (result.ok === false) {
+      expect(result.error.kind).toBe('quota')
+      expect(result.error.httpStatus).toBe(429)
+      expect(result.error.geminiStatus).toBe('RESOURCE_EXHAUSTED')
+      expect(result.error.message).toContain('Usage limit reached for this key/model')
+      expect(result.error.message).toContain('Try again in 32 seconds')
+      expect(result.error.retryAfterSeconds).toBe(32)
+      expect(result.error.detail).toContain('Quota exceeded')
+      expect(result.error.detail!.length).toBeLessThanOrEqual(300)
+    }
+  })
+
+  it('maps UNAVAILABLE onto the Gemini-side message', async () => {
+    const google = {
+      error: {
+        code: 503,
+        message: 'The service is currently unavailable.',
+        status: 'UNAVAILABLE',
+      },
+    }
+    const fetchImpl = responder(
+      () => new Response(JSON.stringify(google), { status: 503 }),
+    )
+    const result = await runGemini(options({ fetchImpl }))
+    expect(result.ok === false && result.error.kind).toBe('server')
+    expect(result.ok === false && result.error.geminiStatus).toBe('UNAVAILABLE')
+    expect(result.ok === false && result.error.httpStatus).toBe(503)
+    expect(result.ok === false && result.error.message).toContain(
+      'Gemini is having a problem on its side',
+    )
+  })
+
+  it('maps FAILED_PRECONDITION onto Google’s message (billing/region)', async () => {
+    const google = {
+      error: {
+        code: 400,
+        message: 'Billing is not enabled for this project.',
+        status: 'FAILED_PRECONDITION',
+      },
+    }
+    const fetchImpl = responder(
+      () => new Response(JSON.stringify(google), { status: 400 }),
+    )
+    const result = await runGemini(options({ fetchImpl }))
+    expect(result.ok === false && result.error.kind).toBe('client')
+    expect(result.ok === false && result.error.geminiStatus).toBe('FAILED_PRECONDITION')
+    expect(result.ok === false && result.error.message).toContain('Billing is not enabled')
+  })
+
+  it('maps INVALID_ARGUMENT onto "The request was invalid" plus Google’s message', async () => {
+    const google = {
+      error: {
+        code: 400,
+        message: 'Invalid value at contents[0].parts.',
+        status: 'INVALID_ARGUMENT',
+      },
+    }
+    const fetchImpl = responder(
+      () => new Response(JSON.stringify(google), { status: 400 }),
+    )
+    const result = await runGemini(options({ fetchImpl }))
+    expect(result.ok === false && result.error.kind).toBe('client')
+    expect(result.ok === false && result.error.geminiStatus).toBe('INVALID_ARGUMENT')
+    expect(result.ok === false && result.error.message).toContain('The request was invalid')
+    expect(result.ok === false && result.error.message).toContain('Invalid value')
+  })
+
+  it('maps PERMISSION_DENIED onto the invalid-key message', async () => {
+    const google = {
+      error: {
+        code: 403,
+        message: 'API key not valid. Please pass a valid API key.',
+        status: 'PERMISSION_DENIED',
+      },
+    }
+    const fetchImpl = responder(
+      () => new Response(JSON.stringify(google), { status: 403 }),
+    )
+    const result = await runGemini(options({ fetchImpl }))
+    expect(result.ok === false && result.error.kind).toBe('client')
+    expect(result.ok === false && result.error.geminiStatus).toBe('PERMISSION_DENIED')
+    expect(result.ok === false && result.error.message).toContain(
+      'This API key is not valid or not allowed',
+    )
+  })
+
+  it('cuts Google’s message to 300 chars and never echoes keys or prompts', async () => {
+    const longMessage = `x-secret-key k-one ${'A'.repeat(500)}`
+    const google = {
+      error: { code: 400, message: longMessage, status: 'INVALID_ARGUMENT' },
+    }
+    const fetchImpl = responder(
+      () => new Response(JSON.stringify(google), { status: 400 }),
+    )
+    const result = await runGemini(options({ fetchImpl }))
+    expect(result.ok).toBe(false)
+    if (result.ok === false) {
+      expect(result.error.detail!.length).toBeLessThanOrEqual(300)
+      const [url, init] = fetchImpl.mock.calls[0]!
+      expect(String(url)).not.toContain('k-one')
+      expect(JSON.stringify(init)).not.toContain(longMessage)
+    }
   })
 
   it('maps an abort onto the timeout message', async () => {

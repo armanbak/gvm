@@ -26,7 +26,15 @@ app.notFound(async (c) => {
 app.onError((error, c) => {
   if (error instanceof HttpError) {
     return c.json(
-      { error: error.message, code: error.code, issues: error.issues ?? undefined },
+      {
+        error: error.message,
+        code: error.code,
+        issues: error.issues ?? undefined,
+        httpStatus: error.details?.httpStatus,
+        geminiStatus: error.details?.geminiStatus,
+        detail: error.details?.detail,
+        retryAfterSeconds: error.details?.retryAfterSeconds,
+      },
       error.status as ContentfulStatusCode,
     )
   }

@@ -2,12 +2,20 @@
  * Small HTTP error type so routes can `throw` a well-formed client error and the
  * global error handler turns it into a JSON envelope. Details never reach logs.
  */
+export interface AiFailureDetails {
+  httpStatus?: number
+  geminiStatus?: string
+  detail?: string
+  retryAfterSeconds?: number
+}
+
 export class HttpError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
     message: string,
     readonly issues?: { path: string; message: string }[],
+    readonly details?: AiFailureDetails,
   ) {
     super(message)
     this.name = 'HttpError'

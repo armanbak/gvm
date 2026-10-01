@@ -39,6 +39,7 @@ export function pickKey(secret: string | undefined): string | null {
 
 /** Sends one task to Gemini and returns either a validated answer or a message. */
 export async function runGemini(options: GeminiOptions): Promise<GeminiResult> {
+  // One key per request, one attempt, no retries and no key switching on failure.
   const key = pickKey(options.keys)
   if (!key) return { ok: false, error: mapGeminiError({ noKeys: true }) }
 

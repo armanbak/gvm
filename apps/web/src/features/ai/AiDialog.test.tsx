@@ -148,4 +148,60 @@ describe('AiDialog', () => {
     renderDialog()
     expect(screen.getByRole('button', { name: 'Generate' })).toBeDisabled()
   })
+
+  it('sends one request for two rapid clicks', async () => {
+    let release!: (value: Response) => void
+    const gate = new Promise<Response>((resolve) => {
+      release = resolve
+    })
+    fetchMock.mockImplementation((input) => {
+      const request = input instanceof Request ? input : new Request(String(input))
+      if (request.method === 'POST' && request.url.includes('/api/ai')) return gate
+      return Promise.resolve(json({ word: { id: 'w1' } }))
+    })
+    renderDialog()
+    fireEvent.change(screen.getByLabelText('German words or phrases'), {
+      target: { value: 'Haus' },
+    })
+    const button = screen.getByRole('button', { name: 'Generate' })
+    fireEvent.click(button)
+    fireEvent.click(button)
+    // The second click lands while the first is still in flight and must be ignored.
+    await waitFor(() => {
+      const aiCalls = fetchMock.mock.calls.filter(([input]) => {
+        const request = input instanceof Request ? input : new Request(String(input))
+        return request.url.includes('/api/ai')
+      })
+      expect(aiCalls).toHaveLength(1)
+    })
+    release(json(aiResponse, 200))
+    expect(await screen.findByText('Bahnhof')).toBeInTheDocument()
+    const ai = await callsTo('/api/ai')
+    expect(ai).toHaveLength(1)
+  })
+
+  it('shows friendly text plus expandable technical details', async () => {
+    aiStatus = 429
+    aiResponse = {
+      error: 'Usage limit reached for this key/model (requests per minute or day).',
+      code: 'quota',
+      httpStatus: 429,
+      geminiStatus: 'RESOURCE_EXHAUSTED',
+      detail: 'Quota exceeded for metric.',
+      retryAfterSeconds: 32,
+    }
+    renderDialog()
+    fireEvent.change(screen.getByLabelText('German words or phrases'), {
+      target: { value: 'Haus' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Usage limit reached')
+    expect(alert).toHaveTextContent('Technical details')
+    expect(alert).toHaveTextContent('429')
+    expect(alert).toHaveTextContent('RESOURCE_EXHAUSTED')
+    expect(alert).toHaveTextContent('Quota exceeded for metric.')
+    expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument()
+  })
 })

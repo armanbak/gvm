@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { Sparkle } from '@phosphor-icons/react'
 import {
@@ -10,7 +10,7 @@ import {
 } from '@wortschatz/shared'
 import { useAppSelector } from '../../app/hooks'
 import { SelectField, TextArea, TextField } from '../../components/ui/FormField'
-import { messageFor } from '../account/apiError'
+import { detailsFor, messageFor, type AiFailureDetails } from '../account/apiError'
 import { useCreateWordMutation, useGenerateWordsMutation } from '../api/apiSlice'
 import { AiResults } from './AiResults'
 import { AiDialogHeader, type AiDialogTask } from './AiDialogHeader'
@@ -66,7 +66,12 @@ export function AiDialog({
   const [model, setModel] = useState(defaultModel)
   const [results, setResults] = useState<AiWord[]>([])
   const [selected, setSelected] = useState(0)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<AiFailureDetails | null>(null)
+  const [copied, setCopied] = useState(false)
+  // Sync guard so two rapid clicks produce one request even before isLoading flips.
+  const inFlightRef = useRef(false)
+  const requestIdRef = useRef(0)
+  const abortRef = useRef<AbortController | null>(null)
 
   useEffect(() => {
     if (!open) return
@@ -77,14 +82,29 @@ export function AiDialog({
     setError(null)
   }, [open, initial, defaultModel])
 
+  // Abort a running request on unmount only. The request itself is started from
+  // the click handler below, never from an effect, so StrictMode never fires it twice.
+  useEffect(() => () => abortRef.current?.abort(), [])
+
   const isSave = mode === 'save'
   const which = task ?? (isSave ? 'generate' : 'regenerate')
   const busy = generateState.isLoading || createState.isLoading
 
   async function run(): Promise<void> {
+    const requestId = requestIdRef.current + 1
+    requestIdRef.current = requestId
+    console.warn(`[ai-dialog] request ${requestId} click task=${which} model=${model}`)
+    // Ignore repeat clicks while a request is running; the button is also disabled.
+    if (inFlightRef.current) {
+      console.warn(`[ai-dialog] request ${requestId} ignored duplicate (already in flight)`)
+      return
+    }
     const words = which === 'generate' ? splitWords(text) : []
     const lemma = text.trim()
     if ((which === 'generate' && words.length === 0) || (which !== 'generate' && !lemma)) return
+    inFlightRef.current = true
+    const controller = new AbortController()
+    abortRef.current = controller
     try {
       const answer = await generate({
         task: which,
@@ -95,16 +115,23 @@ export function AiDialog({
         selection: which === 'meaning_for_selection' ? lemma : undefined,
         context: which === 'meaning_for_selection' ? context : undefined,
       }).unwrap()
+      if (controller.signal.aborted) return
       setResults(answer.words)
       setSelected(0)
       setError(
         answer.words.length === 0
-          ? 'Nothing came back for that. Check the spelling and try again.'
+          ? { message: 'Nothing came back for that. Check the spelling and try again.' }
           : null,
       )
+      console.warn(`[ai-dialog] request ${requestId} done words=${answer.words.length}`)
     } catch (err) {
+      if (controller.signal.aborted) return
       setResults([])
-      setError(messageFor(err, 'Something went wrong while talking to Gemini.'))
+      setError(detailsFor(err, 'Something went wrong while talking to Gemini.'))
+      console.warn(`[ai-dialog] request ${requestId} failed`)
+    } finally {
+      inFlightRef.current = false
+      if (abortRef.current === controller) abortRef.current = null
     }
   }
 
@@ -116,7 +143,30 @@ export function AiDialog({
       onSaved?.()
       onOpenChange(false)
     } catch (err) {
-      setError(messageFor(err, 'That word could not be saved.'))
+      setError({ message: messageFor(err, 'That word could not be saved.') })
+    }
+  }
+
+  function technicalText(info: AiFailureDetails): string {
+    return [
+      `httpStatus: ${info.httpStatus ?? '-'}`,
+      `geminiStatus: ${info.geminiStatus ?? '-'}`,
+      `message: ${info.detail ?? info.message}`,
+      info.retryAfterSeconds !== undefined
+        ? `retryAfterSeconds: ${info.retryAfterSeconds}`
+        : null,
+    ]
+      .filter(Boolean)
+      .join('\n')
+  }
+
+  async function copyTechnical(info: AiFailureDetails): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(`${info.message}\n${technicalText(info)}`)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+    } catch {
+      setCopied(false)
     }
   }
 
@@ -175,9 +225,43 @@ export function AiDialog({
           </button>
 
           {error && (
-            <p role="alert" className="field-error mt-3">
-              {error}
-            </p>
+            <div role="alert" className="field-error mt-3">
+              <p>{error.message}</p>
+              {(error.httpStatus !== undefined ||
+                error.geminiStatus !== undefined ||
+                error.detail !== undefined) && (
+                <details className="mt-2">
+                  <summary className="cursor-pointer underline">Technical details</summary>
+                  <dl className="mt-1 space-y-1 text-sm">
+                    <div>
+                      <dt className="inline font-semibold">httpStatus: </dt>
+                      <dd className="inline">{error.httpStatus ?? '-'}</dd>
+                    </div>
+                    <div>
+                      <dt className="inline font-semibold">geminiStatus: </dt>
+                      <dd className="inline">{error.geminiStatus ?? '-'}</dd>
+                    </div>
+                    <div>
+                      <dt className="inline font-semibold">Google&apos;s message: </dt>
+                      <dd className="inline break-words">{error.detail ?? error.message}</dd>
+                    </div>
+                    {error.retryAfterSeconds !== undefined && (
+                      <div>
+                        <dt className="inline font-semibold">retryAfterSeconds: </dt>
+                        <dd className="inline">{error.retryAfterSeconds}</dd>
+                      </div>
+                    )}
+                  </dl>
+                  <button
+                    type="button"
+                    className="btn btn-outline mt-2 px-3 py-1 text-sm"
+                    onClick={() => void copyTechnical(error)}
+                  >
+                    {copied ? 'Copied' : 'Copy'}
+                  </button>
+                </details>
+              )}
+            </div>
           )}
 
           {results.length > 0 && (
