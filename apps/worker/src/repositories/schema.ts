@@ -80,7 +80,7 @@ export const words = sqliteTable(
     ...timestamps,
   },
   (table) => [
-    index('words_user_updated_idx').on(table.userId, table.updatedAt),
+    index('words_user_created_idx').on(table.userId, table.createdAt),
     index('words_user_lemma_idx').on(table.userId, table.lemma),
     index('words_user_type_idx').on(table.userId, table.type),
   ],
@@ -145,7 +145,6 @@ export const examples = sqliteTable(
       .notNull()
       .references(() => meanings.id, { onDelete: 'cascade' }),
     german: text('german').notNull(),
-    persian: text('persian').notNull(),
     sortOrder: integer('sort_order').notNull().default(0),
     ...timestamps,
   },

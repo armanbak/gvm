@@ -27,7 +27,7 @@ function toWord(row: WordRow, meanings: MeaningRow[], examples: ExampleRow[]): W
       isMain: m.isMain === 1,
       examples: examples
         .filter((e) => e.meaningId === m.id)
-        .map((e) => ({ german: e.german, persian: e.persian })),
+        .map((e) => ({ german: e.german })),
     })),
   } as Word
 }
@@ -101,7 +101,7 @@ function predicates(userId: string, query: ListQuery) {
 function orderBy(sort: SortOrder) {
   if (sort === 'az') return [asc(t.words.lemma), asc(t.words.id)]
   if (sort === 'important') return [desc(t.words.isImportant), asc(t.words.lemma), asc(t.words.id)]
-  return [desc(t.words.updatedAt), desc(t.words.id)]
+  return [desc(t.words.createdAt), desc(t.words.id)]
 }
 
 /** One page of words plus the cursor for the next page (`null` when exhausted). */

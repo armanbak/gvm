@@ -20,8 +20,8 @@ function validWord(): Word {
         prepositionCase: null,
         isMain: true,
         examples: [
-          { german: 'Ich warte am Bahnhof.', persian: 'من در ایستگاه صبر می‌کنم.' },
-          { german: 'Der Bahnhof ist nah.', persian: 'ایستگاه نزدیک است.' },
+          { german: 'Ich warte am Bahnhof.' },
+          { german: 'Der Bahnhof ist nah.' },
         ],
       },
     ],
@@ -44,7 +44,7 @@ describe('validate', () => {
 
   it('keys errors by the issue path so fields can find their own message', () => {
     const broken = validWord()
-    broken.meanings[0]!.examples = [{ german: '', persian: '' }]
+    broken.meanings[0]!.examples = [{ german: '' }]
     const errors = validate(broken)
     expect(errors['meanings.0.examples']).toBeDefined()
   })

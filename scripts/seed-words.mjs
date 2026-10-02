@@ -3,7 +3,7 @@
  * can be read and edited without wading through the catalogue scaffolding.
  */
 
-const ex = (german, persian) => ({ german, persian })
+const ex = (german) => ({ german })
 
 const noun = (article, plural, genitive = null) => ({ article, plural, genitive })
 const adjective = (comparative = null, superlative = null, opposite = null) => ({
@@ -47,11 +47,8 @@ export const words = [
         'ایستگاه قطار',
         'Der Ort, an dem Züge halten und die Fahrgäste ein- und aussteigen.',
         [
-          ex('Ich warte am Bahnhof auf den Zug.', 'من در ایستگاه قطار منتظر قطار هستم.'),
-          ex(
-            'Der Bahnhof ist fünf Minuten zu Fuß entfernt.',
-            'ایستگاه قطار پنج دقیقه پیاده فاصله دارد.',
-          ),
+          ex('Ich warte am Bahnhof auf den Zug.'),
+          ex('Der Bahnhof ist fünf Minuten zu Fuß entfernt.'),
         ],
       ),
     ],
@@ -67,8 +64,8 @@ export const words = [
     sectionIds: ['seed_sec_5'],
     meanings: [
       meaning('کیف، کیسه', 'Ein Behälter aus Stoff oder Leder, in dem man Sachen trägt.', [
-        ex('Meine Tasche ist sehr schwer.', 'کیف من خیلی سنگین است.'),
-        ex('Leg die Tasche bitte auf den Tisch.', 'لطفاً کیف را روی میز بگذار.'),
+        ex('Meine Tasche ist sehr schwer.'),
+        ex('Leg die Tasche bitte auf den Tisch.'),
       ]),
     ],
   },
@@ -83,8 +80,8 @@ export const words = [
     sectionIds: ['seed_sec_1'],
     meanings: [
       meaning('کلید', 'Ein kleines Metallstück, mit dem man ein Schloss öffnet oder schließt.', [
-        ex('Ich habe meinen Schlüssel verloren.', 'من کلیدم را گم کرده‌ام.'),
-        ex('Gib mir bitte den Schlüssel.', 'لطفاً کلید را به من بده.'),
+        ex('Ich habe meinen Schlüssel verloren.'),
+        ex('Gib mir bitte den Schlüssel.'),
       ]),
     ],
   },
@@ -99,8 +96,8 @@ export const words = [
     sectionIds: ['seed_sec_1'],
     meanings: [
       meaning('آپارتمان، محل سکونت', 'Ein oder mehrere Räume zum Wohnen in einem Gebäude.', [
-        ex('Wir haben eine neue Wohnung gefunden.', 'ما آپارتمان جدیدی پیدا کرده‌ایم.'),
-        ex('Die Wohnung ist hell und ruhig.', 'آپارتمان روشن و آرام است.'),
+        ex('Wir haben eine neue Wohnung gefunden.'),
+        ex('Die Wohnung ist hell und ruhig.'),
       ]),
     ],
   },
@@ -115,8 +112,8 @@ export const words = [
     sectionIds: ['seed_sec_2'],
     meanings: [
       meaning('صبحانه', 'Die erste Mahlzeit am Tag, die man morgens isst.', [
-        ex('Zum Frühstück esse ich Brot und Käse.', 'برای صبحانه نان و پنیر می‌خورم.'),
-        ex('Hast du schon gefrühstückt?', 'آیا صبحانه خوردی؟'),
+        ex('Zum Frühstück esse ich Brot und Käse.'),
+        ex('Hast du schon gefrühstückt?'),
       ]),
     ],
   },
@@ -131,8 +128,8 @@ export const words = [
     sectionIds: ['seed_sec_2'],
     meanings: [
       meaning('خوشمزه', 'Wenn etwas gut schmeckt.', [
-        ex('Diese Suppe ist wirklich lecker.', 'این سوپ واقعاً خوشمزه است.'),
-        ex('Der Kuchen schmeckt lecker.', 'کیک خوشمزه است.'),
+        ex('Diese Suppe ist wirklich lecker.'),
+        ex('Der Kuchen schmeckt lecker.'),
       ]),
     ],
   },
@@ -147,15 +144,15 @@ export const words = [
     sectionIds: ['seed_sec_4'],
     meanings: [
       meaning('راه رفتن، رفتن', 'Sich zu Fuß von einem Ort zum anderen bewegen.', [
-        ex('Wir gehen jeden Abend im Park.', 'ما هر شب در پارک قدم می‌زنیم.'),
-        ex('Ich gehe um acht zur Arbeit.', 'من ساعت هشت به سر کار می‌روم.'),
+        ex('Wir gehen jeden Abend im Park.'),
+        ex('Ich gehe um acht zur Arbeit.'),
       ]),
       meaning(
         'کار کردن، روشن بودن',
         'Funktionieren oder in Betrieb sein.',
         [
-          ex('Mein Computer geht nicht mehr.', 'رایانه‌ام دیگر کار نمی‌کند.'),
-          ex('Die Maschine geht nur langsam.', 'دستگاه فقط کند کار می‌کند.'),
+          ex('Mein Computer geht nicht mehr.'),
+          ex('Die Maschine geht nur langsam.'),
         ],
         { isMain: false },
       ),
@@ -172,7 +169,7 @@ export const words = [
     sectionIds: ['seed_sec_4'],
     meanings: [
       meaning('بحث کردن، مذاکره کردن', 'Über etwas reden, um zu einer Entscheidung zu kommen.', [
-        ex('Wir besprechen das Problem morgen.', 'ما فردا دربارهٔ مشکل صحبت می‌کنیم.'),
+        ex('Wir besprechen das Problem morgen.'),
         ex(
           'Sie hat den Vertrag mit dem Chef besprochen.',
           'او قرارداد را با رئیسش مورد بحث قرار داد.',
@@ -191,8 +188,8 @@ export const words = [
     sectionIds: ['seed_sec_3'],
     meanings: [
       meaning('جلسه، نشست', 'Ein Treffen, bei dem über eine Sache gesprochen wird.', [
-        ex('Die Besprechung dauert eine Stunde.', 'جلسه یک ساعت طول می‌کشد.'),
-        ex('Ich habe um zehn eine Besprechung.', 'من ساعت ده جلسه دارم.'),
+        ex('Die Besprechung dauert eine Stunde.'),
+        ex('Ich habe um zehn eine Besprechung.'),
       ]),
     ],
   },
@@ -207,8 +204,8 @@ export const words = [
     sectionIds: ['seed_sec_3'],
     meanings: [
       meaning('سر وقت، به‌موقع', 'Zur vereinbarten Zeit kommen oder etwas rechtzeitig tun.', [
-        ex('Bitte kommen Sie pünktlich zur Arbeit.', 'لطفاً سر وقت به سر کار بیایید.'),
-        ex('Der Zug ist immer sehr pünktlich.', 'قطار همیشه خیلی سر وقت است.'),
+        ex('Bitte kommen Sie pünktlich zur Arbeit.'),
+        ex('Der Zug ist immer sehr pünktlich.'),
       ]),
     ],
   },
@@ -226,8 +223,8 @@ export const words = [
     sectionIds: ['seed_sec_1'],
     meanings: [
       meaning('برایم فرقی ندارد', 'Ein umgangssprachlicher Ausdruck für „Es ist mir egal“.', [
-        ex('Du kannst wählen, das ist mir Wurst.', 'می‌توانی انتخاب کنی، برایم فرقی ندارد.'),
-        ex('Ob wir gehen oder bleiben, ist mir Wurst.', 'بریم یا بمانیم، برایم فرقی ندارد.'),
+        ex('Du kannst wählen, das ist mir Wurst.'),
+        ex('Ob wir gehen oder bleiben, ist mir Wurst.'),
       ]),
     ],
   },
@@ -242,8 +239,8 @@ export const words = [
     sectionIds: ['seed_sec_6'],
     meanings: [
       meaning('متأسفانه', 'Man benutzt es, um auszudrücken, dass man etwas bedauert.', [
-        ex('Leider kann ich heute nicht kommen.', 'متأسفانه امروز نمی‌توانم بیایم.'),
-        ex('Das ist leider nicht möglich.', 'متأسفانه این ممکن نیست.'),
+        ex('Leider kann ich heute nicht kommen.'),
+        ex('Das ist leider nicht möglich.'),
       ]),
     ],
   },

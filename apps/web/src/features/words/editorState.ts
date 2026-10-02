@@ -2,8 +2,8 @@ import type { WordType, Word } from '@wortschatz/shared'
 import { wordSchema, type Meaning } from '@wortschatz/shared'
 
 /** An empty example row: two are required by the schema before a word can be saved. */
-export function newExample(): { german: string; persian: string } {
-  return { german: '', persian: '' }
+export function newExample(): { german: string } {
+  return { german: '' }
 }
 
 export function newMeaning(isMain = true): Meaning {

@@ -2,7 +2,7 @@ import type { z } from 'zod'
 import { meaningSchema } from './schemas'
 
 export function example(german = 'Ein Satz mit dem Wort.') {
-  return { german, persian: 'جمله‌ای با این واژه' }
+  return { german }
 }
 
 export function meaning(overrides: Partial<z.input<typeof meaningSchema>> = {}) {

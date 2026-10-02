@@ -16,7 +16,7 @@ export function buildFtsText(word: Word): FtsText {
     german: word.meanings.map((m) => m.germanExplanation).join(' '),
     examples: word.meanings
       .flatMap((m) => m.examples)
-      .map((e) => `${e.german} ${e.persian}`)
+      .map((e) => e.german)
       .join(' '),
   }
 }

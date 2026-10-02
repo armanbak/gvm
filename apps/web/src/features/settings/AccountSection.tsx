@@ -2,10 +2,17 @@ import { useState } from 'react'
 import { SignIn, Trash } from '@phosphor-icons/react'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { TextField } from '../../components/ui/FormField'
-import { useDeleteAccountMutation, useGetSessionQuery, useSignOutMutation } from '../api/apiSlice'
+import { useAppDispatch } from '../../app/hooks'
+import {
+  apiSlice,
+  useDeleteAccountMutation,
+  useGetSessionQuery,
+  useSignOutMutation,
+} from '../api/apiSlice'
 
 /** Sign out and delete account: both destructive, both behind a confirmation. */
 export function AccountSection() {
+  const dispatch = useAppDispatch()
   const { data } = useGetSessionQuery()
   const user = data?.user
   const [signOut, signOutState] = useSignOutMutation()
@@ -62,7 +69,12 @@ export function AccountSection() {
         onOpenChange={setConfirmSignOut}
         onConfirm={() => {
           setConfirmSignOut(false)
+          // Drop every cached query (words, categories, session) so the next
+          // profile starts clean and the gate refetches the session at once.
           void signOut()
+            .unwrap()
+            .then(() => dispatch(apiSlice.util.resetApiState()))
+            .catch(() => dispatch(apiSlice.util.resetApiState()))
         }}
       />
 
@@ -78,6 +90,9 @@ export function AccountSection() {
           setConfirmDelete(false)
           setName('')
           void deleteAccount({ name: user.name })
+            .unwrap()
+            .then(() => dispatch(apiSlice.util.resetApiState()))
+            .catch(() => dispatch(apiSlice.util.resetApiState()))
         }}
       />
     </>

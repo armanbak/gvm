@@ -32,8 +32,8 @@ function noun(lemma: string, article: 'der' | 'die' | 'das' = 'der'): StoredWord
         prepositionCase: null,
         isMain: true,
         examples: [
-          { german: 'Ich warte am Bahnhof.', persian: 'من ایستگاه منتظرم.' },
-          { german: 'Der Bahnhof ist nah.', persian: 'ایستگاه نزدیک است.' },
+          { german: 'Ich warte am Bahnhof.' },
+          { german: 'Der Bahnhof ist nah.' },
         ],
       },
     ],
@@ -86,7 +86,6 @@ describe('export entries', () => {
     })
     expect(entry.meanings[0]!.examples[0]).toEqual({
       de: 'Ich warte am Bahnhof.',
-      fa: 'من ایستگاه منتظرم.',
     })
   })
 
@@ -112,8 +111,8 @@ describe('parseImportInput', () => {
             persian: 'ایستگاه',
             germanExplanation: 'Wo Züge halten.',
             examples: [
-              { de: 'a', fa: 'ب' },
-              { de: 'c', fa: 'د' },
+              { de: 'a' },
+              { de: 'c' },
             ],
           },
         ],
@@ -209,8 +208,8 @@ describe('wrapperToCsv', () => {
         ...wordToEntry(noun('Bahnhof')).meanings[0]!,
         persian: 'ایستگاهِ "بزرگ"',
         examples: [
-          { de: 'Er sagt:\n"Los geht\'s."', fa: 'او می‌گوید: «بریم».' },
-          { de: 'Zweite Zeile.', fa: 'خط دوم.' },
+          { de: 'Er sagt:\n"Los geht\'s."' },
+          { de: 'Zweite Zeile.' },
         ],
       },
     ],

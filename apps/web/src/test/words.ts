@@ -29,8 +29,8 @@ export function nounWord(overrides: Partial<StoredWord> = {}, id = 'w1'): Stored
         prepositionCase: null,
         isMain: true,
         examples: [
-          { german: 'Ich warte am Bahnhof.', persian: 'من در ایستگاه صبر می‌کنم.' },
-          { german: 'Der Bahnhof ist nah.', persian: 'ایستگاه نزدیک است.' },
+          { german: 'Ich warte am Bahnhof.' },
+          { german: 'Der Bahnhof ist nah.' },
         ],
       },
     ],
@@ -68,8 +68,8 @@ export function verbWord(overrides: Partial<StoredWord> = {}, id = 'w2'): Stored
         prepositionCase: 'akkusativ',
         isMain: true,
         examples: [
-          { german: 'Ich warte auf den Bus.', persian: 'من روی اتوبوس صبر می‌کنم.' },
-          { german: 'Sie wartet auf mich.', persian: 'او روی من صبر می‌کند.' },
+          { german: 'Ich warte auf den Bus.' },
+          { german: 'Sie wartet auf mich.' },
         ],
       },
       {
@@ -80,8 +80,8 @@ export function verbWord(overrides: Partial<StoredWord> = {}, id = 'w2'): Stored
         prepositionCase: null,
         isMain: false,
         examples: [
-          { german: 'Warte hier.', persian: 'اینجا صبر کن.' },
-          { german: 'Ich warte schon lange.', persian: 'من مدتهاست صبر می‌کنم.' },
+          { german: 'Warte hier.' },
+          { german: 'Ich warte schon lange.' },
         ],
       },
     ],
@@ -114,8 +114,8 @@ export function aiEntry(overrides: EntryOverrides = {}): ExportEntry {
         persian: 'ایستگاه',
         germanExplanation: 'Wo Züge halten.',
         examples: [
-          { de: 'Ich warte am Bahnhof.', fa: 'من صبر می‌کنم.' },
-          { de: 'Der Bahnhof ist nah.', fa: 'ایستگاه نزدیک است.' },
+          { de: 'Ich warte am Bahnhof.' },
+          { de: 'Der Bahnhof ist nah.' },
         ],
       },
     ],

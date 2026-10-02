@@ -27,7 +27,7 @@ EXAMPLE RULES
 1. Write at least 2 examples for every meaning, and 3 when the meaning is abstract or easy to confuse.
 2. Examples must teach the meaning on their own. A learner who reads only the examples, and nothing else, must be able to understand the meaning and remember it. To do this: use clear everyday situations, add context words that make the meaning obvious (for example a cause, a place, or an object), and avoid vague sentences like "Das ist gut."
 3. Use simple words (A1-B1 vocabulary except the target word), short sentences, and the natural form of the target word. Different examples of the same meaning should show different situations. For nouns, use the noun with its article at least once, and use the plural in at least one example when the plural exists. For verbs, show different tenses or forms, for example one Präsens sentence and one Perfekt or Präteritum sentence.
-4. Every example has "de" (German sentence) and "fa" (natural Persian translation of that sentence).
+4. Every example is German only: { "de": string }. Never write a Persian translation of an example.
 5. For verbs with a preposition, every example of that meaning must use that preposition with the correct case.
 
 MULTIPLE MEANINGS
@@ -59,7 +59,7 @@ JSON SCHEMA
           "germanExplanation": string,
           "preposition": string | null,
           "prepositionCase": "akkusativ" | "dativ" | null,
-          "examples": [ { "de": string, "fa": string } ]
+          "examples": [ { "de": string } ]
         }
       ],
       "needsReview": boolean,

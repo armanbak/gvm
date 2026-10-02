@@ -52,7 +52,11 @@ export function SessionGate({ children }: SessionGateProps) {
     )
   }
 
-  if (!data) {
+  // After sign-out the session refetch fails with 401 but RTK Query keeps the
+  // last good `data` around, so `!data` alone never flips. A signed-out error
+  // must win over that stale user, otherwise the app stays mounted until a
+  // hard refresh clears the cache.
+  if ((error && isSignedOut(error)) || !data) {
     return <AccountPicker onSignedIn={() => void refetch()} />
   }
 

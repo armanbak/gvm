@@ -15,8 +15,8 @@ const NOUN_ANSWER = {
           persian: 'ایستگاه',
           germanExplanation: 'Wo Züge halten.',
           examples: [
-            { de: 'Ich warte am Bahnhof.', fa: 'من صبر می‌کنم.' },
-            { de: 'Der Bahnhof ist nah.', fa: 'ایستگاه نزدیک است.' },
+            { de: 'Ich warte am Bahnhof.' },
+            { de: 'Der Bahnhof ist nah.' },
           ],
         },
       ],

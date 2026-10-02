@@ -19,8 +19,8 @@ const word = {
       prepositionCase: null,
       isMain: true,
       examples: [
-        { german: 'Ich warte am Bahnhof.', persian: 'من در ایستگاه صبر می‌کنم.' },
-        { german: 'Der Bahnhof ist nah.', persian: 'ایستگاه نزدیک است.' },
+        { german: 'Ich warte am Bahnhof.' },
+        { german: 'Der Bahnhof ist nah.' },
       ],
     },
   ],
@@ -32,8 +32,7 @@ describe('buildFtsText', () => {
       lemma: 'der Bahnhof',
       persian: 'ایستگاه قطار',
       german: 'Der Ort, wo Züge halten.',
-      examples:
-        'Ich warte am Bahnhof. من در ایستگاه صبر می‌کنم. Der Bahnhof ist nah. ایستگاه نزدیک است.',
+      examples: 'Ich warte am Bahnhof. Der Bahnhof ist nah.',
     })
   })
 })

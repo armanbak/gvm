@@ -146,13 +146,11 @@ describe('meaningSchema', () => {
 
 describe('exampleSchema', () => {
   it('rejects an example longer than 300 characters', () => {
-    expect(exampleSchema.safeParse({ german: 'a'.repeat(301), persian: 'کوتاه' }).success).toBe(
-      false,
-    )
+    expect(exampleSchema.safeParse({ german: 'a'.repeat(301) }).success).toBe(false)
   })
 
-  it('rejects an empty Persian translation', () => {
-    expect(exampleSchema.safeParse({ german: 'Ein Satz.', persian: '  ' }).success).toBe(false)
+  it('rejects an empty German sentence', () => {
+    expect(exampleSchema.safeParse({ german: '  ' }).success).toBe(false)
   })
 })
 

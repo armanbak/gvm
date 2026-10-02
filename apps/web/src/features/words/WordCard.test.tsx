@@ -13,7 +13,7 @@ const TWO_MEANINGS: StoredWord['meanings'] = [
     preposition: null,
     prepositionCase: null,
     isMain: true,
-    examples: [{ german: 'Der Tisch ist neu.', persian: 'میز نو است.' }],
+    examples: [{ german: 'Der Tisch ist neu.' }],
   },
   {
     persian: 'میز غذاخوری',
@@ -23,8 +23,8 @@ const TWO_MEANINGS: StoredWord['meanings'] = [
     prepositionCase: null,
     isMain: false,
     examples: [
-      { german: 'Der Tisch ist gedeckt.', persian: 'میز چیده شده است.' },
-      { german: 'Wir essen am Tisch.', persian: 'ما سر میز می‌خوریم.' },
+      { german: 'Der Tisch ist gedeckt.' },
+      { german: 'Wir essen am Tisch.' },
     ],
   },
 ]
@@ -156,14 +156,21 @@ describe('WordCard', () => {
     expect(screen.getAllByText('Examples')).toHaveLength(2)
   })
 
-  it('keeps Persian right-to-left but left-aligned with the German', () => {
+  it('separates meanings into sub-cards with boxed examples instead of a side line', () => {
+    setup({ word: nounWord({ lemma: 'Tisch', meanings: TWO_MEANINGS }) })
+
+    expect(screen.getByText('Main')).toBeInTheDocument()
+    expect(document.querySelector('.border-l-2')).toBeNull()
+  })
+
+  it('renders Persian right-to-left and right-aligned', () => {
     setup({ word: nounWord({ lemma: 'Tisch', meanings: TWO_MEANINGS }) })
     const lines = screen.getAllByText('میز')
     expect(lines.length).toBeGreaterThan(0)
     for (const line of lines) {
       expect(line).toHaveAttribute('dir', 'rtl')
       expect(line).toHaveAttribute('lang', 'fa')
-      expect(line).toHaveClass('text-left')
+      expect(line).toHaveClass('text-right')
     }
   })
 

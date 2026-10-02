@@ -163,14 +163,13 @@ function wordStatements() {
       )
       meaning.examples.forEach((example, exampleIndex) => {
         examplesSql.push(
-          `INSERT INTO examples (id, user_id, meaning_id, german, persian, sort_order, created_at, updated_at)
+          `INSERT INTO examples (id, user_id, meaning_id, german, sort_order, created_at, updated_at)
            VALUES ${values(
              {
                id: `${meaningId}_e${exampleIndex}`,
                userId: DEMO_USER_ID,
                meaningId,
                german: example.german,
-               persian: example.persian,
                sortOrder: exampleIndex,
                createdAt,
                updatedAt: now,
@@ -180,7 +179,6 @@ function wordStatements() {
                'userId',
                'meaningId',
                'german',
-               'persian',
                'sortOrder',
                'createdAt',
                'updatedAt',
@@ -217,10 +215,10 @@ function wordStatements() {
            lemma,
            persian: word.meanings.map((m) => m.persian).join(' '),
            german: word.meanings.map((m) => m.germanExplanation).join(' '),
-           examples: word.meanings
-             .flatMap((m) => m.examples)
-             .map((e) => `${e.german} ${e.persian}`)
-             .join(' '),
+            examples: word.meanings
+              .flatMap((m) => m.examples)
+              .map((e) => e.german)
+              .join(' '),
          },
          ['wordId', 'lemma', 'persian', 'german', 'examples'],
        )};`,

@@ -61,7 +61,7 @@ export function matchesFilters(word: Word, f: FilterState): boolean {
       word.lemma,
       ...word.meanings.map((m) => m.persian),
       ...word.meanings.map((m) => m.germanExplanation),
-      ...word.meanings.flatMap((m) => m.examples.map((e) => `${e.german} ${e.persian}`)),
+      ...word.meanings.flatMap((m) => m.examples.map((e) => e.german)),
     ]
       .join(' ')
       .toLowerCase()
@@ -70,7 +70,7 @@ export function matchesFilters(word: Word, f: FilterState): boolean {
   return true
 }
 
-/** Newest first, alphabetical, or important first (then alphabetical). */
+/** Newest first by creation time, alphabetical, or important first (then alphabetical). */
 export function sortWords(words: StoredWord[], sort: SortOrder): StoredWord[] {
   const copy = [...words]
   if (sort === 'az') {
@@ -81,7 +81,11 @@ export function sortWords(words: StoredWord[], sort: SortOrder): StoredWord[] {
       return a.lemma.localeCompare(b.lemma, 'de')
     })
   } else {
-    copy.sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))
+    copy.sort((a, b) => {
+      const byCreated = (b.createdAt ?? '').localeCompare(a.createdAt ?? '')
+      if (byCreated !== 0) return byCreated
+      return (b.id ?? '').localeCompare(a.id ?? '')
+    })
   }
   return copy
 }

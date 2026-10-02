@@ -21,7 +21,6 @@ import { type Word, wordSchema } from './schemas'
 
 export const aiExampleSchema = z.object({
   de: z.string().min(1).max(300),
-  fa: z.string().min(1).max(300),
 })
 
 export const aiMeaningSchema = z.object({
@@ -134,7 +133,7 @@ export function aiWordToWord(ai: AiWord): Word {
       preposition: m.preposition || null,
       prepositionCase: m.prepositionCase || null,
       isMain: m.isMain,
-      examples: m.examples.map((e) => ({ german: e.de, persian: e.fa })),
+      examples: m.examples.map((e) => ({ german: e.de })),
     })),
   })
 }

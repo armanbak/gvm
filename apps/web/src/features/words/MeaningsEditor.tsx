@@ -35,7 +35,7 @@ function ExamplesEditor({
         <button
           type="button"
           className="btn btn-ghost min-h-9 px-2 text-sm"
-          onClick={() => onChange([...examples, { german: '', persian: '' }])}
+          onClick={() => onChange([...examples, { german: '' }])}
           disabled={examples.length >= MAX_EXAMPLES}
         >
           <Plus size={16} weight="bold" />
@@ -47,7 +47,7 @@ function ExamplesEditor({
         {examples.map((example, index) => (
           <li
             key={index}
-            className="grid gap-2 rounded-control border border-border bg-surface-2 p-2 sm:grid-cols-[1fr_1fr_auto]"
+            className="grid gap-2 rounded-control border border-border bg-surface-2 p-2 sm:grid-cols-[1fr_auto]"
           >
             <TextField
               label={`German example ${index + 1}`}
@@ -55,13 +55,6 @@ function ExamplesEditor({
               maxLength={300}
               error={errors[`meanings.${meaningIndex}.examples.${index}.german`]}
               onChange={(german) => update(index, { german })}
-            />
-            <TextField
-              label={`Persian example ${index + 1}`}
-              value={example.persian}
-              maxLength={300}
-              error={errors[`meanings.${meaningIndex}.examples.${index}.persian`]}
-              onChange={(persian) => update(index, { persian })}
             />
             <button
               type="button"

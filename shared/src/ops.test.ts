@@ -68,8 +68,8 @@ describe('matchesFilters', () => {
         prepositionCase: null,
         isMain: true,
         examples: [
-          { german: 'Ich gebe die Hausaufgabe ab.', persian: 'من تکلیف را تحویل می‌دهم.' },
-          { german: 'Er gab gestern den Schlüssel ab.', persian: 'او دیروز کلید را تحویل داد.' },
+          { german: 'Ich gebe die Hausaufgabe ab.' },
+          { german: 'Er gab gestern den Schlüssel ab.' },
         ],
       },
     ],

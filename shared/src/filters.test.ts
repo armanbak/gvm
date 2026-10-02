@@ -34,8 +34,8 @@ function makeWord(overrides: WordFixture = {}): StoredWord {
         prepositionCase: null,
         isMain: true,
         examples: [
-          { german: 'Ich warte am Bahnhof.', persian: 'من در ایستگاه صبر می‌کنم.' },
-          { german: 'Der Bahnhof ist nah.', persian: 'ایستگاه نزدیک است.' },
+          { german: 'Ich warte am Bahnhof.' },
+          { german: 'Der Bahnhof ist nah.' },
         ],
       },
     ],

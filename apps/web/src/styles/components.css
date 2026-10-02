@@ -42,7 +42,7 @@
     bottom: 0;
     z-index: 40;
     height: var(--bottom-nav-h);
-    padding-bottom: env(safe-area-inset-bottom);
+    /* padding-bottom: env(safe-area-inset-bottom); */
     background: var(--surface);
     border-top: 1px solid var(--border);
   }

@@ -25,8 +25,8 @@ describe('exportQueryParams and countWrapperWords', () => {
           persian: 'یک واژه',
           germanExplanation: 'Ein Wort.',
           examples: [
-            { de: 'Ein Satz.', fa: 'جمله‌ی یک' },
-            { de: 'Noch einer.', fa: 'جمله‌ی دو' },
+            { de: 'Ein Satz.' },
+            { de: 'Noch einer.' },
           ],
         },
       ],

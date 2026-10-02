@@ -82,8 +82,8 @@ export function sampleWord(lemma: string, overrides: Record<string, unknown> = {
         prepositionCase: null,
         isMain: true,
         examples: [
-          { german: 'Das ist ein Beispiel.', persian: 'این یک نمونه است.' },
-          { german: 'Noch ein Beispiel.', persian: 'نمونه‌ی دیگر.' },
+          { german: 'Das ist ein Beispiel.' },
+          { german: 'Noch ein Beispiel.' },
         ],
       },
     ],

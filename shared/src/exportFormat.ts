@@ -210,7 +210,6 @@ export function wordToEntry(word: Word): ExportEntry {
       prepositionCase: meaning.prepositionCase,
       examples: meaning.examples.map((example) => ({
         de: example.german,
-        fa: example.persian,
       })),
     })),
     needsReview: false,

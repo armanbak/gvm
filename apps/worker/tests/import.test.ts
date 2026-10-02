@@ -19,7 +19,7 @@ interface Entry {
     isMain: boolean
     persian: string
     germanExplanation: string
-    examples: { de: string; fa: string }[]
+    examples: { de: string }[]
   }[]
   isImportant: boolean
   knownStatus: string
@@ -53,8 +53,8 @@ function entry(lemma: string, article = 'der'): Entry {
         persian: 'یک واژه‌ی نمونه',
         germanExplanation: 'Ein Beispielwort.',
         examples: [
-          { de: 'Das ist ein Beispiel.', fa: 'این یک نمونه است.' },
-          { de: 'Noch ein Beispiel.', fa: 'نمونه‌ی دیگر.' },
+          { de: 'Das ist ein Beispiel.' },
+          { de: 'Noch ein Beispiel.' },
         ],
       },
     ],

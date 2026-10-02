@@ -24,7 +24,6 @@ export const nullableText = (max: number) => z.string().trim().max(max).nullable
 
 export const exampleSchema = z.object({
   german: text(300),
-  persian: text(300),
 })
 export type Example = z.infer<typeof exampleSchema>
 

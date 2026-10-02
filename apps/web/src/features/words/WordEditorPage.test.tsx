@@ -77,14 +77,8 @@ function fillValidWord() {
   fireEvent.change(screen.getByLabelText('German example 1'), {
     target: { value: 'Ich warte am Bahnhof.' },
   })
-  fireEvent.change(screen.getByLabelText('Persian example 1'), {
-    target: { value: 'من در ایستگاه صبر می‌کنم.' },
-  })
   fireEvent.change(screen.getByLabelText('German example 2'), {
     target: { value: 'Der Bahnhof ist nah.' },
-  })
-  fireEvent.change(screen.getByLabelText('Persian example 2'), {
-    target: { value: 'ایستگاه نزدیک است.' },
   })
 }
 
