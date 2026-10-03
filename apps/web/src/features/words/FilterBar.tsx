@@ -58,7 +58,7 @@ export function FilterBar({
           autoComplete="off"
           spellCheck={false}
           className="field pl-9 pr-12"
-          placeholder="Search words, Persian, examples"
+          placeholder="Search by word title"
           aria-label="Search words"
           value={draft}
           onChange={(event) => setDraft(event.target.value)}

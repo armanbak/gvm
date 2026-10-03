@@ -95,10 +95,12 @@ brief was ambiguous, the simplest sensible option was taken and recorded here.
 ## Catalogue and words (API)
 
 - **Search semantics**: `GET /api/words?q=` runs an FTS5 `MATCH` built by
-  `toFtsQuery()` — punctuation is stripped, tokens are ANDed and the last token
-  gets a `*`, so "bahn" finds "Bahnhof". A query with no letters or digits at all
-  matches nothing. In-memory lists (Learn, Quiz, verb groups) keep the
-  client-side substring behaviour of `matchesFilters()`.
+  `toFtsLemmaQuery()` — punctuation is stripped, tokens are ANDed, the last
+  token gets a `*` so "bahn" finds "Bahnhof", and every token is scoped to the
+  lemma column, so only the word title matches (meanings and examples never
+  produce hits). A query with no letters or digits at all matches nothing.
+  In-memory lists (Learn, Quiz, verb groups) keep the client-side substring
+  behaviour of `matchesFilters()`, title-only as well.
 - **One action endpoint**: `POST /api/words/actions` accepts the union of
   `sectionWordsActionSchema` (the section detail page) and
   `bulkWordsActionSchema` (the Library select-mode bar), so the worker has a

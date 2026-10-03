@@ -18,7 +18,9 @@ export const sectionWordsActionSchema = z.object({
   action: z.enum(['move', 'copy', 'remove']),
   wordIds: z.array(idSchema).min(1).max(500),
   targetSectionId: idSchema.optional(),
+  targetSectionIds: z.array(idSchema).min(1).max(50).optional(),
   currentSectionId: idSchema.optional(),
+  currentCategoryId: idSchema.optional(),
 })
 export type SectionWordsAction = z.infer<typeof sectionWordsActionSchema>
 
@@ -36,7 +38,9 @@ export const bulkWordsActionSchema = z.object({
   ]),
   wordIds: z.array(idSchema).min(1).max(500),
   targetSectionId: idSchema.optional(),
+  targetSectionIds: z.array(idSchema).min(1).max(50).optional(),
   currentSectionId: idSchema.optional(),
+  currentCategoryId: idSchema.optional(),
 })
 export type BulkWordsAction = z.infer<typeof bulkWordsActionSchema>
 

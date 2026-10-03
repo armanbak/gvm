@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
 import type { ListQuery, SortOrder, StoredWord, Word } from '@wortschatz/shared'
-import { toFtsQuery } from '../lib/fts'
+import { toFtsLemmaQuery } from '../lib/fts'
 import type { Db } from './db'
 import * as t from './schema'
 
@@ -90,7 +90,7 @@ function predicates(userId: string, query: ListQuery) {
       sql`${t.words.id} IN (SELECT sw.word_id FROM section_words sw
         JOIN sections s ON s.id = sw.section_id WHERE s.category_id = ${query.categoryId})`,
     )
-  const fts = query.q ? toFtsQuery(query.q) : null
+  const fts = query.q ? toFtsLemmaQuery(query.q) : null
   // A query made only of punctuation has no FTS expression, so nothing matches.
   if (fts)
     clauses.push(sql`${t.words.id} IN (SELECT word_id FROM words_fts WHERE words_fts MATCH ${fts})`)

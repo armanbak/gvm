@@ -1,9 +1,15 @@
 import { useMemo, useState } from 'react'
 import { ArrowRight, List, Play, WarningCircle } from '@phosphor-icons/react'
 import { buildArticleQuestions, buildVerbPrepQuestions, verbPrepSources } from '@wortschatz/shared'
+import { useAppSelector } from '../../app/hooks'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Spinner } from '../../components/ui/Spinner'
+import {
+  useListCategoriesQuery,
+  useListSectionsQuery,
+} from '../api/apiSlice'
+import { describeScope } from '../scope/scopeSlice'
 import { useWordPages } from '../words/useWordPages'
 import { QuestionCard, type QuizQuestion } from './QuestionCard'
 
@@ -16,8 +22,23 @@ const MODE_COPY: Record<Mode, { title: string; blurb: string }> = {
 
 /** Multiple-choice practice built from the words already in the library. */
 export default function QuizPage() {
-  const pages = useWordPages({}, 200)
+  const selection = useAppSelector((state) => state.scope)
+  const { data: categoryData } = useListCategoriesQuery()
+  const { data: sectionData } = useListSectionsQuery()
+  const categories = categoryData?.categories ?? []
+  const sections = sectionData?.sections ?? []
+
+  // A deleted place falls back to everything instead of an empty quiz.
+  const scope = useMemo(() => {
+    if (selection.scope === 'section' && sections.some((s) => s.id === selection.id))
+      return { sectionId: selection.id as string }
+    if (selection.scope === 'category' && categories.some((c) => c.id === selection.id))
+      return { categoryId: selection.id as string }
+    return {}
+  }, [selection, sections, categories])
+  const pages = useWordPages(scope, 200)
   const words = pages.words
+  const scopeLabel = describeScope(categories, sections, selection)
 
   const [mode, setMode] = useState<Mode | null>(null)
   const [questions, setQuestions] = useState<QuizQuestion[]>([])
@@ -52,7 +73,10 @@ export default function QuizPage() {
   }
 
   const header = (
-    <PageHeader title="Quiz" description="Short multiple-choice rounds from your own words." />
+    <PageHeader
+      title="Quiz"
+      description={`Short multiple-choice rounds from your own words. Practising ${scopeLabel}.`}
+    />
   )
 
   if (pages.isLoading) {

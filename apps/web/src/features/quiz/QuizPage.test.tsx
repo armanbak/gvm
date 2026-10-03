@@ -1,10 +1,11 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { configureStore } from '@reduxjs/toolkit'
 import { Provider } from 'react-redux'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS } from '@wortschatz/shared'
 import { apiSlice } from '../api/apiSlice'
+import { scopeReducer, setScope } from '../scope/scopeSlice'
 import { settingsReducer } from '../settings/settingsSlice'
 import { jsonResponse, nounWord, verbWord } from '../../test/words'
 import QuizPage from './QuizPage'
@@ -13,9 +14,16 @@ type FetchArgs = Parameters<typeof fetch>
 const fetchMock = vi.fn<(input: FetchArgs[0], init?: FetchArgs[1]) => Promise<Response>>()
 let words: unknown[] = [nounWord(), verbWord()]
 
+const categories = [{ id: 'c1', name: 'Reise', color: 'sand', sortOrder: 0 }]
+const sections = [{ id: 's1', categoryId: 'c1', name: 'Unterwegs', sortOrder: 0 }]
+
 function renderPage() {
   const store = configureStore({
-    reducer: { settings: settingsReducer, [apiSlice.reducerPath]: apiSlice.reducer },
+    reducer: {
+      settings: settingsReducer,
+      scope: scopeReducer,
+      [apiSlice.reducerPath]: apiSlice.reducer,
+    },
     middleware: (getDefault) =>
       getDefault({ serializableCheck: false }).concat(apiSlice.middleware),
   })
@@ -26,15 +34,25 @@ function renderPage() {
       </MemoryRouter>
     </Provider>,
   )
+  return store
+}
+
+function wordUrls(): string[] {
+  return fetchMock.mock.calls
+    .map(([input]) => (input instanceof Request ? input.url : String(input)))
+    .filter((url) => url.includes('/words'))
 }
 
 beforeEach(() => {
   fetchMock.mockReset()
+  localStorage.clear()
   words = [nounWord(), verbWord()]
   vi.stubGlobal('fetch', fetchMock)
   fetchMock.mockImplementation((input) => {
     const request = input instanceof Request ? input : new Request(String(input))
     if (request.url.includes('/words')) return Promise.resolve(jsonResponse({ words }))
+    if (request.url.includes('/categories')) return Promise.resolve(jsonResponse({ categories }))
+    if (request.url.includes('/sections')) return Promise.resolve(jsonResponse({ sections }))
     if (request.url.includes('/me')) {
       return Promise.resolve(
         jsonResponse({ user: { id: 'u1', name: 'Arman', settings: DEFAULT_SETTINGS } }),
@@ -84,5 +102,17 @@ describe('QuizPage', () => {
     expect(await screen.findByText('Not quite — the answer is der.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /die/ })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: /der/ })).toBeDisabled()
+  })
+
+  it('quizzes the globally selected section', async () => {
+    const store = renderPage()
+    await screen.findByRole('button', { name: /Articles/ })
+
+    store.dispatch(setScope({ scope: 'section', id: 's1' }))
+
+    await waitFor(() =>
+      expect(wordUrls().some((url) => url.includes('sectionId=s1'))).toBe(true),
+    )
+    expect(await screen.findByText(/Practising Unterwegs/)).toBeInTheDocument()
   })
 })

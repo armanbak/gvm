@@ -155,7 +155,7 @@ describe('library list', () => {
     expect(truncated.nextCursor).toBe('2')
   })
 
-  it('searches through the FTS index, prefix-first', async () => {
+  it('searches titles only, prefix-first', async () => {
     const { cookie } = await seed()
 
     const prefix = await listAt('/api/words?q=bahnh', cookie)
@@ -163,6 +163,10 @@ describe('library list', () => {
 
     const german = await listAt('/api/words?q=tasche', cookie)
     expect(german.words.map((w) => w.lemma)).toEqual(['Tasche'])
+
+    // Persian meanings, German explanations and examples never match.
+    expect((await listAt('/api/words?q=نمونه', cookie)).words).toHaveLength(0)
+    expect((await listAt('/api/words?q=beispiel', cookie)).words).toHaveLength(0)
 
     expect((await listAt('/api/words?q=zzzzz', cookie)).words).toHaveLength(0)
     expect((await listAt('/api/words?q=%2a%2a%2a', cookie)).words).toHaveLength(0)

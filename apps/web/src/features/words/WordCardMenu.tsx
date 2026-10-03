@@ -35,6 +35,8 @@ interface WordCardMenuProps {
   word: StoredWord
   /** Only meaningful inside a section; otherwise "remove" would do nothing. */
   inSection: boolean
+  /** Inside a category: move leaves the viewed category instead of everything. */
+  inCategory?: boolean
   onAction: (action: WordCardAction, word: StoredWord) => void
 }
 
@@ -65,7 +67,7 @@ function Item({
 }
 
 /** The three dots: every per-word shortcut, in one place, on every screen. */
-export function WordCardMenu({ word, inSection, onAction }: WordCardMenuProps) {
+export function WordCardMenu({ word, inSection, inCategory, onAction }: WordCardMenuProps) {
   const known = word.knownStatus === 'known'
   return (
     <Menu.Root>
@@ -104,10 +106,12 @@ export function WordCardMenu({ word, inSection, onAction }: WordCardMenuProps) {
 
           <Menu.Separator className="my-1 h-px bg-border" />
 
-          <Item action="move" word={word} onAction={onAction}>
-            <ArrowsLeftRight size={16} weight="bold" />
-            Move to section
-          </Item>
+          {(inSection || inCategory) && (
+            <Item action="move" word={word} onAction={onAction}>
+              <ArrowsLeftRight size={16} weight="bold" />
+              Move to section
+            </Item>
+          )}
           <Item action="copyToSection" word={word} onAction={onAction}>
             <ListPlus size={16} weight="bold" />
             Copy to section

@@ -5,13 +5,23 @@ import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS } from '@wortschatz/shared'
 import { apiSlice } from '../api/apiSlice'
+import { scopeReducer } from '../scope/scopeSlice'
+import { setScope } from '../scope/scopeSlice'
 import { settingsReducer } from '../settings/settingsSlice'
 import { jsonResponse, nounWord } from '../../test/words'
 import LearnPage from './LearnPage'
 
+vi.mock('@wortschatz/shared', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@wortschatz/shared')>()
+  return { ...actual, shuffle: <T,>(words: T[]): T[] => [...words] }
+})
+
 type FetchArgs = Parameters<typeof fetch>
 const fetchMock = vi.fn<(input: FetchArgs[0], init?: FetchArgs[1]) => Promise<Response>>()
 let words: unknown[] = [nounWord()]
+
+const categories = [{ id: 'c1', name: 'Reise', color: 'sand', sortOrder: 0 }]
+const sections = [{ id: 's1', categoryId: 'c1', name: 'Unterwegs', sortOrder: 0 }]
 
 async function bodiesFor(path: string, method: string): Promise<unknown[]> {
   const out: unknown[] = []
@@ -24,9 +34,19 @@ async function bodiesFor(path: string, method: string): Promise<unknown[]> {
   return out
 }
 
+function wordUrls(): string[] {
+  return fetchMock.mock.calls
+    .map(([input]) => (input instanceof Request ? input.url : String(input)))
+    .filter((url) => url.includes('/words') && !url.includes('/words/actions'))
+}
+
 function renderPage() {
   const store = configureStore({
-    reducer: { settings: settingsReducer, [apiSlice.reducerPath]: apiSlice.reducer },
+    reducer: {
+      settings: settingsReducer,
+      scope: scopeReducer,
+      [apiSlice.reducerPath]: apiSlice.reducer,
+    },
     middleware: (getDefault) =>
       getDefault({ serializableCheck: false }).concat(apiSlice.middleware),
   })
@@ -37,15 +57,21 @@ function renderPage() {
       </MemoryRouter>
     </Provider>,
   )
+  return store
 }
 
 beforeEach(() => {
   fetchMock.mockReset()
+  localStorage.clear()
   words = [nounWord()]
   vi.stubGlobal('fetch', fetchMock)
   fetchMock.mockImplementation((input) => {
     const request = input instanceof Request ? input : new Request(String(input))
+    if (request.url.includes('/words/actions'))
+      return Promise.resolve(jsonResponse({ affected: 1, deleted: 0, unlinked: 0 }))
     if (request.url.includes('/words')) return Promise.resolve(jsonResponse({ words }))
+    if (request.url.includes('/categories')) return Promise.resolve(jsonResponse({ categories }))
+    if (request.url.includes('/sections')) return Promise.resolve(jsonResponse({ sections }))
     if (request.url.includes('/me')) {
       return Promise.resolve(
         jsonResponse({ user: { id: 'u1', name: 'Arman', settings: DEFAULT_SETTINGS } }),
@@ -75,24 +101,86 @@ describe('LearnPage', () => {
     expect(screen.getByText('Der Ort, an dem Züge halten.')).toBeInTheDocument()
   })
 
-  it('marks a card as known and moves on', async () => {
+  it('hides the answer by tapping anywhere on it', async () => {
     renderPage()
     await screen.findByText('Bahnhof')
     fireEvent.click(screen.getByRole('button', { name: 'Show the answer' }))
+    expect(await screen.findByText('ایستگاه قطار')).toBeInTheDocument()
 
-    fireEvent.click(await screen.findByRole('button', { name: /I know this/ }))
+    fireEvent.click(screen.getByText('Der Ort, an dem Züge halten.'))
+    await waitFor(() => expect(screen.queryByText('ایستگاه قطار')).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Show the answer' })).toBeInTheDocument()
+  })
+
+  it('grades from the front: saves, reveals and stays on the card', async () => {
+    renderPage()
+    await screen.findByText('Bahnhof')
+
+    // No forced reveal first: the grade buttons are enabled right away,
+    // and there is no Hide button — tapping the answer hides it.
+    expect(screen.queryByRole('button', { name: 'Hide answer' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /I know this/ }))
 
     await waitFor(async () => {
       const posts = await bodiesFor('/words/actions', 'POST')
       expect(posts[0]).toMatchObject({ action: 'markKnown', wordIds: ['w1'] })
     })
+    // The answer is revealed and the session stays on this card.
+    expect(await screen.findByText('ایستگاه قطار')).toBeInTheDocument()
+    expect(screen.queryByText('Session complete')).not.toBeInTheDocument()
+
+    // After grading only Skip and Previous remain: the grade buttons lock.
+    expect(screen.getByRole('button', { name: /I know this/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Still learning/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Skip' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }))
     expect(await screen.findByText('Session complete')).toBeInTheDocument()
   })
 
-  it('keeps the actions disabled until the answer is shown', async () => {
+  it('keeps its place when grading triggers a refetch', async () => {
+    words = [nounWord(), nounWord({ lemma: 'Tasche' }, 'w2')]
     renderPage()
     await screen.findByText('Bahnhof')
-    expect(screen.getByRole('button', { name: /I know this/ })).toBeDisabled()
-    expect(screen.getByRole('button', { name: /Still learning/ })).toBeDisabled()
+    expect(screen.getByText('1 / 2')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Still learning/ }))
+
+    await waitFor(async () => {
+      const posts = await bodiesFor('/words/actions', 'POST')
+      expect(posts[0]).toMatchObject({ action: 'markUnknown' })
+    })
+    // The refetch must not reshuffle or restart: still card one, revealed.
+    await waitFor(() => expect(wordUrls().length).toBeGreaterThan(1))
+    expect(screen.getByText('1 / 2')).toBeInTheDocument()
+    expect(await screen.findByText('ایستگاه قطار')).toBeInTheDocument()
+
+    // Moving on unlocks grading for the next card.
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }))
+    expect(await screen.findByText('2 / 2')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /I know this/ })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /Still learning/ })).toBeEnabled()
+  })
+
+  it('practises the globally selected category', async () => {
+    const store = renderPage()
+    await screen.findByText('Bahnhof')
+
+    store.dispatch(setScope({ scope: 'category', id: 'c1' }))
+
+    await waitFor(() =>
+      expect(wordUrls().some((url) => url.includes('categoryId=c1'))).toBe(true),
+    )
+    expect(await screen.findByText(/Practising Reise/)).toBeInTheDocument()
+  })
+
+  it('falls back to all words when the stored place is gone', async () => {
+    const store = renderPage()
+    await screen.findByText('Bahnhof')
+
+    store.dispatch(setScope({ scope: 'section', id: 'gone' }))
+    expect(await screen.findByText(/Practising All words/)).toBeInTheDocument()
+    expect(await screen.findByText('Bahnhof')).toBeInTheDocument()
   })
 })

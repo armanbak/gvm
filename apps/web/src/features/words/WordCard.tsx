@@ -13,6 +13,8 @@ interface WordCardProps {
   selected: boolean
   /** Inside a section, so "remove from this section" is a real action. */
   inSection: boolean
+  /** Inside a category, so move leaves the viewed category. */
+  inCategory?: boolean
   onToggleSelect: (id: string) => void
   onAction: (action: WordCardAction, word: StoredWord) => void
   onSetMain: (word: StoredWord, index: number) => void
@@ -25,6 +27,7 @@ export function WordCard({
   selectMode,
   selected,
   inSection,
+  inCategory,
   onToggleSelect,
   onAction,
   onSetMain,
@@ -95,7 +98,7 @@ export function WordCard({
             <PencilSimple size={18} weight="bold" />
             <span className="hidden min-[480px]:inline">Edit</span>
           </button>
-          <WordCardMenu word={word} inSection={inSection} onAction={onAction} />
+          <WordCardMenu word={word} inSection={inSection} inCategory={inCategory} onAction={onAction} />
         </div>
       </div>
 

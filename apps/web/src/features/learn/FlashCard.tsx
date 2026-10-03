@@ -28,8 +28,14 @@ export function FlashCard({ word, flipped, showPersian, onFlip, onToggleStar }: 
             animate={{ opacity: 1, rotateY: 0 }}
             exit={{ opacity: 0, rotateY: 12 }}
             transition={{ duration: 0.22, ease: 'easeOut' }}
-            className={`${FACE} text-left`}
+            className={`${FACE} cursor-pointer text-left`}
             data-selectable
+            onClick={(event) => {
+              if (!window.getSelection()?.isCollapsed) return
+              const target = event.target as HTMLElement
+              if (target.closest('button, a, input, select, textarea, label')) return
+              onFlip()
+            }}
           >
             <p className="muted-label">
               {word.lemma} · {WORD_TYPE_LABELS[word.type]}

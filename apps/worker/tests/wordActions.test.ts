@@ -94,6 +94,145 @@ describe('word actions', () => {
     expect((await get(`/api/words/${word.id}`, cookie)).status).toBe(404)
   })
 
+  it('move from a section keeps the links into every other section', async () => {
+    const cookie = await signUp('Mover')
+    const categoryA = await createCategory(cookie, 'Erste')
+    const a1 = await createSection(cookie, categoryA.id, 'A eins')
+    const a2 = await createSection(cookie, categoryA.id, 'A zwei')
+    const categoryB = await createCategory(cookie, 'Zweite')
+    const b1 = await createSection(cookie, categoryB.id, 'B eins')
+    const word = await createWord(cookie, sampleWord('der Stuhl'), [a1.id])
+    await runAction(cookie, { action: 'copy', wordIds: [word.id], targetSectionId: a2.id })
+
+    const result = await runAction(cookie, {
+      action: 'move',
+      wordIds: [word.id],
+      targetSectionId: b1.id,
+      currentSectionId: a1.id,
+    })
+    expect(result.affected).toBe(2)
+    expect((await wordAt(`/api/words/${word.id}`, cookie)).word.sectionIds.sort()).toEqual(
+      [a2.id, b1.id].sort(),
+    )
+  })
+
+  it('move onto the same section changes nothing', async () => {
+    const { cookie, from, word } = await fixture()
+
+    const result = await runAction(cookie, {
+      action: 'move',
+      wordIds: [word.id],
+      targetSectionId: from.id,
+      currentSectionId: from.id,
+    })
+    expect((await wordAt(`/api/words/${word.id}`, cookie)).word.sectionIds).toEqual([from.id])
+    expect(result.affected).toBe(0)
+  })
+
+  it('move from a category leaves outside links alone', async () => {
+    const cookie = await signUp('KategorieMover')
+    const categoryA = await createCategory(cookie, 'Erste')
+    const a1 = await createSection(cookie, categoryA.id, 'A eins')
+    const a2 = await createSection(cookie, categoryA.id, 'A zwei')
+    const categoryB = await createCategory(cookie, 'Zweite')
+    const b1 = await createSection(cookie, categoryB.id, 'B eins')
+    const b2 = await createSection(cookie, categoryB.id, 'B zwei')
+    const word = await createWord(cookie, sampleWord('der Stuhl'), [a1.id, a2.id, b1.id])
+
+    const result = await runAction(cookie, {
+      action: 'move',
+      wordIds: [word.id],
+      targetSectionId: b2.id,
+      currentCategoryId: categoryA.id,
+    })
+    expect(result.affected).toBe(2)
+    expect((await wordAt(`/api/words/${word.id}`, cookie)).word.sectionIds.sort()).toEqual(
+      [b1.id, b2.id].sort(),
+    )
+  })
+
+  it('move onto a section of the same category consolidates there', async () => {
+    const cookie = await signUp('Konsolidierer')
+    const categoryA = await createCategory(cookie, 'Erste')
+    const a1 = await createSection(cookie, categoryA.id, 'A eins')
+    const a2 = await createSection(cookie, categoryA.id, 'A zwei')
+    const categoryB = await createCategory(cookie, 'Zweite')
+    const b1 = await createSection(cookie, categoryB.id, 'B eins')
+    const word = await createWord(cookie, sampleWord('der Tisch'), [a1.id, b1.id])
+
+    await runAction(cookie, {
+      action: 'move',
+      wordIds: [word.id],
+      targetSectionId: a2.id,
+      currentCategoryId: categoryA.id,
+    })
+    expect((await wordAt(`/api/words/${word.id}`, cookie)).word.sectionIds.sort()).toEqual(
+      [a2.id, b1.id].sort(),
+    )
+  })
+
+  it('move from a missing category is rejected', async () => {
+    const { cookie, to, word } = await fixture()
+
+    const res = await post(
+      '/api/words/actions',
+      { action: 'move', wordIds: [word.id], targetSectionId: to.id, currentCategoryId: 'missing' },
+      { cookie },
+    )
+    expect(res.status).toBe(404)
+  })
+
+  it('copies to several sections in one call, skipping existing links', async () => {
+    const cookie = await signUp('Copier')
+    const category = await createCategory(cookie, 'Sammeln')
+    const s1 = await createSection(cookie, category.id, 'Eins')
+    const s2 = await createSection(cookie, category.id, 'Zwei')
+    const s3 = await createSection(cookie, category.id, 'Drei')
+    const word = await createWord(cookie, sampleWord('der Stift'), [s1.id])
+
+    const result = await runAction(cookie, {
+      action: 'copy',
+      wordIds: [word.id],
+      targetSectionIds: [s1.id, s2.id, s3.id],
+    })
+    expect(result.affected).toBe(2)
+    expect((await wordAt(`/api/words/${word.id}`, cookie)).word.sectionIds.sort()).toEqual(
+      [s1.id, s2.id, s3.id].sort(),
+    )
+  })
+
+  it('refuses to copy into a section that does not exist', async () => {
+    const { cookie, word } = await fixture()
+
+    const res = await post(
+      '/api/words/actions',
+      { action: 'copy', wordIds: [word.id], targetSectionIds: ['missing'] },
+      { cookie },
+    )
+    expect(res.status).toBe(404)
+  })
+
+  it('category smart-delete unlinks shared words and deletes exclusive ones', async () => {
+    const cookie = await signUp('Kategorie')
+    const categoryA = await createCategory(cookie, 'Erste')
+    const a1 = await createSection(cookie, categoryA.id, 'A eins')
+    const a2 = await createSection(cookie, categoryA.id, 'A zwei')
+    const categoryB = await createCategory(cookie, 'Zweite')
+    const b1 = await createSection(cookie, categoryB.id, 'B eins')
+    const shared = await createWord(cookie, sampleWord('der Tisch'), [a1.id, b1.id])
+    const exclusive = await createWord(cookie, sampleWord('der Stuhl'), [a1.id, a2.id])
+
+    const result = await runAction(cookie, {
+      action: 'smartDelete',
+      wordIds: [shared.id, exclusive.id],
+      currentCategoryId: categoryA.id,
+    })
+    expect(result.unlinked).toBe(1)
+    expect(result.deleted).toBe(1)
+    expect((await wordAt(`/api/words/${shared.id}`, cookie)).word.sectionIds).toEqual([b1.id])
+    expect((await get(`/api/words/${exclusive.id}`, cookie)).status).toBe(404)
+  })
+
   it('refuses remove without a current section and move without a target', async () => {
     const { cookie, from, word } = await fixture()
 

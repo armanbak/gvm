@@ -2,11 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Plus, Sparkle, SquaresFour } from '@phosphor-icons/react'
 import { activeFilterCount, type ExportQuery } from '@wortschatz/shared'
-import { useAppSelector } from '../../app/hooks'
+import { useAppDispatch, useAppSelector } from '../../app/hooks'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { useListCategoriesQuery, useListSectionsQuery } from '../api/apiSlice'
+import { clearScope, setScope } from '../scope/scopeSlice'
 import { AiDialog } from '../ai/AiDialog'
-import { ExportDialog } from '../export/ExportDialog'
 import { FilterBar } from './FilterBar'
 import { LibraryMenu } from './LibraryMenu'
 import { FilterSheet } from './FilterSheet'
@@ -23,6 +23,7 @@ const PHONE_ICON = 'w-11 justify-center px-0 md:w-auto md:px-4'
 /** Home screen: scope rail, filters, the word list and the bulk action bar. */
 export default function LibraryPage() {
   const { scopeType, scopeId } = useParams()
+  const dispatch = useAppDispatch()
   const showPersian = useAppSelector((state) => state.settings.showPersian)
   const { data: categoryData } = useListCategoriesQuery()
   const { data: sectionData } = useListSectionsQuery()
@@ -36,11 +37,19 @@ export default function LibraryPage() {
     return {}
   }, [scopeType, scopeId])
 
+  // The browsed place is global: picking a category or section here (and
+  // reloading here) is what the Learn page practises. Visiting the plain
+  // Library never clears it — only the All-words chip does.
+  useEffect(() => {
+    if (scopeType === 'section' && scopeId) dispatch(setScope({ scope: 'section', id: scopeId }))
+    else if (scopeType === 'category' && scopeId)
+      dispatch(setScope({ scope: 'category', id: scopeId }))
+  }, [scopeType, scopeId, dispatch])
+
   const pages = useWordPages(useMemo(() => ({ ...toListQuery(state), ...scope }), [state, scope]))
   const words = pages.words
 
   const [filterSheetOpen, setFilterSheetOpen] = useState(false)
-  const [exportOpen, setExportOpen] = useState(false)
   const [aiOpen, setAiOpen] = useState(false)
   const [selectMode, setSelectMode] = useState(false)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
@@ -64,22 +73,33 @@ export default function LibraryPage() {
       : 'Your German vocabulary, organised your way.'
 
   const filtered = activeFilterCount(state.filters) > 0
+  const inSection = scopeType === 'section' ? scopeId : undefined
+  const inCategory = scopeType === 'category' ? scopeId : undefined
   const ids = useMemo(() => [...selected], [selected])
+  /**
+   * Sections every selected word already lives in: the pickers show them
+   * disabled. Words outside the loaded list are treated as absent, so their
+   * sections stay pickable.
+   */
+  const disabledSectionIds = useMemo(() => {
+    if (!ids.length) return []
+    const links = new Map(words.map((word) => [word.id, word.sectionIds] as const))
+    return sections
+      .filter((section) => ids.every((id) => links.get(id)?.includes(section.id)))
+      .map((section) => section.id)
+  }, [ids, words, sections])
   const scopeQuery = useMemo<ExportQuery>(() => {
     if (scopeType === 'section' && scopeId) return { scope: 'section', id: scopeId }
     if (scopeType === 'category' && scopeId) return { scope: 'category', id: scopeId }
     return { scope: 'library' }
   }, [scopeType, scopeId])
-  const selectionQuery = useMemo<ExportQuery>(
-    () => ({ scope: 'selection', ids: ids.join(',') }),
-    [ids],
-  )
   const { reset } = pages
 
   const cards = useWordCardActions({
     categories,
     sections,
-    sectionId: scopeType === 'section' ? scopeId : undefined,
+    sectionId: inSection,
+    categoryId: inCategory,
     onListChanged: reset,
     notify: setStatus,
   })
@@ -91,7 +111,10 @@ export default function LibraryPage() {
       extra?: Record<string, unknown>,
     ) => {
       const done = await cards.run(action, wordIds, extra)
-      if (done && (action === 'deleteAll' || action === 'move')) {
+      if (
+        done &&
+        (action === 'deleteAll' || action === 'move' || action === 'copy' || action === 'smartDelete')
+      ) {
         setSelected(new Set())
         setSelectMode(false)
       }
@@ -155,6 +178,7 @@ export default function LibraryPage() {
         sections={sections}
         activeCategoryId={scopeType === 'category' ? scopeId : section?.categoryId}
         activeSectionId={scopeType === 'section' ? scopeId : undefined}
+        onSelectAll={() => dispatch(clearScope())}
       />
 
       <div className="my-3">
@@ -192,12 +216,11 @@ export default function LibraryPage() {
         onRetry={pages.refetch}
         onClearFilters={clearFilters}
         inSection={scopeType === 'section'}
+        inCategory={scopeType === 'category'}
         onToggleSelect={toggleSelect}
         onAction={cards.onAction}
         onSetMain={cards.onSetMain}
       />
-
-      <ExportDialog open={exportOpen} onOpenChange={setExportOpen} query={selectionQuery} />
 
       <FilterSheet
         open={filterSheetOpen}
@@ -226,10 +249,25 @@ export default function LibraryPage() {
           status={status}
           categories={categories}
           sections={sections}
+          currentSectionId={inSection}
+          currentCategoryId={inCategory}
+          disabledSectionIds={disabledSectionIds}
           onRun={(action) => void run(action, ids)}
-          onMove={(sectionId) => void run('move', ids, { targetSectionId: sectionId })}
+          onMove={(sectionId) =>
+            void run('move', ids, {
+              targetSectionId: sectionId,
+              currentSectionId: inSection,
+              currentCategoryId: inCategory,
+            })
+          }
+          onCopy={(sectionIds) => void run('copy', ids, { targetSectionIds: sectionIds })}
+          onSmartDelete={() =>
+            void run('smartDelete', ids, {
+              currentSectionId: inSection,
+              currentCategoryId: inCategory,
+            })
+          }
           onDelete={() => void run('deleteAll', ids)}
-          onExport={() => setExportOpen(true)}
           onSelectAll={() =>
             setSelected(
               ids.length === words.length ? new Set() : new Set(words.map((word) => word.id)),

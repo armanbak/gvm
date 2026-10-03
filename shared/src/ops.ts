@@ -24,6 +24,42 @@ export function planMove(currentSectionIds: string[], targetSectionId: string): 
   }
 }
 
+/**
+ * Move from a section the reader is looking at: the word gains the target and
+ * leaves the current section only, so links into every other section survive.
+ * Moving onto the section it already sits in changes nothing.
+ */
+export function planMoveFromSection(
+  currentSectionIds: string[],
+  currentSectionId: string,
+  targetSectionId: string,
+): WordSectionPlan {
+  if (currentSectionId === targetSectionId) return { linksToAdd: [], linksToRemove: [] }
+  return {
+    linksToAdd: currentSectionIds.includes(targetSectionId) ? [] : [targetSectionId],
+    linksToRemove: currentSectionIds.includes(currentSectionId) ? [currentSectionId] : [],
+  }
+}
+
+/**
+ * Move from a whole category the reader is looking at: the word gains the
+ * target and leaves every section of that category, so links filed outside
+ * the category survive. A target inside the same category consolidates the
+ * word there instead of being unlinked again.
+ */
+export function planMoveFromCategory(
+  currentSectionIds: string[],
+  categorySectionIds: string[],
+  targetSectionId: string,
+): WordSectionPlan {
+  return {
+    linksToAdd: currentSectionIds.includes(targetSectionId) ? [] : [targetSectionId],
+    linksToRemove: currentSectionIds.filter(
+      (id) => id !== targetSectionId && categorySectionIds.includes(id),
+    ),
+  }
+}
+
 export type SmartDeleteOutcome = 'unlink' | 'delete'
 
 /**
@@ -48,6 +84,35 @@ export function planBulkSmartDelete(
   const deleteWordIds: string[] = []
   for (const item of items) {
     if (planSmartDelete(item.sectionIds, currentSectionId) === 'unlink')
+      unlinkWordIds.push(item.wordId)
+    else deleteWordIds.push(item.wordId)
+  }
+  return { unlinkWordIds, deleteWordIds }
+}
+
+/**
+ * Smart delete from a whole category: drop the word from every section of the
+ * category when it still lives somewhere else, otherwise delete it entirely.
+ */
+export function planSmartDeleteInCategory(
+  currentSectionIds: string[],
+  categorySectionIds: string[],
+): SmartDeleteOutcome {
+  const inside = currentSectionIds.filter((id) => categorySectionIds.includes(id))
+  if (!inside.length) return 'delete'
+  const outside = currentSectionIds.filter((id) => !categorySectionIds.includes(id))
+  return outside.length > 0 ? 'unlink' : 'delete'
+}
+
+/** Bulk variant for the category scope; mirrors `planBulkSmartDelete`. */
+export function planBulkSmartDeleteInCategory(
+  items: Array<{ wordId: string; sectionIds: string[] }>,
+  categorySectionIds: string[],
+): { unlinkWordIds: string[]; deleteWordIds: string[] } {
+  const unlinkWordIds: string[] = []
+  const deleteWordIds: string[] = []
+  for (const item of items) {
+    if (planSmartDeleteInCategory(item.sectionIds, categorySectionIds) === 'unlink')
       unlinkWordIds.push(item.wordId)
     else deleteWordIds.push(item.wordId)
   }

@@ -43,20 +43,35 @@ export async function copyWords(
   wordIds: string[],
   targetSectionId: string,
 ): Promise<number> {
-  if (!wordIds.length) return 0
+  return copyWordsToSections(db, userId, wordIds, [targetSectionId])
+}
+
+/** Adds the missing links for every target; existing links are left alone. */
+export async function copyWordsToSections(
+  db: Db,
+  userId: string,
+  wordIds: string[],
+  targetSectionIds: string[],
+): Promise<number> {
+  const targets = [...new Set(targetSectionIds)]
+  if (!wordIds.length || !targets.length) return 0
   const links = await currentLinks(db, userId, wordIds)
-  const missing = wordIds.filter((id) => !(links.get(id) ?? []).includes(targetSectionId))
+  const missing = targets.flatMap((sectionId) =>
+    wordIds
+      .filter((id) => !(links.get(id) ?? []).includes(sectionId))
+      .map((wordId) => ({ wordId, sectionId })),
+  )
   if (!missing.length) return 0
-  const orders = await linkOrders(db, userId, [targetSectionId])
+  const orders = await linkOrders(db, userId, targets)
   const now = nowIso()
   await runBatch(
     db,
-    missing.map((wordId) =>
+    missing.map(({ wordId, sectionId }) =>
       db.insert(t.sectionWords).values({
-        sectionId: targetSectionId,
+        sectionId,
         wordId,
         userId,
-        sortOrder: orders.get(targetSectionId) ?? 0,
+        sortOrder: orders.get(sectionId) ?? 0,
         createdAt: now,
         updatedAt: now,
       }),
@@ -65,25 +80,36 @@ export async function copyWords(
   return missing.length
 }
 
-/** Ends up with the target link only: drops every other section link. */
+/**
+ * Move: the word gains the target link and leaves the given scope. Without a
+ * leave-list (whole-library view) it ends up with the target link only, i.e.
+ * every other link is dropped. The target itself is never unlinked, so moving
+ * onto a section the word already sits in changes nothing there.
+ */
 export async function moveWords(
   db: Db,
   userId: string,
   wordIds: string[],
   targetSectionId: string,
+  leaveSectionIds?: string[],
 ): Promise<number> {
   if (!wordIds.length) return 0
   const added = await copyWords(db, userId, wordIds, targetSectionId)
-  await db
-    .delete(t.sectionWords)
-    .where(
-      and(
-        eq(t.sectionWords.userId, userId),
-        inArray(t.sectionWords.wordId, wordIds),
-        ne(t.sectionWords.sectionId, targetSectionId),
-      ),
-    )
-  return added
+  if (!leaveSectionIds) {
+    await db
+      .delete(t.sectionWords)
+      .where(
+        and(
+          eq(t.sectionWords.userId, userId),
+          inArray(t.sectionWords.wordId, wordIds),
+          ne(t.sectionWords.sectionId, targetSectionId),
+        ),
+      )
+    return added
+  }
+  const leave = [...new Set(leaveSectionIds)].filter((id) => id !== targetSectionId)
+  if (!leave.length) return added
+  return added + (await unlinkWordsFromSections(db, userId, wordIds, leave))
 }
 
 /** Drops the link to one section (used by `remove` / `removeFromSection`). */
@@ -93,9 +119,21 @@ export async function unlinkWords(
   wordIds: string[],
   sectionId: string,
 ): Promise<number> {
-  if (!wordIds.length) return 0
+  return unlinkWordsFromSections(db, userId, wordIds, [sectionId])
+}
+
+/** Drops the links to a set of sections, counting only words that had a link. */
+export async function unlinkWordsFromSections(
+  db: Db,
+  userId: string,
+  wordIds: string[],
+  sectionIds: string[],
+): Promise<number> {
+  if (!wordIds.length || !sectionIds.length) return 0
   const before = await currentLinks(db, userId, wordIds)
-  const linked = wordIds.filter((id) => (before.get(id) ?? []).includes(sectionId))
+  const linked = wordIds.filter((id) =>
+    (before.get(id) ?? []).some((sectionId) => sectionIds.includes(sectionId)),
+  )
   if (!linked.length) return 0
   await db
     .delete(t.sectionWords)
@@ -103,7 +141,7 @@ export async function unlinkWords(
       and(
         eq(t.sectionWords.userId, userId),
         inArray(t.sectionWords.wordId, linked),
-        eq(t.sectionWords.sectionId, sectionId),
+        inArray(t.sectionWords.sectionId, sectionIds),
       ),
     )
   return linked.length

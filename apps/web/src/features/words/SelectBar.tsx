@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { DownloadSimple, Star, Trash, X } from '@phosphor-icons/react'
+import { Trash, X } from '@phosphor-icons/react'
 import type { BulkWordsAction, Category, Section } from '@wortschatz/shared'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { SectionPicker } from './SectionPicker'
@@ -11,10 +11,17 @@ interface SelectBarProps {
   status: string | null
   categories: Category[]
   sections: Section[]
+  /** Only set when the list is scoped to one section; gates Smart delete. */
+  currentSectionId?: string
+  /** Only set when the list is scoped to one category; also gates Smart delete. */
+  currentCategoryId?: string
+  /** Sections every selected word already lives in: shown disabled. */
+  disabledSectionIds?: string[]
   onRun: (action: BulkWordsAction['action']) => void
   onMove: (sectionId: string) => void
+  onCopy: (sectionIds: string[]) => void
+  onSmartDelete: () => void
   onDelete: () => void
-  onExport: () => void
   onSelectAll: () => void
   onClear: () => void
 }
@@ -40,17 +47,23 @@ export function SelectBar({
   status,
   categories,
   sections,
+  currentSectionId,
+  currentCategoryId,
+  disabledSectionIds = [],
   onRun,
   onMove,
+  onCopy,
+  onSmartDelete,
   onDelete,
-  onExport,
   onSelectAll,
   onClear,
 }: SelectBarProps) {
   const none = count === 0
   const all = count === total
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [smartConfirmOpen, setSmartConfirmOpen] = useState(false)
   const [moveOpen, setMoveOpen] = useState(false)
+  const [copyOpen, setCopyOpen] = useState(false)
 
   return (
     <div className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-surface px-3 py-2 shadow-card md:bottom-4 md:mx-auto md:w-[min(760px,calc(100vw-3rem))] md:rounded-card md:border">
@@ -78,35 +91,36 @@ export function SelectBar({
       </div>
 
       <div className="flex gap-2 overflow-x-auto pb-1">
-        <button
-          type="button"
-          className="btn btn-soft min-h-10 shrink-0 px-3 text-sm"
-          onClick={() => onRun('markImportant')}
-          disabled={none || busy}
-        >
-          <Star size={16} weight="fill" />
-          Star
-        </button>
         {actionButton('Unstar', () => onRun('unmarkImportant'), none || busy)}
-        {actionButton('Known', () => onRun('markKnown'), none || busy)}
         {actionButton('Learning', () => onRun('markUnknown'), none || busy)}
+        {(currentSectionId || currentCategoryId) && (
+          <button
+            type="button"
+            className="btn btn-soft min-h-10 shrink-0 px-3 text-sm"
+            onClick={() => setMoveOpen(true)}
+            disabled={none || busy || sections.length === 0}
+          >
+            Move
+          </button>
+        )}
         <button
           type="button"
           className="btn btn-soft min-h-10 shrink-0 px-3 text-sm"
-          onClick={() => setMoveOpen(true)}
+          onClick={() => setCopyOpen(true)}
           disabled={none || busy || sections.length === 0}
         >
-          Move…
+          Copy
         </button>
-        <button
-          type="button"
-          className="btn btn-soft min-h-10 shrink-0 px-3 text-sm"
-          onClick={onExport}
-          disabled={none || busy}
-        >
-          <DownloadSimple size={16} />
-          Export selected
-        </button>
+        {(currentSectionId || currentCategoryId) && (
+          <button
+            type="button"
+            className="btn btn-soft min-h-10 shrink-0 px-3 text-sm"
+            onClick={() => setSmartConfirmOpen(true)}
+            disabled={none || busy}
+          >
+            Smart delete
+          </button>
+        )}
         <button
           type="button"
           className="btn btn-danger min-h-10 shrink-0 px-3 text-sm"
@@ -131,14 +145,45 @@ export function SelectBar({
         }}
       />
 
+      <ConfirmDialog
+        open={smartConfirmOpen}
+        title={`Smart delete ${count} words?`}
+        description={
+          currentCategoryId
+            ? 'Words that also live outside this category are only removed from its sections. The rest are deleted everywhere. It cannot be undone.'
+            : 'Words that also live in other sections are only removed from this section. The rest are deleted everywhere. It cannot be undone.'
+        }
+        confirmLabel="Smart delete"
+        busy={busy}
+        onOpenChange={setSmartConfirmOpen}
+        onConfirm={() => {
+          setSmartConfirmOpen(false)
+          onSmartDelete()
+        }}
+      />
+
       <SectionPicker
         open={moveOpen}
         categories={categories}
         sections={sections}
+        disabledSectionIds={disabledSectionIds}
         onOpenChange={setMoveOpen}
         onPick={(sectionId) => {
           setMoveOpen(false)
           onMove(sectionId)
+        }}
+      />
+
+      <SectionPicker
+        open={copyOpen}
+        title="Copy to sections"
+        categories={categories}
+        sections={sections}
+        disabledSectionIds={disabledSectionIds}
+        onOpenChange={setCopyOpen}
+        onPickMultiple={(sectionIds) => {
+          setCopyOpen(false)
+          onCopy(sectionIds)
         }}
       />
     </div>

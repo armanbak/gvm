@@ -31,6 +31,19 @@ export async function getSection(db: Db, userId: string, id: string): Promise<Se
   return row && row.userId === userId ? toSection(row) : null
 }
 
+/** Ids of every section filed under a category, scoped to the user. */
+export async function sectionIdsByCategory(
+  db: Db,
+  userId: string,
+  categoryId: string,
+): Promise<string[]> {
+  const rows = await db
+    .select({ id: t.sections.id })
+    .from(t.sections)
+    .where(and(eq(t.sections.userId, userId), eq(t.sections.categoryId, categoryId)))
+  return rows.map((row) => row.id)
+}
+
 async function nextSortOrder(db: Db, categoryId: string): Promise<number> {
   const [row] = await db
     .select({ value: max(t.sections.sortOrder) })

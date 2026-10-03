@@ -3,9 +3,13 @@ import {
   activeFilterCount,
   EMPTY_FILTERS,
   matchesFilters,
+  planBulkSmartDeleteInCategory,
   planCopy,
   planMove,
+  planMoveFromCategory,
+  planMoveFromSection,
   planSmartDelete,
+  planSmartDeleteInCategory,
   setMainMeaning,
 } from '../src'
 
@@ -20,10 +24,67 @@ describe('section operation plans', () => {
     expect(planMove(['a', 'b'], 'a')).toEqual({ linksToAdd: [], linksToRemove: ['b'] })
   })
 
+  it('moves from the current section only, keeping every other link', () => {
+    expect(planMoveFromSection(['a', 'b'], 'a', 'c')).toEqual({
+      linksToAdd: ['c'],
+      linksToRemove: ['a'],
+    })
+    expect(planMoveFromSection(['a', 'b'], 'a', 'b')).toEqual({
+      linksToAdd: [],
+      linksToRemove: ['a'],
+    })
+    expect(planMoveFromSection(['b'], 'a', 'c')).toEqual({
+      linksToAdd: ['c'],
+      linksToRemove: [],
+    })
+    expect(planMoveFromSection(['a', 'b'], 'a', 'a')).toEqual({
+      linksToAdd: [],
+      linksToRemove: [],
+    })
+  })
+
+  it('moves from the current category only, keeping outside links', () => {
+    expect(planMoveFromCategory(['a1', 'a2', 'b1'], ['a1', 'a2'], 'b2')).toEqual({
+      linksToAdd: ['b2'],
+      linksToRemove: ['a1', 'a2'],
+    })
+    expect(planMoveFromCategory(['a1', 'b1'], ['a1', 'a2'], 'a2')).toEqual({
+      linksToAdd: ['a2'],
+      linksToRemove: ['a1'],
+    })
+    expect(planMoveFromCategory(['b1'], ['a1', 'a2'], 'b2')).toEqual({
+      linksToAdd: ['b2'],
+      linksToRemove: [],
+    })
+    expect(planMoveFromCategory(['a1'], ['a1', 'a2'], 'a1')).toEqual({
+      linksToAdd: [],
+      linksToRemove: [],
+    })
+  })
+
   it('smart delete unlinks when other sections remain, otherwise deletes', () => {
     expect(planSmartDelete(['a', 'b'], 'a')).toBe('unlink')
     expect(planSmartDelete(['a'], 'a')).toBe('delete')
     expect(planSmartDelete(['a', 'b'], null)).toBe('delete')
+  })
+
+  it('category smart delete unlinks when sections outside remain, otherwise deletes', () => {
+    expect(planSmartDeleteInCategory(['a1', 'b1'], ['a1', 'a2'])).toBe('unlink')
+    expect(planSmartDeleteInCategory(['a1', 'a2'], ['a1', 'a2'])).toBe('delete')
+    expect(planSmartDeleteInCategory(['b1'], ['a1', 'a2'])).toBe('delete')
+    expect(planSmartDeleteInCategory([], ['a1', 'a2'])).toBe('delete')
+  })
+
+  it('plans bulk category smart deletes per word', () => {
+    expect(
+      planBulkSmartDeleteInCategory(
+        [
+          { wordId: 'w1', sectionIds: ['a1', 'b1'] },
+          { wordId: 'w2', sectionIds: ['a1'] },
+        ],
+        ['a1', 'a2'],
+      ),
+    ).toEqual({ unlinkWordIds: ['w1'], deleteWordIds: ['w2'] })
   })
 })
 
@@ -81,9 +142,10 @@ describe('matchesFilters', () => {
     expect(matchesFilters(word, { ...EMPTY_FILTERS, importantOnly: true })).toBe(true)
   })
 
-  it('searches lemma, Persian and examples', () => {
-    expect(matchesFilters(word, { ...EMPTY_FILTERS, q: 'hausaufgabe' })).toBe(true)
-    expect(matchesFilters(word, { ...EMPTY_FILTERS, q: 'تحویل' })).toBe(true)
+  it('searches the title only, never meanings or examples', () => {
+    expect(matchesFilters(word, { ...EMPTY_FILTERS, q: 'abgeben' })).toBe(true)
+    expect(matchesFilters(word, { ...EMPTY_FILTERS, q: 'hausaufgabe' })).toBe(false)
+    expect(matchesFilters(word, { ...EMPTY_FILTERS, q: 'تحویل' })).toBe(false)
     expect(matchesFilters(word, { ...EMPTY_FILTERS, q: 'zzz' })).toBe(false)
   })
 })

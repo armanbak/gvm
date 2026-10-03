@@ -51,6 +51,11 @@ export interface VerbPrepSource {
   wordId: string
   meaningId: string
   lemma: string
+  mainVerb: string
+  /** Grouping stem: the trusted main verb, or the de-prefixed lemma. */
+  groupKey: string
+  persian: string
+  germanExplanation: string
   preposition: string
   prepositionCase: 'akkusativ' | 'dativ'
   examples: string[]
@@ -139,6 +144,10 @@ export function verbPrepSources(words: StoredWord[]): VerbPrepSource[] {
         wordId: word.id,
         meaningId: `${word.id}:${index}`,
         lemma: word.lemma,
+        mainVerb: word.details.mainVerb,
+        groupKey: verbGroupKey(word.lemma, word.details.mainVerb, word.details.isSeparable),
+        persian: meaning.persian,
+        germanExplanation: meaning.germanExplanation,
         preposition: meaning.preposition,
         prepositionCase: meaning.prepositionCase,
         examples: meaning.examples.map((e) => e.german),
@@ -146,4 +155,93 @@ export function verbPrepSources(words: StoredWord[]): VerbPrepSource[] {
     })
   }
   return out
+}
+
+/**
+ * Separable verb prefixes. Matching tries the longest first, so compounds win
+ * over their parts (`heraus` before `her`, `zurück`/`zusammen` before `zu`).
+ */
+const SEPARABLE_PREFIX_BASE: readonly string[] = [
+  'ab',
+  'an',
+  'auf',
+  'aus',
+  'auseinander',
+  'bei',
+  'dazwischen',
+  'ein',
+  'empor',
+  'entgegen',
+  'entlang',
+  'fern',
+  'fest',
+  'fort',
+  'frei',
+  'gegenüber',
+  'gleich',
+  'heim',
+  'her',
+  'heran',
+  'herauf',
+  'heraus',
+  'herbei',
+  'herein',
+  'hernieder',
+  'herüber',
+  'herum',
+  'herunter',
+  'hervor',
+  'herzu',
+  'hin',
+  'hinauf',
+  'hinaus',
+  'hindurch',
+  'hinein',
+  'hinüber',
+  'hinunter',
+  'hinzu',
+  'hoch',
+  'los',
+  'mit',
+  'nach',
+  'nieder',
+  'rück',
+  'über',
+  'um',
+  'unter',
+  'voll',
+  'vor',
+  'vorbei',
+  'vorweg',
+  'weg',
+  'weiter',
+  'wider',
+  'wieder',
+  'zu',
+  'zurück',
+  'zusammen',
+]
+
+export const SEPARABLE_VERB_PREFIXES: readonly string[] = [...SEPARABLE_PREFIX_BASE].sort(
+  (a, b) => b.length - a.length,
+)
+
+/**
+ * The stem a verb groups under. A stored main verb that differs from the lemma
+ * is trusted; otherwise a separable verb is de-prefixed (`abgeben` → `geben`),
+ * so words with a missing or copy-pasted main verb still land together.
+ * Inseparable verbs keep their lemma (`verstehen` never becomes `stehen`).
+ */
+export function verbGroupKey(lemma: string, mainVerb: string, isSeparable: boolean): string {
+  const base = lemma.trim()
+  const stored = mainVerb.trim()
+  if (stored && stored.toLowerCase() !== base.toLowerCase()) return stored
+  if (!isSeparable) return base
+  const lower = base.toLowerCase()
+  for (const prefix of SEPARABLE_VERB_PREFIXES) {
+    if (lower.startsWith(prefix) && lower.length - prefix.length >= 2) {
+      return base.slice(prefix.length)
+    }
+  }
+  return base
 }

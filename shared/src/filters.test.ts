@@ -70,10 +70,11 @@ describe('matchesFilters', () => {
     expect(matchesFilters(word, { ...noun, known: 'known' })).toBe(false)
   })
 
-  it('searches the lemma, Persian and the examples', () => {
+  it('searches the title only, never meanings or examples', () => {
     expect(matchesFilters(word, { ...EMPTY_FILTERS, q: 'bahnhof' })).toBe(true)
-    expect(matchesFilters(word, { ...EMPTY_FILTERS, q: 'ایستگاه' })).toBe(true)
-    expect(matchesFilters(word, { ...EMPTY_FILTERS, q: 'warte' })).toBe(true)
+    expect(matchesFilters(word, { ...EMPTY_FILTERS, q: 'Bahn' })).toBe(true)
+    expect(matchesFilters(word, { ...EMPTY_FILTERS, q: 'ایستگاه' })).toBe(false)
+    expect(matchesFilters(word, { ...EMPTY_FILTERS, q: 'warte' })).toBe(false)
     expect(matchesFilters(word, { ...EMPTY_FILTERS, q: 'Autobahn' })).toBe(false)
   })
 })

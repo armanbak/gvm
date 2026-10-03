@@ -47,6 +47,7 @@ function setup(
     selectMode?: boolean
     selected?: boolean
     inSection?: boolean
+    inCategory?: boolean
     showPersian?: boolean
   } = {},
 ): Harness {
@@ -67,6 +68,7 @@ function setup(
           selectMode={options.selectMode ?? false}
           selected={options.selected ?? false}
           inSection={options.inSection ?? false}
+          inCategory={options.inCategory ?? false}
           onToggleSelect={onToggleSelect}
           onAction={onAction}
           onSetMain={onSetMain}
@@ -206,7 +208,6 @@ describe('WordCard', () => {
       'Regenerate with AI',
       'Mark important',
       'Mark known',
-      'Move to section',
       'Copy to section',
       'Smart delete',
       'Delete everywhere',
@@ -214,16 +215,32 @@ describe('WordCard', () => {
     ]) {
       expect(within(menu).getByRole('menuitem', { name: label })).toBeInTheDocument()
     }
+    expect(within(menu).queryByRole('menuitem', { name: 'Move to section' })).toBeNull()
     expect(within(menu).queryByRole('menuitem', { name: 'Remove from this section' })).toBeNull()
   })
 
-  it('adds "Remove from this section" inside a section', async () => {
+  it('adds "Move to section" and "Remove from this section" inside a section', async () => {
     setup({ inSection: true })
     fireEvent.keyDown(screen.getByRole('button', { name: 'Actions for Tasche' }), { key: 'Enter' })
     const menu = await screen.findByRole('menu')
     expect(
+      within(menu).getByRole('menuitem', { name: 'Move to section' }),
+    ).toBeInTheDocument()
+    expect(
       within(menu).getByRole('menuitem', { name: 'Remove from this section' }),
     ).toBeInTheDocument()
+  })
+
+  it('adds "Move to section" inside a category but no "Remove from this section"', async () => {
+    setup({ inCategory: true })
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Actions for Tasche' }), { key: 'Enter' })
+    const menu = await screen.findByRole('menu')
+    expect(
+      within(menu).getByRole('menuitem', { name: 'Move to section' }),
+    ).toBeInTheDocument()
+    expect(
+      within(menu).queryByRole('menuitem', { name: 'Remove from this section' }),
+    ).toBeNull()
   })
 
   it('marks a chosen meaning as the main one', async () => {

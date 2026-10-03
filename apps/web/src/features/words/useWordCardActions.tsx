@@ -23,6 +23,7 @@ const ACTION_LABEL: Partial<Record<BulkWordsAction['action'], string>> = {
   smartDelete: 'removed from this section',
   removeFromSection: 'removed from this section',
   move: 'moved',
+  copy: 'copied',
 }
 
 interface UseWordCardActionsOptions {
@@ -30,6 +31,8 @@ interface UseWordCardActionsOptions {
   sections: Section[]
   /** Present when the list is scoped to one section. */
   sectionId?: string
+  /** Present when the list is scoped to one category. */
+  categoryId?: string
   /** Called whenever the list should start over. */
   onListChanged: () => void
   notify: (message: string) => void
@@ -64,6 +67,7 @@ export function useWordCardActions({
   categories,
   sections,
   sectionId,
+  categoryId,
   onListChanged,
   notify,
 }: UseWordCardActionsOptions): WordCardActions {
@@ -190,6 +194,8 @@ export function useWordCardActions({
       close={close}
       categories={categories}
       sections={sections}
+      sectionId={sectionId}
+      categoryId={categoryId}
       busy={actionState.isLoading}
       run={run}
       onEditChanged={onListChanged}

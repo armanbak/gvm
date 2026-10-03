@@ -1,5 +1,7 @@
 import { NavLink } from 'react-router-dom'
 import { Logo } from '../brand/Logo'
+import { useAppSelector } from '../../app/hooks'
+import { libraryPathForScope } from '../../features/scope/scopeSlice'
 import { NAV_ITEMS } from './navItems'
 
 /**
@@ -7,6 +9,7 @@ import { NAV_ITEMS } from './navItems'
  * The rail uses tooltips so icon-only navigation stays accessible.
  */
 export function Sidebar() {
+  const scope = useAppSelector((state) => state.scope)
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-[72px] flex-col border-r border-border bg-surface md:flex lg:w-[248px]">
       <div className="flex h-16 items-center justify-center lg:justify-start lg:gap-3 lg:px-5">
@@ -18,7 +21,7 @@ export function Sidebar() {
         {NAV_ITEMS.map((item) => (
           <NavLink
             key={item.to}
-            to={item.to}
+            to={item.to === '/library' ? libraryPathForScope(scope) : item.to}
             end={item.end}
             title={item.label}
             className={({ isActive }) =>

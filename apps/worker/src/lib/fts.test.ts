@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildFtsText, toFtsQuery } from './fts'
+import { buildFtsText, toFtsLemmaQuery, toFtsQuery } from './fts'
 import type { Word } from '@wortschatz/shared'
 
 const word = {
@@ -56,5 +56,16 @@ describe('toFtsQuery', () => {
   it('caps runaway queries at eight tokens', () => {
     const query = toFtsQuery('a b c d e f g h i j')
     expect(query?.split(' AND ')).toHaveLength(8)
+  })
+})
+
+describe('toFtsLemmaQuery', () => {
+  it('scopes every token to the lemma column', () => {
+    expect(toFtsLemmaQuery('bahn')).toBe('{lemma} : bahn*')
+    expect(toFtsLemmaQuery('der bahnh')).toBe('{lemma} : der AND {lemma} : bahnh*')
+  })
+
+  it('returns null for punctuation-only input', () => {
+    expect(toFtsLemmaQuery('* * * ( ) :')).toBeNull()
   })
 })

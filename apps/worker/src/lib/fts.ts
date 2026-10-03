@@ -36,3 +36,16 @@ export function toFtsQuery(input: string): string | null {
     .map((token, index) => (index === tokens.length - 1 ? `${token}*` : token))
     .join(' AND ')
 }
+
+/**
+ * Title-only search: every token must match the lemma column, so Persian
+ * meanings, German explanations and examples never produce hits.
+ */
+export function toFtsLemmaQuery(input: string): string | null {
+  const base = toFtsQuery(input)
+  if (!base) return null
+  return base
+    .split(' AND ')
+    .map((token) => `{lemma} : ${token}`)
+    .join(' AND ')
+}

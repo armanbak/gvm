@@ -26,6 +26,9 @@ interface WordCardDialogsProps {
   close: (key: keyof CardDialogState) => void
   categories: Category[]
   sections: Section[]
+  /** Scopes the move / smart-delete so they only leave the viewed scope. */
+  sectionId?: string
+  categoryId?: string
   busy: boolean
   run: (
     action: BulkWordsAction['action'],
@@ -46,6 +49,8 @@ export function WordCardDialogs({
   close,
   categories,
   sections,
+  sectionId,
+  categoryId,
   busy,
   run,
   onEditChanged,
@@ -67,17 +72,33 @@ export function WordCardDialogs({
       {picker && (
         <SectionPicker
           open
-          title={picker.mode === 'move' ? 'Move to section' : 'Copy to section'}
+          title={picker.mode === 'move' ? 'Move to section' : 'Copy to sections'}
           categories={categories}
           sections={sections}
+          disabledSectionIds={picker.word.sectionIds}
           onOpenChange={(open) => {
             if (!open) close('picker')
           }}
           onPick={(targetSectionId) => {
             const { mode, word } = picker
             close('picker')
-            void run(mode === 'move' ? 'move' : 'copy', [word.id], { targetSectionId })
+            if (mode === 'move') {
+              void run('move', [word.id], {
+                targetSectionId,
+                currentSectionId: sectionId,
+                currentCategoryId: categoryId,
+              })
+            }
           }}
+          onPickMultiple={
+            picker.mode === 'copy'
+              ? (targetSectionIds) => {
+                  const { word } = picker
+                  close('picker')
+                  void run('copy', [word.id], { targetSectionIds })
+                }
+              : undefined
+          }
         />
       )}
 
@@ -86,12 +107,18 @@ export function WordCardDialogs({
           open
           title={
             confirm.action === 'smartDelete'
-              ? `Remove ${confirm.word.lemma} from this section?`
+              ? sectionId
+                ? `Remove ${confirm.word.lemma} from this section?`
+                : categoryId
+                  ? `Remove ${confirm.word.lemma} from this category?`
+                  : `Delete ${confirm.word.lemma}?`
               : `Delete ${confirm.word.lemma}?`
           }
           description={
             confirm.action === 'smartDelete'
-              ? 'The word stays in the library and in every other section.'
+              ? sectionId || categoryId
+                ? 'The word stays in the library and everywhere else it is filed.'
+                : 'The word, its meanings and its examples are removed from every section. It cannot be undone.'
               : 'The word, its meanings and its examples are removed from every section. It cannot be undone.'
           }
           confirmLabel="Delete"
@@ -102,7 +129,14 @@ export function WordCardDialogs({
           onConfirm={() => {
             const { action, word } = confirm
             close('confirm')
-            void run(action, [word.id])
+            if (action === 'smartDelete') {
+              void run(action, [word.id], {
+                currentSectionId: sectionId,
+                currentCategoryId: categoryId,
+              })
+            } else {
+              void run(action, [word.id])
+            }
           }}
         />
       )}

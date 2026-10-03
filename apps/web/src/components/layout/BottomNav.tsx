@@ -1,5 +1,7 @@
 import { motion } from 'framer-motion'
 import { NavLink } from 'react-router-dom'
+import { useAppSelector } from '../../app/hooks'
+import { libraryPathForScope } from '../../features/scope/scopeSlice'
 import { NAV_ITEMS } from './navItems'
 
 /**
@@ -7,13 +9,14 @@ import { NAV_ITEMS } from './navItems'
  * shared `layoutId`, and the bar respects the device home-indicator inset.
  */
 export function BottomNav() {
+  const scope = useAppSelector((state) => state.scope)
   return (
     <nav className="bottom-nav md:hidden" aria-label="Main">
       <ul className="mx-auto flex h-full max-w-[560px] items-stretch justify-between px-1">
         {NAV_ITEMS.map((item) => (
           <li key={item.to} className="flex-1">
             <NavLink
-              to={item.to}
+              to={item.to === '/library' ? libraryPathForScope(scope) : item.to}
               end={item.end}
               className={({ isActive }) =>
                 [

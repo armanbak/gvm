@@ -17,6 +17,8 @@ interface WordListProps {
   selectedIds: ReadonlySet<string>
   /** Whether the list is scoped to one section, so "remove" applies. */
   inSection: boolean
+  /** Whether the list is scoped to one category, so move leaves that category. */
+  inCategory?: boolean
   onLoadMore: () => void
   onRetry: () => void
   onClearFilters: () => void
@@ -86,6 +88,7 @@ export function WordList(props: WordListProps) {
             selectMode={props.selectMode}
             selected={props.selectedIds.has(word.id)}
             inSection={props.inSection}
+            inCategory={props.inCategory}
             onToggleSelect={props.onToggleSelect}
             onAction={props.onAction}
             onSetMain={props.onSetMain}

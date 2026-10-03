@@ -57,15 +57,8 @@ export function matchesFilters(word: Word, f: FilterState): boolean {
   if (f.multiMeaningOnly && word.meanings.length <= 1) return false
   if (f.q.trim()) {
     const q = f.q.trim().toLowerCase()
-    const haystack = [
-      word.lemma,
-      ...word.meanings.map((m) => m.persian),
-      ...word.meanings.map((m) => m.germanExplanation),
-      ...word.meanings.flatMap((m) => m.examples.map((e) => e.german)),
-    ]
-      .join(' ')
-      .toLowerCase()
-    if (!haystack.includes(q)) return false
+    // Title-only search: meanings and examples never match.
+    if (!word.lemma.toLowerCase().includes(q)) return false
   }
   return true
 }
