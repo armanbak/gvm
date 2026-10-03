@@ -7,6 +7,10 @@ import { SectionPicker } from './SectionPicker'
 interface SelectBarProps {
   count: number
   total: number
+  /** Every word in scope is checked (all pages loaded, all ids selected). */
+  allSelected: boolean
+  /** loadAll is fetching the remaining pages for select-all. */
+  selectingAll?: boolean
   busy: boolean
   status: string | null
   categories: Category[]
@@ -43,6 +47,8 @@ function actionButton(label: string, onClick: () => void, disabled: boolean) {
 export function SelectBar({
   count,
   total,
+  allSelected,
+  selectingAll = false,
   busy,
   status,
   categories,
@@ -59,7 +65,6 @@ export function SelectBar({
   onClear,
 }: SelectBarProps) {
   const none = count === 0
-  const all = count === total
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [smartConfirmOpen, setSmartConfirmOpen] = useState(false)
   const [moveOpen, setMoveOpen] = useState(false)
@@ -75,9 +80,10 @@ export function SelectBar({
           <button
             type="button"
             className="btn btn-ghost min-h-9 px-2 text-sm"
+            disabled={selectingAll}
             onClick={onSelectAll}
           >
-            {all ? 'None' : 'All'}
+            {selectingAll ? 'Selecting…' : allSelected ? 'None' : 'All'}
           </button>
           <button
             type="button"

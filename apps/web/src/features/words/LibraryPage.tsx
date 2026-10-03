@@ -46,8 +46,12 @@ export default function LibraryPage() {
       dispatch(setScope({ scope: 'category', id: scopeId }))
   }, [scopeType, scopeId, dispatch])
 
-  const pages = useWordPages(useMemo(() => ({ ...toListQuery(state), ...scope }), [state, scope]))
+  const listQuery = useMemo(() => ({ ...toListQuery(state), ...scope }), [state, scope])
+  const pages = useWordPages(listQuery, 10)
   const words = pages.words
+  // The browsed query, serialised: any change (search, filters, sort, scope)
+  // is a new list, so checked words from the old one must not leak across.
+  const queryKey = JSON.stringify(listQuery)
 
   const [filterSheetOpen, setFilterSheetOpen] = useState(false)
   const [aiOpen, setAiOpen] = useState(false)
@@ -60,6 +64,12 @@ export default function LibraryPage() {
     const timer = setTimeout(() => setStatus(null), 3000)
     return () => clearTimeout(timer)
   }, [status])
+
+  // A new list means new words: never carry checks across it, or counts and
+  // bulk actions would silently include words the reader cannot see.
+  useEffect(() => {
+    setSelected(new Set())
+  }, [queryKey])
 
   const category = scopeType === 'category' ? categories.find((c) => c.id === scopeId) : undefined
   const section = scopeType === 'section' ? sections.find((s) => s.id === scopeId) : undefined
@@ -130,6 +140,33 @@ export default function LibraryPage() {
       return next
     })
   }, [])
+
+  // Everything is selected only when every loaded word is checked and no
+  // further page exists — stable across Load more, unlike a bare count tie.
+  const allSelected = ids.length > 0 && ids.length === words.length && !pages.hasMore
+
+  /**
+   * Select-all means the whole scope, not the visible page: remaining pages
+   * load first, then every id is checked at once. The ids come from the
+   * loadAll result itself — never from a render-time ref, which can still
+   * hold the pre-load page when the await resolves (the "10 of 25" bug).
+   */
+  const selectAll = useCallback(async () => {
+    if (allSelected) {
+      setSelected(new Set())
+      return
+    }
+    try {
+      const result = await pages.loadAll()
+      if (result.cancelled) return
+      if (result.truncated) {
+        setStatus('Selected the first 500 words — the most bulk actions take at once.')
+      }
+      setSelected(new Set(result.words.map((word) => word.id)))
+    } catch {
+      setStatus('Could not load all words. Check your connection and try again.')
+    }
+  }, [allSelected, pages])
 
   return (
     <>
@@ -245,6 +282,8 @@ export default function LibraryPage() {
         <SelectBar
           count={ids.length}
           total={words.length}
+          allSelected={allSelected}
+          selectingAll={pages.isLoadingAll}
           busy={cards.busy}
           status={status}
           categories={categories}
@@ -268,11 +307,7 @@ export default function LibraryPage() {
             })
           }
           onDelete={() => void run('deleteAll', ids)}
-          onSelectAll={() =>
-            setSelected(
-              ids.length === words.length ? new Set() : new Set(words.map((word) => word.id)),
-            )
-          }
+          onSelectAll={() => void selectAll()}
           onClear={() => {
             setSelected(new Set())
             setSelectMode(false)

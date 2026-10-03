@@ -55,8 +55,58 @@ export function setChoice(rows: ReviewRow[], key: string, choice: ImportChoice):
   return replace(rows, key, { choice })
 }
 
+/** Duplicates only: how many rows match a word the library already has. */
+export function existingCount(rows: ReviewRow[]): number {
+  return rows.filter((row) => row.existingId).length
+}
+
+/** The four ways a duplicate can be handled; `add` is only for new words. */
+export type DuplicateChoice = Exclude<ImportChoice, 'add'>
+
+/**
+ * Bulk duplicate handling: every row that matches a library word takes the
+ * same choice. New words keep `add` — they were never duplicates.
+ */
+export function setChoiceForExisting(rows: ReviewRow[], choice: DuplicateChoice): ReviewRow[] {
+  return rows.map((row) => (row.existingId ? { ...row, choice } : row))
+}
+
 export function patchEntry(rows: ReviewRow[], key: string, entry: ExportEntry): ReviewRow[] {
   return replace(rows, key, { entry })
+}
+
+/** Small facts a reader checks before importing: forms, level, meaning count. */
+export function entryMetaChips(entry: ExportEntry): string[] {
+  const chips: string[] = []
+  const details = entry.details
+  if (entry.type === 'noun') {
+    if (details.plural) chips.push(`Plural: ${details.plural}`)
+    if (details.genitive) chips.push(`Genitive: ${details.genitive}`)
+  }
+  if (entry.type === 'verb') {
+    if (details.mainVerb && details.mainVerb.toLowerCase() !== entry.lemma.toLowerCase()) {
+      chips.push(`Base: ${details.mainVerb}`)
+    }
+    if (details.praeteritum) chips.push(`Präteritum: ${details.praeteritum}`)
+    if (details.partizipPerfekt) {
+      chips.push(`Partizip II: ${[details.auxiliary, details.partizipPerfekt].filter(Boolean).join(' ')}`)
+    }
+    if (details.isSeparable) chips.push('separable')
+    if (details.isReflexive) {
+      chips.push(`reflexive${details.reflexiveCase ? ` (${details.reflexiveCase})` : ''}`)
+    }
+  }
+  if (entry.type === 'adjective') {
+    if (details.comparative) chips.push(`Comparative: ${details.comparative}`)
+    if (details.superlative) chips.push(`Superlative: ${details.superlative}`)
+    if (details.opposite) chips.push(`Opposite: ${details.opposite}`)
+  }
+  if (entry.type === 'phrase' || entry.type === 'adverb' || entry.type === 'other') {
+    if (details.register && details.register !== 'neutral') chips.push(details.register)
+  }
+  if (entry.cefrLevel) chips.push(entry.cefrLevel)
+  if (entry.meanings.length > 1) chips.push(`${entry.meanings.length} meanings`)
+  return chips
 }
 
 /** The main meaning is the one field a reader tweaks most, so it sits on the row. */

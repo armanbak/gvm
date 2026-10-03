@@ -88,7 +88,7 @@ describe('ReviewScreen', () => {
     expect(await screen.findByText('0 of 1 word will be imported')).toBeInTheDocument()
     expect(screen.getByText('Already in your library')).toBeInTheDocument()
     expect(screen.getByLabelText('Include Bahnhof')).toBeChecked()
-    const choices = screen.getByRole('combobox')
+    const choices = screen.getByLabelText('What should happen to the copy')
     expect(choices).toHaveValue('skip')
     expect(screen.getByRole('button', { name: /Import 0/ })).toBeDisabled()
 
@@ -132,5 +132,87 @@ describe('ReviewScreen', () => {
     renderScreen(inputOf([aiEntry({ needsReview: true, reviewNote: 'Plural unconfirmed.' })]))
 
     expect(await screen.findByText('Check this one')).toBeInTheDocument()
+  })
+
+  it('handles every duplicate at once from the header', async () => {
+    const first = aiEntry()
+    const second = aiEntry({ lemma: 'Haus', details: { article: 'das', plural: 'Häuser' } })
+    fetchMock.mockImplementation((input) => {
+      const request = input instanceof Request ? input : new Request(String(input))
+      if (request.url.includes('/api/import/existing')) {
+        return Promise.resolve(
+          jsonResponse({
+            words: [
+              { key: entryKey(first), id: 'w1' },
+              { key: entryKey(second), id: 'w2' },
+            ],
+          }),
+        )
+      }
+      if (request.url.includes('/api/import/commit')) {
+        return Promise.resolve(jsonResponse(COMMIT_RESULT))
+      }
+      return Promise.resolve(jsonResponse({}))
+    })
+    renderScreen(inputOf([first, second]))
+
+    expect(await screen.findByText('0 of 2 words will be imported')).toBeInTheDocument()
+    const bulk = screen.getByLabelText('For all 2 duplicates')
+    expect(bulk).toHaveValue('skip')
+
+    fireEvent.change(bulk, { target: { value: 'keepBoth' } })
+    expect(screen.getByText('2 of 2 words will be imported')).toBeInTheDocument()
+    for (const row of screen.getAllByLabelText('What should happen to the copy')) {
+      expect(row).toHaveValue('keepBoth')
+    }
+
+    // One row can still disagree with the rest.
+    const rows = screen.getAllByLabelText('What should happen to the copy')
+    fireEvent.change(rows[0]!, { target: { value: 'replace' } })
+    expect(screen.getByLabelText('For all 2 duplicates')).toHaveValue('')
+    expect(screen.getByText('Mixed…')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Import 2 words' }))
+    await waitFor(async () => expect(await commitItems()).toHaveLength(2))
+    expect((await commitItems())[0]).toMatchObject({ choice: 'replace', existingId: 'w1' })
+    expect((await commitItems())[1]).toMatchObject({ choice: 'keepBoth', existingId: 'w2' })
+  })
+
+  it('reveals compact details per word and opens flagged words by default', async () => {
+    renderScreen(
+      inputOf([
+        aiEntry(),
+        aiEntry({
+          lemma: 'Haus',
+          details: { article: 'das', plural: 'Häuser' },
+          meanings: [
+            {
+              isMain: true,
+              persian: 'خانه',
+              persianNote: null,
+              germanExplanation: 'Ein Gebäude zum Wohnen.',
+              preposition: null,
+              prepositionCase: null,
+              examples: [{ de: 'Das Haus ist groß.' }, { de: 'Wir kaufen ein Haus.' }],
+            },
+          ],
+          needsReview: true,
+          reviewNote: 'Plural unconfirmed.',
+        }),
+      ]),
+    )
+    await screen.findByText('2 of 2 words will be imported')
+
+    // Flagged words start expanded with their review note visible.
+    expect(screen.getByText('Plural unconfirmed.')).toBeInTheDocument()
+
+    // Ordinary words stay collapsed until their Details button is pressed.
+    expect(screen.queryByText('Plural: Bahnhöfe')).not.toBeInTheDocument()
+    const details = screen.getAllByRole('button', { name: 'Details' })
+    expect(details[0]).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(details[0]!)
+    expect(details[0]).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('Plural: Bahnhöfe')).toBeInTheDocument()
+    expect(screen.getByText('— Wo Züge halten.')).toBeInTheDocument()
   })
 })

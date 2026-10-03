@@ -34,13 +34,16 @@ const settingsSlice = createSlice({
     setAskForProofread(state, action: PayloadAction<boolean>) {
       state.askForProofread = action.payload
     },
+    setVerbsToInfinitive(state, action: PayloadAction<boolean>) {
+      state.verbsToInfinitive = action.payload
+    },
     replaceSettings(_state, action: PayloadAction<Settings>) {
       return action.payload
     },
   },
 })
 
-export const { setTheme, setShowPersian, setDefaultModel, setAskForProofread, replaceSettings } =
+export const { setTheme, setShowPersian, setDefaultModel, setAskForProofread, setVerbsToInfinitive, replaceSettings } =
   settingsSlice.actions
 export const settingsReducer = settingsSlice.reducer
 

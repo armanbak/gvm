@@ -1,6 +1,7 @@
 /**
- * Quiz question builders shared by the UI and the unit tests. Wrong options are
- * always taken from real data (other verbs' actual prepositions), never invented.
+ * Quiz question builders shared by the UI and the unit tests. Correct answers
+ * always come from the learner's own words; wrong options come from a fixed
+ * list of frequent verb prepositions, never from other verbs.
  */
 import type { Article } from './constants'
 import { ARTICLES } from './constants'
@@ -75,6 +76,38 @@ export function formatPrepOption(preposition: string, prepCase: 'akkusativ' | 'd
   return `${preposition} + ${prepCase === 'akkusativ' ? 'Akkusativ' : 'Dativ'}`
 }
 
+export interface VerbPrepositionEntry {
+  preposition: string
+  cases: ('akkusativ' | 'dativ')[]
+}
+
+/**
+ * The compact core of frequent verb prepositions that distractors are drawn
+ * from: wechsel-präpositionen with both cases, plus the Akkusativ-only `für`
+ * and the Dativ-only rest.
+ */
+export const VERB_PREPOSITIONS: readonly VerbPrepositionEntry[] = [
+  { preposition: 'an', cases: ['akkusativ', 'dativ'] },
+  { preposition: 'auf', cases: ['akkusativ', 'dativ'] },
+  { preposition: 'aus', cases: ['dativ'] },
+  { preposition: 'bei', cases: ['dativ'] },
+  { preposition: 'für', cases: ['akkusativ'] },
+  { preposition: 'in', cases: ['akkusativ', 'dativ'] },
+  { preposition: 'mit', cases: ['dativ'] },
+  { preposition: 'nach', cases: ['dativ'] },
+  { preposition: 'über', cases: ['akkusativ', 'dativ'] },
+  { preposition: 'von', cases: ['dativ'] },
+  { preposition: 'vor', cases: ['akkusativ', 'dativ'] },
+  { preposition: 'zu', cases: ['dativ'] },
+]
+
+/** Every canonical "preposition + Case" option string, in list order. */
+export function verbPrepOptionPool(): string[] {
+  return VERB_PREPOSITIONS.flatMap((entry) =>
+    entry.cases.map((prepCase) => formatPrepOption(entry.preposition, prepCase)),
+  )
+}
+
 /** Replaces the first standalone occurrence of the preposition with a blank. */
 export function blankPreposition(sentence: string, preposition: string): string | null {
   const tokens = sentence.split(/(\s+)/)
@@ -92,24 +125,34 @@ export function blankPreposition(sentence: string, preposition: string): string 
 }
 
 /**
- * Verb + preposition quiz. Only meanings with a real preposition participate, and
- * every distractor is another verb's real preposition/case pair.
+ * Verb + preposition quiz. Only meanings with a real preposition participate.
+ * The correct answer is always the verb's own preposition; every distractor is
+ * a canonical preposition+case pair that belongs to no meaning of the same
+ * word — so exactly one option is true. Same preposition with the other case
+ * stays eligible on purpose: it tests case knowledge.
  */
 export function buildVerbPrepQuestions(
   items: VerbPrepSource[],
   count: number,
   rng: Rng = Math.random,
 ): VerbPrepQuestion[] {
-  const pool = [...new Set(items.map((i) => formatPrepOption(i.preposition, i.prepositionCase)))]
+  const canonical = verbPrepOptionPool()
+  const ownPairs = new Map<string, Set<string>>()
+  for (const item of items) {
+    const pairs = ownPairs.get(item.wordId) ?? new Set<string>()
+    pairs.add(formatPrepOption(item.preposition, item.prepositionCase))
+    ownPairs.set(item.wordId, pairs)
+  }
   const questions: VerbPrepQuestion[] = []
   for (const item of shuffle(items, rng)) {
     if (questions.length >= count) break
     const correct = formatPrepOption(item.preposition, item.prepositionCase)
+    const forbidden = ownPairs.get(item.wordId) ?? new Set([correct])
     const distractors = shuffle(
-      pool.filter((option) => option !== correct),
+      canonical.filter((option) => !forbidden.has(option)),
       rng,
     ).slice(0, 3)
-    if (distractors.length === 0) continue
+    if (distractors.length < 3) continue
     const sentence = firstBlankedExample(item.examples, item.preposition)
     if (!sentence) continue
     questions.push({

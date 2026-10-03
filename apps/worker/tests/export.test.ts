@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { createCategory, createSection, createWord, get, json, sampleWord, signUp } from './helpers'
+import {
+  createCategory,
+  createSection,
+  createWord,
+  get,
+  json,
+  post,
+  sampleWord,
+  signUp,
+} from './helpers'
 
 interface Wrapper {
   format: string
@@ -100,5 +109,31 @@ describe('GET /api/export', () => {
 
     expect(wrapper.words.map((entry) => entry.lemma)).toEqual(['Fade'])
     expect(wrapper.categories).toEqual([])
+  })
+
+  it('restores the whole tree on another profile exactly', async () => {
+    const source = await signUp('export-roundtrip-source')
+    const travel = await createCategory(source, 'Travel', 'teal')
+    const station = await createSection(source, travel.id, 'At the station')
+    await createWord(source, sampleWord('Bahnhof'), [station.id])
+    const kitchen = await createCategory(source, 'Kitchen', 'clay')
+    const utensils = await createSection(source, kitchen.id, 'Utensils')
+    await createWord(source, sampleWord('Löffel'), [utensils.id])
+    const backup = await exportAt('?scope=library', source)
+
+    const target = await signUp('export-roundtrip-target')
+    const restored = await post('/api/import/restore', { backup }, { cookie: target })
+    expect(restored.status).toBe(200)
+    expect(await json<{ added: number; categories: number; sections: number }>(restored)).toMatchObject({
+      added: 2,
+      categories: 2,
+      sections: 2,
+    })
+
+    // Only the timestamp may differ: the tree itself comes back identical.
+    const revived = await exportAt('?scope=library', target)
+    expect(revived.scope).toBe('backup')
+    expect(revived.categories).toEqual(backup.categories)
+    expect(revived.words).toEqual(backup.words)
   })
 })

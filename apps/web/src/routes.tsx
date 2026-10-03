@@ -7,6 +7,7 @@ const LibraryPage = lazy(() => import('./features/words/LibraryPage'))
 const LearnPage = lazy(() => import('./features/learn/LearnPage'))
 const QuizPage = lazy(() => import('./features/quiz/QuizPage'))
 const VerbGroupsPage = lazy(() => import('./features/words/VerbGroupsPage'))
+const LabPage = lazy(() => import('./features/lab/LabPage'))
 const WordEditorPage = lazy(() => import('./features/words/WordEditorPage'))
 const CategoriesPage = lazy(() => import('./features/categories/CategoriesPage'))
 const SettingsPage = lazy(() => import('./features/settings/SettingsPage'))
@@ -27,6 +28,7 @@ export const router = createBrowserRouter(
         { path: 'learn', element: <LearnPage /> },
         { path: 'quiz', element: <QuizPage /> },
         { path: 'verbs', element: <VerbGroupsPage /> },
+        { path: 'lab', element: <LabPage /> },
         { path: 'import', element: <ImportPage /> },
         { path: 'settings', element: <SettingsPage /> },
       ],

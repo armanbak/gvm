@@ -8,7 +8,7 @@ import { apiSlice } from '../api/apiSlice'
 import { scopeReducer } from '../scope/scopeSlice'
 import { setScope } from '../scope/scopeSlice'
 import { settingsReducer } from '../settings/settingsSlice'
-import { jsonResponse, nounWord } from '../../test/words'
+import { jsonResponse, nounWord, verbWord } from '../../test/words'
 import LearnPage from './LearnPage'
 
 vi.mock('@wortschatz/shared', async (importOriginal) => {
@@ -69,7 +69,17 @@ beforeEach(() => {
     const request = input instanceof Request ? input : new Request(String(input))
     if (request.url.includes('/words/actions'))
       return Promise.resolve(jsonResponse({ affected: 1, deleted: 0, unlinked: 0 }))
-    if (request.url.includes('/words')) return Promise.resolve(jsonResponse({ words }))
+    if (request.url.includes('/words')) {
+      // Answer like the server: honour the filter params the page sends.
+      const params = new URL(request.url).searchParams
+      let filtered = [...words] as ReturnType<typeof nounWord>[]
+      const type = params.get('type')
+      const known = params.get('known')
+      if (type) filtered = filtered.filter((word) => word.type === type)
+      if (known) filtered = filtered.filter((word) => word.knownStatus === known)
+      if (params.get('important') === '1') filtered = filtered.filter((word) => word.isImportant)
+      return Promise.resolve(jsonResponse({ words: filtered }))
+    }
     if (request.url.includes('/categories')) return Promise.resolve(jsonResponse({ categories }))
     if (request.url.includes('/sections')) return Promise.resolve(jsonResponse({ sections }))
     if (request.url.includes('/me')) {
@@ -182,5 +192,73 @@ describe('LearnPage', () => {
     store.dispatch(setScope({ scope: 'section', id: 'gone' }))
     expect(await screen.findByText(/Practising All words/)).toBeInTheDocument()
     expect(await screen.findByText('Bahnhof')).toBeInTheDocument()
+  })
+
+  it('filters the deck by word type', async () => {
+    words = [nounWord(), verbWord({ knownStatus: 'known' }, 'w2')]
+    renderPage()
+    await screen.findByText('Bahnhof')
+
+    fireEvent.click(screen.getByRole('button', { name: /Filters/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Verb' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Show words' }))
+
+    await waitFor(() =>
+      expect(wordUrls().some((url) => url.includes('type=verb'))).toBe(true),
+    )
+    expect(await screen.findByText('warten')).toBeInTheDocument()
+    expect(screen.getByText('1 / 1')).toBeInTheDocument()
+  })
+
+  it('filters the deck by still-learning status', async () => {
+    words = [nounWord(), verbWord({ knownStatus: 'known' }, 'w2')]
+    renderPage()
+    await screen.findByText('Bahnhof')
+
+    fireEvent.click(screen.getByRole('button', { name: /Filters/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Still learning' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Show words' }))
+
+    await waitFor(() =>
+      expect(wordUrls().some((url) => url.includes('known=unknown'))).toBe(true),
+    )
+    expect(await screen.findByText('Bahnhof')).toBeInTheDocument()
+    expect(screen.getByText('1 / 1')).toBeInTheDocument()
+  })
+
+  it('filters starred words and clears back to everything', async () => {
+    words = [nounWord(), verbWord({ isImportant: true }, 'w2')]
+    renderPage()
+    await screen.findByText('Bahnhof')
+
+    fireEvent.click(screen.getByRole('button', { name: /Filters/ }))
+    fireEvent.click(await screen.findByRole('switch', { name: 'Starred words only' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Show words' }))
+
+    await waitFor(() =>
+      expect(wordUrls().some((url) => url.includes('important=1'))).toBe(true),
+    )
+    expect(await screen.findByText('warten')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Filters/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Clear all' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Show words' }))
+
+    await waitFor(() => expect(screen.getByText('1 / 2')).toBeInTheDocument())
+    expect(await screen.findByText('Bahnhof')).toBeInTheDocument()
+  })
+
+  it('offers to clear the filters when nothing matches', async () => {
+    words = []
+    renderPage()
+    expect(await screen.findByText('Nothing to review yet')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Filters/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Verb' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Show words' }))
+
+    expect(await screen.findByText('No words match these filters')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+    expect(await screen.findByText('Nothing to review yet')).toBeInTheDocument()
   })
 })

@@ -10,6 +10,8 @@ export interface Settings {
   showPersian: boolean
   defaultModel: string
   askForProofread: boolean
+  /** Conjugated verb forms sent to AI come back as infinitive entries. */
+  verbsToInfinitive: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -17,4 +19,5 @@ export const DEFAULT_SETTINGS: Settings = {
   showPersian: true,
   defaultModel: 'gemini-3.8-flash',
   askForProofread: false,
+  verbsToInfinitive: false,
 }

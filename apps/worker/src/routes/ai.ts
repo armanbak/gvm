@@ -5,6 +5,8 @@ import { runGemini } from '../lib/gemini'
 import { allowAiRequest } from '../lib/rateLimit'
 import { readJson } from '../lib/parse'
 import { requireUser } from '../middleware/guards'
+import { getDb } from '../repositories/db'
+import { getUserById } from '../repositories/users'
 import type { AppEnv } from '../types'
 
 /**
@@ -33,7 +35,13 @@ aiRoutes.post('/', requireUser, async (c) => {
       hint: input.hint,
       selection: input.selection,
       context: input.context,
+      persian: input.persian,
       entries: input.entries,
+      // The learner's own preference: conjugated verb forms come back as
+      // infinitive entries. Read here so every AI surface honours it.
+      verbsToInfinitive:
+        (await getUserById(getDb(c.env), c.get('userId')!))?.settings.verbsToInfinitive ===
+        true,
     },
   })
 

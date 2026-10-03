@@ -8,6 +8,7 @@ import {
   useListCategoriesQuery,
   useListSectionsQuery,
 } from '../api/apiSlice'
+import { useDashboardStats } from '../dashboard/useDashboardStats'
 import { CategoryCard } from './CategoryCard'
 import { ColorPicker } from './ColorPicker'
 
@@ -17,6 +18,10 @@ export default function CategoriesPage() {
   const { data: sectionData } = useListSectionsQuery()
   const categories = categoryData?.categories
   const sections = sectionData?.sections
+  const dashboard = useDashboardStats()
+  const progressByCategory = new Map(
+    (dashboard.stats?.categories ?? []).map((entry) => [entry.category.id, entry]),
+  )
   const [createCategory, createState] = useCreateCategoryMutation()
 
   const [name, setName] = useState('')
@@ -34,7 +39,7 @@ export default function CategoriesPage() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl px-6 py-8">
+    <div className="mx-auto max-w-3xl px-4 py-8 md:px-6">
       <PageHeader
         title="Categories"
         description="Categories and their sections keep your library browsable."
@@ -92,6 +97,7 @@ export default function CategoriesPage() {
             key={category.id}
             category={category}
             sections={sections?.filter((section) => section.categoryId === category.id) ?? []}
+            progress={progressByCategory.get(category.id)}
           />
         ))}
       </div>

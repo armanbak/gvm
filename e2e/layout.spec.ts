@@ -8,7 +8,7 @@ const SIZES = [
   { width: 1440, height: 900 },
 ]
 
-const ROUTES = ['/library', '/learn', '/quiz', '/verbs', '/settings', '/import']
+const ROUTES = ['/library', '/learn', '/quiz', '/verbs', '/lab', '/settings', '/import']
 const PHONE = 768
 
 async function signIn(page: Page): Promise<void> {
@@ -41,6 +41,7 @@ async function barOffset(page: Page): Promise<number> {
 }
 
 test('every page fits its width and keeps the bottom bar on the viewport', async ({ page }) => {
+  test.setTimeout(120_000)
   await signIn(page)
 
   const errors: string[] = []

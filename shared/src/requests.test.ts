@@ -31,6 +31,7 @@ describe('settings shape', () => {
       'defaultModel',
       'showPersian',
       'theme',
+      'verbsToInfinitive',
     ])
   })
 })

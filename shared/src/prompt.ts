@@ -77,6 +77,7 @@ export type AiTask =
   | 'meaning_for_selection'
   | 'derive_noun_from_verb'
   | 'derive_verb_from_noun'
+  | 'translate_from_persian'
   | 'verify'
 
 export interface TaskParams {
@@ -86,11 +87,30 @@ export interface TaskParams {
   hint?: string
   selection?: string
   context?: string
+  persian?: string
   entries?: unknown
+  /**
+   * Appends INFINITIVE_RULE to the task: conjugated German verb forms come
+   * back as infinitive entries. Read from the signed-in user's settings by the
+   * worker, or set by hand for a manually copied prompt.
+   */
+  verbsToInfinitive?: boolean
 }
+
+/**
+ * Extra instruction for learners who paste conjugated forms: the model answers
+ * with the infinitive entry instead of treating the form as the lemma.
+ */
+export const INFINITIVE_RULE = `INFINITIVE RULE: If an input word is a conjugated German verb form — Perfekt or Partizip II, Präteritum, or any conjugated person and number such as "geht", "ging" or "gegangen" — return the entry for its infinitive instead: "lemma" is the infinitive (for example "gehen"), the verb details describe the infinitive, and name the original conjugated form in "reviewNote".`
 
 /** Builds the `contents` part of a Gemini request for one of the six tasks. */
 export function taskBlock(task: AiTask, params: TaskParams = {}): string {
+  const base = baseTaskBlock(task, params)
+  if (!params.verbsToInfinitive) return base
+  return `${base}\n\n${INFINITIVE_RULE}`
+}
+
+function baseTaskBlock(task: AiTask, params: TaskParams): string {
   switch (task) {
     case 'generate':
       return `TASK: Create entries for these German words or phrases. Detect the type of each yourself. WORDS: ${(params.words ?? []).join(', ')}`
@@ -102,6 +122,8 @@ export function taskBlock(task: AiTask, params: TaskParams = {}): string {
       return `TASK: Create the noun entry that is derived from this verb (for example "Abgabe" from "abgeben"). If several nouns exist, choose the most common one. VERB: ${params.lemma ?? ''}`
     case 'derive_verb_from_noun':
       return `TASK: Create the verb entry that belongs to this noun. If no common verb exists, return {"words": []}. NOUN: ${params.lemma ?? ''}`
+    case 'translate_from_persian':
+      return `TASK: Suggest the best German translations for this Persian word or phrase. Return up to 4 words as full entries, ordered by how useful each is for a learner (most common first). Cover distinct senses with separate entries. If no common German translation exists, return {"words": []}. PERSIAN: ${params.persian ?? ''}`
     case 'verify':
       return `TASK: Proof-read these entries and return the corrected version of the same JSON, with "needsReview" true and a "reviewNote" for every entry you changed. Check Persian exactness, persianNote, articles, plurals, verb forms, prepositions, and whether the examples alone teach the meaning. ENTRIES: ${JSON.stringify(params.entries ?? [])}`
   }

@@ -1,7 +1,9 @@
 import { useState } from 'react'
+import { motion } from 'framer-motion'
 import { CaretRight, PencilSimple, Trash } from '@phosphor-icons/react'
 import type { Category, Section } from '@wortschatz/shared'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
+import type { CategoryProgress } from '../dashboard/dashboardStats'
 import { useDeleteCategoryMutation, useUpdateCategoryMutation } from '../api/apiSlice'
 import { ColorPicker } from './ColorPicker'
 import { SectionList } from './SectionList'
@@ -9,10 +11,11 @@ import { SectionList } from './SectionList'
 interface CategoryCardProps {
   category: Category
   sections: Section[]
+  progress?: CategoryProgress
 }
 
-/** One category: rename, recolour, delete, plus its sections. */
-export function CategoryCard({ category, sections }: CategoryCardProps) {
+/** One category: rename, recolour, delete, learning progress, plus its sections. */
+export function CategoryCard({ category, sections, progress }: CategoryCardProps) {
   const [updateCategory] = useUpdateCategoryMutation()
   const [deleteCategory, deleteState] = useDeleteCategoryMutation()
   const [name, setName] = useState(category.name)
@@ -40,7 +43,13 @@ export function CategoryCard({ category, sections }: CategoryCardProps) {
   }
 
   return (
-    <section className="card" data-cat={category.color}>
+    <motion.section
+      className="card"
+      data-cat={category.color}
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ type: 'spring', stiffness: 140, damping: 20 }}
+    >
       <header className="flex items-center gap-3">
         <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: 'var(--cat)' }} />
         <input
@@ -95,7 +104,11 @@ export function CategoryCard({ category, sections }: CategoryCardProps) {
 
       {expanded && (
         <div className="mt-4 border-t border-border pt-4">
-          <SectionList categoryId={category.id} sections={sections} />
+          <SectionList
+            categoryId={category.id}
+            sections={sections}
+            progress={progress?.sections}
+          />
         </div>
       )}
 
@@ -111,6 +124,6 @@ export function CategoryCard({ category, sections }: CategoryCardProps) {
           void deleteCategory(category.id)
         }}
       />
-    </section>
+    </motion.section>
   )
 }

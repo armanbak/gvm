@@ -1,5 +1,6 @@
 import {
   Books,
+  Flask,
   GearSix,
   GraduationCap,
   ListChecks,
@@ -15,11 +16,12 @@ export interface NavItem {
   end?: boolean
 }
 
-/** The five primary destinations, shared by the sidebar and the bottom bar. */
+/** The six primary destinations, shared by the sidebar and the bottom bar. */
 export const NAV_ITEMS: NavItem[] = [
   { to: '/library', label: 'Library', icon: Books },
   { to: '/learn', label: 'Learn', icon: GraduationCap },
   { to: '/quiz', label: 'Quiz', icon: Question },
   { to: '/verbs', label: 'Verbs', icon: ListChecks },
+  { to: '/lab', label: 'Lab', icon: Flask },
   { to: '/settings', label: 'Settings', icon: GearSix },
 ]

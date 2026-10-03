@@ -183,6 +183,7 @@ export const {
   useUpdateSectionMutation,
   useDeleteSectionMutation,
   useListWordsQuery,
+  useLazyListWordsQuery,
   useGetWordQuery,
   useCreateWordMutation,
   useUpdateWordMutation,

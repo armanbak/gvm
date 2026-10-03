@@ -6,15 +6,18 @@ import type { CommitResult, ImportChoice, ExportEntry, ImportInput } from '@wort
 import { messageFor } from '../account/apiError'
 import { useImportCommitMutation, useListExistingWordsQuery } from '../api/apiSlice'
 import { EditEntryDialog } from './EditEntryDialog'
-import { ReviewRowItem } from './ReviewRow'
+import { DUPLICATE_CHOICES, ReviewRowItem } from './ReviewRow'
 import {
   buildRows,
+  existingCount,
   patchEntry,
   pendingCount,
   setAllSelected,
   setChoice,
+  setChoiceForExisting,
   setSelected,
   toItems,
+  type DuplicateChoice,
   type ReviewRow,
 } from './reviewState'
 
@@ -54,6 +57,13 @@ export function ReviewScreen({ input, onImported, onReset }: ReviewScreenProps) 
 
   const chosen = rows ? pendingCount(rows) : 0
   const total = rows?.length ?? 0
+  const duplicates = rows ? existingCount(rows) : 0
+  // Uniform when every duplicate row agrees, otherwise the Mixed placeholder.
+  const duplicateChoices = rows ? rows.filter((row) => row.existingId).map((row) => row.choice) : []
+  const bulkChoice =
+    duplicateChoices.length > 0 && duplicateChoices.every((choice) => choice === duplicateChoices[0])
+      ? (duplicateChoices[0] as DuplicateChoice)
+      : ''
 
   async function run(): Promise<void> {
     if (!rows || chosen === 0) return
@@ -96,6 +106,31 @@ export function ReviewScreen({ input, onImported, onReset }: ReviewScreenProps) 
           </button>
         </div>
       </div>
+
+      {duplicates > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <label className="muted-label" htmlFor="bulk-duplicate-choice">
+            For all {duplicates} {duplicates === 1 ? 'duplicate' : 'duplicates'}
+          </label>
+          <div className="w-full sm:w-64">
+            <select
+              id="bulk-duplicate-choice"
+              className="field"
+              value={bulkChoice}
+              onChange={(event) =>
+                setRows(setChoiceForExisting(rows, event.target.value as DuplicateChoice))
+              }
+            >
+              {bulkChoice === '' && <option value="">Mixed…</option>}
+              {DUPLICATE_CHOICES.map((choice) => (
+                <option key={choice.value} value={choice.value}>
+                  {choice.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      )}
 
       <ul className="space-y-2">
         {rows.map((row) => (

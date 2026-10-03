@@ -114,6 +114,20 @@ describe('SettingsPage', () => {
     expect((saves[0]?.body as Settings).theme).toBe('system')
   })
 
+  it('pushes the infinitive preference to the account', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Settings' })
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Return the infinitive for conjugated verbs' }))
+
+    await waitFor(async () => {
+      const saves = (await mutations()).filter((call) => call.method === 'PUT')
+      expect(saves).toHaveLength(1)
+    })
+    const saves = (await mutations()).filter((call) => call.method === 'PUT')
+    expect((saves[0]?.body as Settings).verbsToInfinitive).toBe(true)
+  })
+
   it('hides delete behind the exact profile name', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })

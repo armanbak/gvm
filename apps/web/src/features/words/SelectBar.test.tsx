@@ -46,6 +46,7 @@ function setup(props: Partial<Parameters<typeof SelectBar>[0]> = {}) {
     <SelectBar
       count={2}
       total={5}
+      allSelected={false}
       busy={false}
       status={null}
       categories={categories}
@@ -129,6 +130,19 @@ describe('SelectBar', () => {
     expect(within(picker).getByRole('button', { name: 'Essen (Already here)' })).toBeDisabled()
     fireEvent.click(within(picker).getByRole('button', { name: 'Wohnung' }))
     expect(handlers.onMove).toHaveBeenCalledWith('s2')
+  })
+
+  it('toggles between All and None from the parent state', () => {
+    const handlers = setup({ count: 5, total: 5, allSelected: true })
+    expect(screen.getByRole('button', { name: 'None' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'None' }))
+    expect(handlers.onSelectAll).toHaveBeenCalledTimes(1)
+  })
+
+  it('disables All while the remaining pages load', () => {
+    setup({ selectingAll: true })
+    const all = screen.getByRole('button', { name: 'Selecting…' })
+    expect(all).toBeDisabled()
   })
 
   it('confirms Smart delete before running it', () => {

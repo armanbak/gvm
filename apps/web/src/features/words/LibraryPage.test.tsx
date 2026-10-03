@@ -57,6 +57,23 @@ function jsonResponse(body: unknown, status = 200): Response {
   })
 }
 
+function numberedWords(count: number): StoredWord[] {
+  return Array.from({ length: count }, (_, index) => ({
+    ...word,
+    id: `w${index}`,
+    lemma: `Wort${index}`,
+  }))
+}
+
+function pagedResponse(url: string): Response {
+  const params = new URL(url).searchParams
+  const limit = Number(params.get('limit') ?? 10)
+  const offset = Number(params.get('cursor') ?? 0)
+  const slice = words.slice(offset, offset + limit)
+  const end = offset + slice.length
+  return jsonResponse({ words: slice, nextCursor: end < words.length ? String(end) : null })
+}
+
 function renderPage(path = '/library') {
   const store = configureStore({
     reducer: { settings: settingsReducer, [apiSlice.reducerPath]: apiSlice.reducer },
@@ -85,7 +102,7 @@ beforeEach(() => {
     const url = requestUrl(input)
     if (url.includes('/categories')) return Promise.resolve(jsonResponse({ categories }))
     if (url.includes('/sections')) return Promise.resolve(jsonResponse({ sections: [] }))
-    if (url.includes('/words')) return Promise.resolve(jsonResponse({ words, nextCursor: null }))
+    if (url.includes('/words')) return Promise.resolve(pagedResponse(url))
     return Promise.resolve(jsonResponse({ error: 'Not found' }, 404))
   })
 })
@@ -130,5 +147,77 @@ describe('LibraryPage', () => {
       const urls = fetchMock.mock.calls.map((call) => requestUrl(call[0]))
       expect(urls.some((url) => url.includes('/words') && url.includes('type=verb'))).toBe(true)
     })
+  })
+
+  it('pages ten at a time behind a load more button', async () => {
+    words = numberedWords(12)
+    renderPage()
+    await screen.findByText('Wort0')
+
+    const limits = fetchMock.mock.calls.map(
+      (call) => new URL(requestUrl(call[0])).searchParams.get('limit'),
+    )
+    expect(limits).toContain('10')
+    expect(screen.queryByText('Wort10')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
+    expect(await screen.findByText('Wort11')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument()
+    expect(screen.getByText('12 words')).toBeInTheDocument()
+  })
+
+  it('selects every word on every page, then clears back to none', async () => {
+    words = numberedWords(12)
+    renderPage()
+    await screen.findByText('Wort0')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select' }))
+    expect(screen.getByText('0 of 10 selected')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'All' }))
+    expect(await screen.findByText('12 of 12 selected')).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Select Wort11' })).toBeChecked()
+
+    fireEvent.click(screen.getByRole('button', { name: 'None' }))
+    expect(screen.getByText('0 of 12 selected')).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Select Wort0' })).not.toBeChecked()
+  })
+
+  it('drops checked words when the search changes the list', async () => {
+    words = numberedWords(12)
+    renderPage()
+    await screen.findByText('Wort0')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Wort0' }))
+    expect(screen.getByText('1 of 10 selected')).toBeInTheDocument()
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search words' }), {
+      target: { value: 'Wort1' },
+    })
+    expect(await screen.findByText('0 of 10 selected')).toBeInTheDocument()
+  })
+
+  it('keeps the page selection when loading everything fails', async () => {
+    words = numberedWords(12)
+    fetchMock.mockImplementation((input) => {
+      const url = requestUrl(input)
+      if (new URL(url).searchParams.get('limit') === '200') {
+        return Promise.resolve(jsonResponse({ error: 'nope' }, 500))
+      }
+      return Promise.resolve(pagedResponse(url))
+    })
+    renderPage()
+    await screen.findByText('Wort0')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select' }))
+    fireEvent.click(screen.getByRole('button', { name: 'All' }))
+
+    expect(
+      await screen.findByText('Could not load all words. Check your connection and try again.'),
+    ).toBeInTheDocument()
+    // Back to All (not stuck on Selecting…) with nothing wrongly checked.
+    expect(screen.getByRole('button', { name: 'All' })).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Select Wort0' })).not.toBeChecked()
   })
 })

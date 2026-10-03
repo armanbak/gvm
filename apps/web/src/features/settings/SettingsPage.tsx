@@ -11,7 +11,7 @@ import { Toggle } from '../../components/ui/Toggle'
 import { ExportDialog } from '../export/ExportDialog'
 import type { ExportFormat } from '../export/exportDownload'
 import { AccountSection } from './AccountSection'
-import { setAskForProofread, setDefaultModel, setShowPersian, setTheme } from './settingsSlice'
+import { setAskForProofread, setDefaultModel, setShowPersian, setTheme, setVerbsToInfinitive } from './settingsSlice'
 
 const THEME_OPTIONS: { value: ThemeChoice; label: string }[] = [
   { value: 'light', label: 'Light' },
@@ -74,6 +74,17 @@ export default function SettingsPage() {
               checked={settings.askForProofread}
               onChange={(checked) => dispatch(setAskForProofread(checked))}
             />
+          </div>
+          <div className="mt-3">
+            <Toggle
+              label="Return the infinitive for conjugated verbs"
+              checked={settings.verbsToInfinitive}
+              onChange={(checked) => dispatch(setVerbsToInfinitive(checked))}
+            />
+            <p className="mt-1 text-sm text-muted">
+              When on, AI turns forms like “geht”, “ging” or “gegangen” into the infinitive
+              entry (“gehen”).
+            </p>
           </div>
         </section>
 

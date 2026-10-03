@@ -1,17 +1,30 @@
 import { useId, useState } from 'react'
-import { WORD_TYPE_LABELS, type ExportEntry, type ImportChoice } from '@wortschatz/shared'
+import { CaretDown, WarningCircle } from '@phosphor-icons/react'
+import {
+  WORD_TYPE_LABELS,
+  type ExportEntry,
+  type ImportChoice,
+} from '@wortschatz/shared'
 import { useAppSelector } from '../../app/hooks'
 import { messageFor } from '../account/apiError'
 import { articleClass } from '../../lib/article'
 import { useGenerateWordsMutation } from '../api/apiSlice'
-import { mainMeaning, withMainMeaning, type ReviewRow } from './reviewState'
+import {
+  entryMetaChips,
+  mainMeaning,
+  withMainMeaning,
+  type DuplicateChoice,
+  type ReviewRow,
+} from './reviewState'
 
-const CHOICES: { value: ImportChoice; label: string }[] = [
+export const DUPLICATE_CHOICES: { value: DuplicateChoice; label: string }[] = [
   { value: 'skip', label: 'Skip' },
   { value: 'keepBoth', label: 'Keep both' },
   { value: 'replace', label: 'Replace existing' },
   { value: 'linkOnly', label: 'Add to section only' },
 ]
+
+const CHOICES: { value: ImportChoice; label: string }[] = DUPLICATE_CHOICES
 
 function button(label: string, onClick: () => void, busy: boolean) {
   return (
@@ -40,8 +53,11 @@ export function ReviewRowItem({ row, onSelected, onChoice, onEntry, onEdit }: Re
   const [generate, generateState] = useGenerateWordsMutation()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // A flagged word starts open so the problem is visible without a tap.
+  const [expanded, setExpanded] = useState(row.entry.needsReview)
   const choicesId = useId()
   const article = row.entry.type === 'noun' ? row.entry.details.article : null
+  const metaChips = entryMetaChips(row.entry)
 
   async function runAI(task: 'regenerate' | 'verify'): Promise<void> {
     setError(null)
@@ -119,10 +135,68 @@ export function ReviewRowItem({ row, onSelected, onChoice, onEntry, onEdit }: Re
           )}
 
           <div className="mt-2 flex flex-wrap gap-1">
+            <button
+              type="button"
+              aria-expanded={expanded}
+              className="btn btn-ghost min-h-9 shrink-0 px-2 text-sm"
+              onClick={() => setExpanded((value) => !value)}
+            >
+              <CaretDown
+                size={16}
+                weight="bold"
+                className={`transition-transform ${expanded ? 'rotate-180' : ''}`}
+              />
+              Details
+            </button>
             {button('Edit all fields', onEdit, busy)}
             {button('Regenerate this word', () => void runAI('regenerate'), busy)}
             {button('Proof-read with AI', () => void runAI('verify'), busy)}
           </div>
+
+          {expanded && (
+            <div className="mt-2 space-y-2 rounded-control border border-border bg-surface-2 p-3">
+              {metaChips.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {metaChips.map((chip) => (
+                    <span key={chip} className="chip border border-border bg-surface text-muted">
+                      {chip}
+                    </span>
+                  ))}
+                </div>
+              )}
+              <ul className="space-y-1.5">
+                {row.entry.meanings.map((meaning, index) => (
+                  <li key={index} className="text-sm leading-relaxed">
+                    <span className="font-semibold text-muted">{index + 1}. </span>
+                    <span dir="auto" lang="fa">
+                      {meaning.persian}
+                    </span>{' '}
+                    <span className="text-muted">— {meaning.germanExplanation}</span>
+                    {meaning.isMain && row.entry.meanings.length > 1 && (
+                      <span className="chip ml-1 border border-border bg-surface">Main</span>
+                    )}
+                    {meaning.preposition && (
+                      <span className="chip ml-1 border border-border bg-surface text-muted">
+                        {meaning.preposition} +{' '}
+                        {meaning.prepositionCase === 'dativ' ? 'Dat.' : 'Akk.'}
+                      </span>
+                    )}
+                    {meaning.persianNote && (
+                      <span dir="rtl" lang="fa" className="block text-muted">
+                        {meaning.persianNote}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {row.entry.needsReview && row.entry.reviewNote && (
+                <p className="flex items-start gap-2 rounded-control bg-amber-500/10 px-2 py-1.5 text-sm text-amber-700 dark:text-amber-400">
+                  <WarningCircle size={16} className="mt-0.5 shrink-0" />
+                  {row.entry.reviewNote}
+                </p>
+              )}
+            </div>
+          )}
 
           {error && (
             <p role="alert" className="field-error mt-1">

@@ -4,10 +4,17 @@ import {
   ArrowRight,
   CheckCircle,
   Circle,
+  Funnel,
   GraduationCap,
   Sparkle,
 } from '@phosphor-icons/react'
-import { shuffle, type StoredWord } from '@wortschatz/shared'
+import {
+  EMPTY_FILTERS,
+  activeFilterCount,
+  shuffle,
+  type FilterState,
+  type StoredWord,
+} from '@wortschatz/shared'
 import { useAppSelector } from '../../app/hooks'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { PageHeader } from '../../components/ui/PageHeader'
@@ -18,6 +25,8 @@ import {
   useListWordsQuery,
   useRunWordActionMutation,
 } from '../api/apiSlice'
+import { toListQuery } from '../words/libraryState'
+import { FilterSheet } from '../words/FilterSheet'
 import { useWordPages } from '../words/useWordPages'
 import { describeScope } from '../scope/scopeSlice'
 import { FlashCard } from './FlashCard'
@@ -39,11 +48,28 @@ export default function LearnPage() {
     return {}
   }, [selection, sections, categories])
   const scopeKey = JSON.stringify(scope)
-  const pages = useWordPages(scope, 200)
+  // Session-only filters (type, known, starred, CEFR…): same predicates the
+  // Library uses, applied server-side so large libraries stay fast.
+  const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS)
+  const [filterOpen, setFilterOpen] = useState(false)
+  const filterKey = JSON.stringify(filters)
+  const listQuery = useMemo(
+    () => ({ ...toListQuery({ filters, sort: 'newest' }), ...scope }),
+    [filters, scope],
+  )
+  const pages = useWordPages(listQuery, 200)
   // Same cache entry the pages hook reads: `data` being present is the only
   // reliable "loaded" signal (`isLoading` is false on the very first render,
-  // before the request starts).
-  const { data: listData } = useListWordsQuery({ ...scope, limit: 200, cursor: undefined })
+  // before the request starts). `data` keeps the previous query's words while
+  // a new place/filter combination fetches, so the build below also requires
+  // `status === 'fulfilled'` for the current args — otherwise a filter change
+  // would rebuild (and lock) the deck from stale words before the fresh ones
+  // arrive.
+  const { data: listData, status: listStatus } = useListWordsQuery({
+    ...listQuery,
+    limit: 200,
+    cursor: undefined,
+  })
   const showPersian = useAppSelector((state) => state.settings.showPersian)
   const [runAction] = useRunWordActionMutation()
 
@@ -55,17 +81,19 @@ export default function LearnPage() {
 
   const source = pages.words
   const builtForKey = useRef<string | null>(null)
+  const deckKey = `${scopeKey}|${filterKey}`
   // A grading refetch must not reshuffle or reset the session: rebuild only
-  // when the practised place changes (or restarts), never on new data alone.
+  // when the practised place or the filters change (or restarts), never on
+  // new data alone.
   useEffect(() => {
-    if (!listData) return
-    if (builtForKey.current === scopeKey) return
-    builtForKey.current = scopeKey
+    if (!listData || listStatus !== 'fulfilled') return
+    if (builtForKey.current === deckKey) return
+    builtForKey.current = deckKey
     setDeck(shuffle(listData.words))
     setIndex(0)
     setFlipped(false)
     setGraded(false)
-  }, [scopeKey, listData])
+  }, [deckKey, listData, listStatus])
 
   const current = deck[index]
   const finished = deck.length > 0 && index >= deck.length
@@ -167,26 +195,63 @@ export default function LearnPage() {
   }
 
   const scopeLabel = describeScope(categories, sections, selection)
+  const activeFilters = activeFilterCount(filters)
+
+  const headerActions = (
+    <>
+      <button
+        type="button"
+        className="btn btn-outline"
+        onClick={() => setFilterOpen(true)}
+        aria-haspopup="dialog"
+      >
+        <Funnel size={18} />
+        Filters
+        {activeFilters > 0 && (
+          <span className="chip bg-accent-soft px-2 text-accent-strong">{activeFilters}</span>
+        )}
+      </button>
+      {deck.length > 0 && (
+        <button type="button" className="btn btn-outline" onClick={restart}>
+          <Sparkle size={18} weight="bold" />
+          Shuffle again
+        </button>
+      )}
+    </>
+  )
 
   return (
     <>
       <PageHeader
         title="Learn"
         description={`One card at a time — grade it, then move on. Practising ${scopeLabel}.`}
-        actions={
-          deck.length > 0 ? (
-            <button type="button" className="btn btn-outline" onClick={restart}>
-              <Sparkle size={18} weight="bold" />
-              Shuffle again
-            </button>
-          ) : undefined
-        }
+        actions={headerActions}
+      />
+      <FilterSheet
+        open={filterOpen}
+        filters={filters}
+        onOpenChange={setFilterOpen}
+        onChange={setFilters}
+        onClear={() => setFilters(EMPTY_FILTERS)}
       />
 
       {deck.length === 0 ? (
-        <EmptyState icon={GraduationCap} title="Nothing to review yet">
-          Add words to your library first, then come back to practise them.
-        </EmptyState>
+        activeFilters > 0 ? (
+          <EmptyState icon={GraduationCap} title="No words match these filters">
+            Try a different combination, or clear the filters to practise everything here.
+            <button
+              type="button"
+              className="btn btn-outline mx-auto mt-4"
+              onClick={() => setFilters(EMPTY_FILTERS)}
+            >
+              Clear filters
+            </button>
+          </EmptyState>
+        ) : (
+          <EmptyState icon={GraduationCap} title="Nothing to review yet">
+            Add words to your library first, then come back to practise them.
+          </EmptyState>
+        )
       ) : finished ? (
         <div className="card text-center">
           <p className="text-lg font-bold">Session complete</p>

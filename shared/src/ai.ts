@@ -233,6 +233,7 @@ export const AI_TASKS = [
   'meaning_for_selection',
   'derive_noun_from_verb',
   'derive_verb_from_noun',
+  'translate_from_persian',
   'verify',
 ] as const
 export type AiTaskName = (typeof AI_TASKS)[number]
@@ -251,6 +252,7 @@ export const aiRequestSchema = z
     hint: z.string().max(600).optional(),
     selection: z.string().max(600).optional(),
     context: z.string().max(600).optional(),
+    persian: z.string().max(120).optional(),
     entries: z.unknown().optional(),
   })
   .superRefine((value, ctx) => {
@@ -269,6 +271,9 @@ export const aiRequestSchema = z
     }
     if (value.task === 'meaning_for_selection') {
       needs(Boolean(value.selection?.trim()), 'A selection is required.', 'selection')
+    }
+    if (value.task === 'translate_from_persian') {
+      needs(Boolean(value.persian?.trim()), 'A Persian word is required.', 'persian')
     }
     if (value.task === 'verify') {
       needs(value.entries !== undefined, 'Entries are required.', 'entries')

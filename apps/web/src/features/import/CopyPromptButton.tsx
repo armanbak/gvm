@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, ClipboardText } from '@phosphor-icons/react'
 import { fullPrompt } from '@wortschatz/shared'
+import { useAppSelector } from '../../app/hooks'
 import { Toast } from '../../components/ui/Toast'
 import { copyText } from './copyText'
 import { PromptPreviewDialog } from './PromptPreviewDialog'
@@ -8,10 +9,17 @@ import { PromptPreviewDialog } from './PromptPreviewDialog'
 /** The words slot every model understands; the reader swaps in their own list. */
 export const PROMPT_PLACEHOLDER = '{{PASTE YOUR WORDS HERE}}'
 
-export const AI_PROMPT = fullPrompt('generate', { words: [PROMPT_PLACEHOLDER] })
+/** Manual prompt text; follows the reader's infinitive preference when set. */
+export function aiPromptText(verbsToInfinitive: boolean): string {
+  return fullPrompt('generate', { words: [PROMPT_PLACEHOLDER], verbsToInfinitive })
+}
+
+export const AI_PROMPT = aiPromptText(false)
 
 /** Copy the generation prompt for another model, or read it before copying. */
 export function CopyPromptButton() {
+  const verbsToInfinitive = useAppSelector((state) => state.settings.verbsToInfinitive)
+  const promptText = aiPromptText(verbsToInfinitive)
   const [copied, setCopied] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const [preview, setPreview] = useState(false)
@@ -20,7 +28,7 @@ export function CopyPromptButton() {
   useEffect(() => () => window.clearTimeout(timer.current), [])
 
   async function copy(): Promise<void> {
-    const ok = await copyText(AI_PROMPT)
+    const ok = await copyText(promptText)
     if (!ok) {
       setToast('The browser blocked the copy — open Preview prompt instead.')
       return
@@ -46,7 +54,7 @@ export function CopyPromptButton() {
       <PromptPreviewDialog
         open={preview}
         onOpenChange={setPreview}
-        text={AI_PROMPT}
+        text={promptText}
         onCopied={() => setToast('AI prompt copied to the clipboard.')}
       />
       <Toast message={toast} onExpire={() => setToast(null)} />

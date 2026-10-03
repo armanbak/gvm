@@ -211,6 +211,8 @@ export const settingsSchema = z.object({
   showPersian: z.boolean(),
   defaultModel: z.string().max(80),
   askForProofread: z.boolean(),
+  // Defaulted, not required: older apps and backups send only the first four keys.
+  verbsToInfinitive: z.boolean().default(false),
 })
 
 export const createUserSchema = z.object({ name: userNameSchema })

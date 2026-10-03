@@ -118,4 +118,61 @@ describe('ExportDialog', () => {
       within(await screen.findByRole('dialog')).getByRole('button', { name: 'Close' }),
     ).toBeInTheDocument()
   })
+
+  it('hides the scope picker for a whole-library export', async () => {
+    renderDialog()
+
+    expect(await screen.findByText('2 words ready.')).toBeInTheDocument()
+    expect(screen.queryByRole('radio', { name: 'Entire library' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('radio', { name: 'This view only' })).not.toBeInTheDocument()
+  })
+
+  it('upgrades a scoped export to the entire library and back', async () => {
+    const scoped = exportWrapperSchema.parse({
+      format: 'wortschatz-export',
+      version: 1,
+      exportedAt: '2026-01-01T00:00:00.000Z',
+      scope: 'backup',
+      categories: [],
+      words: [aiEntry()],
+    })
+    fetchMock.mockImplementation((input) => {
+      const request = input instanceof Request ? input : new Request(String(input))
+      const params = new URL(request.url).searchParams
+      return Promise.resolve(
+        jsonResponse(params.get('scope') === 'library' ? WRAPPER : scoped),
+      )
+    })
+    const exportUrls = () =>
+      fetchMock.mock.calls
+        .map(([input, init]) => {
+          const request = input instanceof Request ? input : new Request(String(input), init)
+          return request.url
+        })
+        .filter((url) => url.includes('/api/export'))
+    renderDialog({ scope: 'section', id: 's1' })
+
+    // This view only: the scoped payload, picker defaulting to the view.
+    expect(await screen.findByText('1 word ready.')).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'This view only' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Entire library' }))
+    expect(await screen.findByText('2 words ready.')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(exportUrls().some((url) => url.includes('scope=library'))).toBe(true),
+    )
+    fireEvent.click(screen.getByRole('button', { name: /Download/ }))
+    await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1))
+    expect((JSON.parse(await blobText(saved[0]!)) as { words: unknown[] }).words).toHaveLength(2)
+
+    // Back to the view: the scoped payload again, never the stale library one.
+    fireEvent.click(screen.getByRole('radio', { name: 'This view only' }))
+    expect(await screen.findByText('1 word ready.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Download/ }))
+    await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(2))
+    expect((JSON.parse(await blobText(saved[1]!)) as { words: unknown[] }).words).toHaveLength(1)
+  })
 })

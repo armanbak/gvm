@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS } from '@wortschatz/shared'
 import { apiSlice } from '../api/apiSlice'
 import { settingsReducer } from '../settings/settingsSlice'
+import { nounWord } from '../../test/words'
 import CategoriesPage from './CategoriesPage'
 
 type FetchArgs = Parameters<typeof fetch>
@@ -66,6 +67,7 @@ beforeEach(() => {
     if (request.url.includes('/categories'))
       return Promise.resolve(json({ categories: [CATEGORY] }))
     if (request.url.includes('/sections')) return Promise.resolve(json({ sections: [SECTION] }))
+    if (request.url.includes('/words')) return Promise.resolve(json({ words: [], nextCursor: null }))
     if (request.url.includes('/users')) return Promise.resolve(json({ users: [] }))
     if (request.url.includes('/me')) {
       return Promise.resolve(
@@ -107,5 +109,31 @@ describe('CategoriesPage', () => {
     await waitFor(async () => expect(await posts('/sections')).toHaveLength(1))
     const body = (await posts('/sections'))[0]!.body
     expect(body).toMatchObject({ categoryId: 'c1', name: 'Tickets' })
+  })
+
+  it('shows per-section known and still-learning progress', async () => {
+    fetchMock.mockImplementation((input) => {
+      const request = input instanceof Request ? input : new Request(String(input))
+      if (request.url.includes('/categories'))
+        return Promise.resolve(json({ categories: [CATEGORY] }))
+      if (request.url.includes('/sections')) return Promise.resolve(json({ sections: [SECTION] }))
+      if (request.url.includes('/words'))
+        return Promise.resolve(
+          json({
+            words: [
+              nounWord({ knownStatus: 'known', sectionIds: ['s1'] }, 'w1'),
+              nounWord({ sectionIds: ['s1'] }, 'w2'),
+            ],
+            nextCursor: null,
+          }),
+        )
+      return Promise.resolve(json({}))
+    })
+    renderPage()
+
+    expect(await screen.findByText('1/2 known · 1 learning')).toBeInTheDocument()
+    expect(
+      screen.getByRole('progressbar', { name: 'At the station learning progress' }),
+    ).toHaveAttribute('aria-valuenow', '50')
   })
 })
