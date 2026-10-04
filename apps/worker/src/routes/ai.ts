@@ -20,7 +20,7 @@ aiRoutes.post('/', requireUser, async (c) => {
 
   if (!allowAiRequest(c.req.header('cf-connecting-ip') ?? 'unknown')) {
     const limited = mapGeminiError({ rateLimited: true })
-    logAiFailure(input.model ?? 'default', input.task, limited)
+    logAiFailure(input.model ?? 'default', input.task, limited, input.batchIndex)
     throw aiError(limited)
   }
 
@@ -28,6 +28,11 @@ aiRoutes.post('/', requireUser, async (c) => {
     keys: c.env.GEMINI_API_KEYS,
     model: input.model,
     task: input.task,
+    // Bulk generate batches pin each batch to its own key slot server-side
+    // (fixed round-robin from the run's offset). Single-word tasks omit this
+    // and stay random.
+    keyIndex: input.batchIndex,
+    keyOffset: input.keyOffset,
     params: {
       words: input.words,
       lemma: input.lemma,
@@ -47,16 +52,16 @@ aiRoutes.post('/', requireUser, async (c) => {
 
   if (!result.ok) {
     // One line per failure. Only model/task/status/message — never keys or prompt text.
-    logAiFailure(input.model ?? 'default', input.task, result.error)
+    logAiFailure(input.model ?? 'default', input.task, result.error, input.batchIndex)
     throw aiError(result.error)
   }
   return c.json({ words: result.data.words }, 200, { 'Cache-Control': 'no-store' })
 })
 
 /** Single server log line per AI failure; no keys, headers or prompt text. */
-function logAiFailure(model: string, task: string, error: AiErrorInfo): void {
+function logAiFailure(model: string, task: string, error: AiErrorInfo, batchIndex?: number): void {
   console.error(
-    `[ai] failure model=${model} task=${task} httpStatus=${error.httpStatus ?? error.status ?? '-'} geminiStatus=${error.geminiStatus ?? '-'} message=${error.message}`,
+    `[ai] failure model=${model} task=${task} batch=${batchIndex ?? '-'} httpStatus=${error.httpStatus ?? error.status ?? '-'} geminiStatus=${error.geminiStatus ?? '-'} message=${error.message}`,
   )
 }
 

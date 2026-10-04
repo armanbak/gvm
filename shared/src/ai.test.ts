@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aiResponseSchema, geminiResponseSchema } from './ai'
+import { aiResponseSchema, findMissingWords, geminiResponseSchema, normalizeGermanLemma } from './ai'
 
 /** Every node of the JSON Schema handed to Gemini's `responseSchema`. */
 function visit(node: unknown, onNode: (record: Record<string, unknown>) => void): void {
@@ -52,5 +52,36 @@ describe('geminiResponseSchema', () => {
     expect(schema).toMatchObject({ type: 'object', required: ['words'] })
     // The schema is a convenience; the Zod parse is the guarantee.
     expect(aiResponseSchema.safeParse({ words: [] }).success).toBe(true)
+  })
+})
+
+describe('findMissingWords', () => {
+  it('matches case-insensitively with collapsed whitespace', () => {
+    expect(findMissingWords(['Bahnhof'], ['bahnhof'])).toEqual([])
+    expect(findMissingWords(['sich  beeilen'], ['Sich beeilen'])).toEqual([])
+  })
+
+  it('ignores a leading article and surrounding quotes', () => {
+    expect(normalizeGermanLemma('"Der Bahnhof"')).toBe('bahnhof')
+    expect(findMissingWords(['Bahnhof'], ['der Bahnhof'])).toEqual([])
+  })
+
+  it('tolerates sich both ways', () => {
+    expect(findMissingWords(['sich beeilen'], ['beeilen'])).toEqual([])
+    expect(findMissingWords(['beeilen'], ['sich beeilen'])).toEqual([])
+  })
+
+  it('treats a full-size renamed answer as delivered, not missed', () => {
+    // Infinitive conversion / spelling correction: 10 back for 10 asked.
+    expect(findMissingWords(['geht', 'Haus'], ['gehen', 'Haus'])).toEqual([])
+  })
+
+  it('reports a true shortfall explicitly', () => {
+    expect(findMissingWords(['Haus', 'Baum', 'Tisch'], ['Haus'])).toEqual(['Baum', 'Tisch'])
+  })
+
+  it('is count-aware for duplicate requests', () => {
+    expect(findMissingWords(['Haus', 'Haus'], ['Haus'])).toEqual(['Haus'])
+    expect(findMissingWords(['Haus', 'Haus'], ['Haus', 'Haus'])).toEqual([])
   })
 })

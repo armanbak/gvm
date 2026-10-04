@@ -77,9 +77,9 @@ const pastedEntrySchema = aiWordSchema.extend({
   knownStatus: z.enum(KNOWN_STATUSES).optional(),
   notes: nullableText(2000).optional(),
 })
-const pastedAnswerSchema = z.object({
-  words: z.array(pastedEntrySchema).max(MAX_IMPORT_WORDS),
-})
+/** The list shape is checked loosely on purpose: every word is validated on its
+ * own below, so one broken word can be reported without losing the good ones. */
+const pastedListSchema = z.object({ words: z.array(z.unknown()) })
 
 export interface ImportInput {
   entries: ExportEntry[]
@@ -90,8 +90,10 @@ export interface ImportInput {
 }
 
 /**
- * Reads either export shape and merges words that appear twice, unioning where
- * each copy lived. Nothing is returned unless the whole document validates.
+ * Reads either export shape. Export files still validate as a whole (they are
+ * machine-made), but a bare model answer is salvaged per word: the valid words
+ * come back as data and the broken ones as issues, so a long paste with one bad
+ * apple no longer loses everything.
  */
 export function parseImportInput(text: string): ParseResult<ImportInput> {
   const unfenced = stripJsonFences(text)
@@ -103,7 +105,15 @@ export function parseImportInput(text: string): ParseResult<ImportInput> {
     json = JSON.parse(unfenced)
   } catch (error) {
     const { message, line } = jsonErrorInfo(error, unfenced)
-    return { ok: false, issues: [{ path: 'json', message, line }] }
+    const issues: ParseIssue[] = [{ path: 'json', message, line }]
+    if (looksTruncated(unfenced)) {
+      issues.push({
+        path: 'json',
+        message:
+          'The answer looks cut off at the end. Ask the model to continue with the remaining words (10 at a time) and paste each answer separately.',
+      })
+    }
+    return { ok: false, issues }
   }
 
   // The two shapes are told apart by the marker the export file always carries;
@@ -114,21 +124,55 @@ export function parseImportInput(text: string): ParseResult<ImportInput> {
     return fromWrapper(wrapper.data)
   }
 
-  const answer = pastedAnswerSchema.safeParse(json)
-  if (!answer.success) {
-    return { ok: false, issues: answer.error.issues.map(toParseIssue) }
+  const list = pastedListSchema.safeParse(json)
+  if (!list.success) {
+    return { ok: false, issues: list.error.issues.map(toParseIssue) }
   }
-  if (answer.data.words.length === 0) {
+  let rawWords = list.data.words
+  const issues: ParseIssue[] = []
+  if (rawWords.length > MAX_IMPORT_WORDS) {
+    issues.push({
+      path: 'words',
+      message: `Only the first ${MAX_IMPORT_WORDS} words were kept; paste the rest separately.`,
+    })
+    rawWords = rawWords.slice(0, MAX_IMPORT_WORDS)
+  }
+  if (rawWords.length === 0) {
     return { ok: false, issues: [{ path: 'words', message: 'The AI returned no words.' }] }
   }
-  const entries = answer.data.words.map((word) =>
-    exportEntrySchema.parse({
-      ...word,
-      isImportant: word.isImportant ?? false,
-      knownStatus: word.knownStatus ?? 'unknown',
-    }),
-  )
-  return { ok: true, data: mergeEntries(entries, {}), issues: [] }
+  const entries: ExportEntry[] = []
+  rawWords.forEach((raw, index) => {
+    const parsed = pastedEntrySchema.safeParse(raw)
+    if (!parsed.success) {
+      // Re-root each issue at words.<index> so it names the failing word.
+      const rooted = parsed.error.issues.map((issue) => ({
+        ...issue,
+        path: ['words', index, ...(Array.isArray(issue.path) ? issue.path : [])],
+      }))
+      issues.push(...rooted.map(toParseIssue))
+      return
+    }
+    entries.push(
+      exportEntrySchema.parse({
+        ...parsed.data,
+        isImportant: parsed.data.isImportant ?? false,
+        knownStatus: parsed.data.knownStatus ?? 'unknown',
+      }),
+    )
+  })
+  if (entries.length === 0) {
+    return { ok: false, issues }
+  }
+  return { ok: true, data: mergeEntries(entries, {}), issues }
+}
+
+/**
+ * A complete document ends with a closing bracket. Anything else after a parse
+ * failure means the model stopped mid-word — most often because the list was
+ * too long for one answer.
+ */
+function looksTruncated(unfenced: string): boolean {
+  return !/[}\]]\s*$/.test(unfenced.trim())
 }
 
 function fromWrapper(wrapper: ExportWrapper): ParseResult<ImportInput> {

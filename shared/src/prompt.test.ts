@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { aiRequestSchema } from './ai'
-import { INFINITIVE_RULE, taskBlock } from './prompt'
+import { INFINITIVE_RULE, SYSTEM_PROMPT, taskBlock } from './prompt'
+
+describe('system prompt', () => {
+  it('caps answers at ten words and forbids truncation', () => {
+    expect(SYSTEM_PROMPT).toContain('at most 10 words')
+    expect(SYSTEM_PROMPT).toContain('Never truncate the JSON')
+  })
+})
 
 describe('translate_from_persian', () => {
   it('builds a task block carrying the Persian word', () => {

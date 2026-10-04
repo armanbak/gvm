@@ -140,11 +140,28 @@ describe('parseImportInput', () => {
     expect(result.issues[0]?.line).toBe(5)
   })
 
-  it('names the word and the field when a word fails validation', () => {
+  it('keeps the good words and reports the broken one', () => {
     const bad = { words: [answer.words[0], { ...answer.words[0], lemma: '' }] }
     const result = parseImportInput(JSON.stringify(bad))
-    expect(result.ok).toBe(false)
+    expect(result.ok).toBe(true)
+    expect(result.data?.entries).toHaveLength(1)
+    expect(result.data?.entries[0]).toMatchObject({ lemma: 'Bahnhof' })
     expect(result.issues[0]).toMatchObject({ word: 2, path: 'words.1.lemma' })
+  })
+
+  it('fails when every word is broken', () => {
+    const bad = { words: [{ ...answer.words[0], lemma: '' }] }
+    const result = parseImportInput(JSON.stringify(bad))
+    expect(result.ok).toBe(false)
+    expect(result.data).toBeUndefined()
+    expect(result.issues[0]).toMatchObject({ word: 1 })
+  })
+
+  it('says plainly when the answer was cut off', () => {
+    const cut = '{"words": [{"lemma": "Bahnhof",'
+    const result = parseImportInput(cut)
+    expect(result.ok).toBe(false)
+    expect(result.issues.map((issue) => issue.message).join('\n')).toContain('cut off')
   })
 
   it('reads an export file and keeps every section a word lived in', () => {

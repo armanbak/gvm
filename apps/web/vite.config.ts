@@ -33,7 +33,19 @@ export default defineConfig({
           if (id.includes('@phosphor-icons')) return 'icons'
           if (id.includes('@tanstack')) return 'virtual'
           if (id.includes('/zod/')) return 'zod'
-          if (id.includes('react-dom') || id.includes('/react/')) return 'react'
+          // React, ReactDOM, the scheduler and use-sync-external-store must
+          // share one chunk: react-dom needs the scheduler while the store
+          // shim needs React, so splitting them creates a circular chunk
+          // import that crashes with "Cannot set properties of undefined"
+          // depending on evaluation order (Vite dev never chunks, so it
+          // only ever blows up in production).
+          if (
+            id.includes('node_modules/react/') ||
+            id.includes('node_modules/react-dom/') ||
+            id.includes('node_modules/scheduler/') ||
+            id.includes('node_modules/use-sync-external-store/')
+          )
+            return 'react'
           return 'vendor'
         },
       },

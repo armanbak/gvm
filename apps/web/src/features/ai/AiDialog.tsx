@@ -3,7 +3,10 @@ import * as Dialog from '@radix-ui/react-dialog'
 import { Sparkle } from '@phosphor-icons/react'
 import {
   aiWordToWord,
+  findMissingWords,
   GEMINI_MODELS,
+  MAX_WORDS_PER_AI_BATCH,
+  normalizeGermanLemma,
   type AiWord,
   type Word,
   type WordType,
@@ -31,6 +34,8 @@ export interface AiDialogProps {
   context?: string
   /** Where a saved entry should land; empty keeps it in the library only. */
   sectionIds?: string[]
+  /** Human name of `sectionIds[0]`, shown so the save destination is explicit. */
+  sectionName?: string
   /** Overrides the default save button wording. */
   saveLabel?: string
 }
@@ -42,6 +47,31 @@ function splitWords(value: string): string[] {
     .split(/[\n,;]+/)
     .map((word) => word.trim())
     .filter(Boolean)
+}
+
+/** Long lists go out in small batches: one big request almost always comes back broken. */
+function chunkWords(words: string[]): string[][] {
+  const out: string[][] = []
+  for (let i = 0; i < words.length; i += MAX_WORDS_PER_AI_BATCH) {
+    out.push(words.slice(i, i + MAX_WORDS_PER_AI_BATCH))
+  }
+  return out
+}
+
+/**
+ * Appends fetched words without duplicating ones already shown. Generating
+ * again (e.g. for the words that did not come back) must never wipe what is
+ * already there — closing and reopening the dialog starts over instead.
+ */
+function mergeAiWords(prev: AiWord[], next: AiWord[]): AiWord[] {
+  const seen = new Set(prev.map((word) => normalizeGermanLemma(word.lemma)))
+  const fresh = next.filter((word) => {
+    const key = normalizeGermanLemma(word.lemma)
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+  return [...prev, ...fresh]
 }
 
 /** The one AI surface: type words, review what came back, then act on it. */
@@ -56,6 +86,7 @@ export function AiDialog({
   task,
   context,
   sectionIds = [],
+  sectionName,
   saveLabel,
 }: AiDialogProps) {
   const defaultModel = useAppSelector((state) => state.settings.defaultModel)
@@ -68,6 +99,8 @@ export function AiDialog({
   const [selected, setSelected] = useState(0)
   const [error, setError] = useState<AiFailureDetails | null>(null)
   const [copied, setCopied] = useState(false)
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
+  const [failed, setFailed] = useState<string[]>([])
   // Sync guard so two rapid clicks produce one request even before isLoading flips.
   const inFlightRef = useRef(false)
   const requestIdRef = useRef(0)
@@ -80,6 +113,8 @@ export function AiDialog({
     setResults([])
     setSelected(0)
     setError(null)
+    setProgress(null)
+    setFailed([])
   }, [open, initial, defaultModel])
 
   // Abort a running request on unmount only. The request itself is started from
@@ -88,7 +123,54 @@ export function AiDialog({
 
   const isSave = mode === 'save'
   const which = task ?? (isSave ? 'generate' : 'regenerate')
-  const busy = generateState.isLoading || createState.isLoading
+  const busy = generateState.isLoading || createState.isLoading || progress !== null
+
+  /**
+   * One batch at a time so a failure only loses its own ten words, never the
+   * whole list. Returns what came back, the words that did not, and the first
+   * request error so a total failure can still show the server's message.
+   */
+  async function fetchBatches(
+    queue: string[],
+    controller: AbortController,
+  ): Promise<{ found: AiWord[]; missed: string[]; firstError: unknown }> {
+    const batches = chunkWords(queue)
+    const found: AiWord[] = []
+    const missed: string[] = []
+    let firstError: unknown = null
+    // Random start slot per run: consecutive batches still get separate keys,
+    // but small runs spread across all keys over time instead of always
+    // hitting the first one. Explicit per click — never a silent retry.
+    const keyOffset = Math.floor(Math.random() * 4096)
+    if (batches.length > 1) setProgress({ done: 0, total: batches.length })
+    for (const [index, batch] of batches.entries()) {
+      if (controller.signal.aborted) break
+      try {
+        const answer = await generate({
+          task: 'generate',
+          model,
+          words: batch,
+          batchIndex: index,
+          batchCount: batches.length,
+          keyOffset,
+        }).unwrap()
+        if (controller.signal.aborted) break
+        found.push(...answer.words)
+        missed.push(
+          ...findMissingWords(
+            batch,
+            answer.words.map((word) => word.lemma),
+          ),
+        )
+      } catch (err) {
+        missed.push(...batch)
+        firstError ??= err
+      }
+      if (batches.length > 1) setProgress({ done: index + 1, total: batches.length })
+    }
+    setProgress(null)
+    return { found, missed, firstError }
+  }
 
   async function run(): Promise<void> {
     const requestId = requestIdRef.current + 1
@@ -106,18 +188,36 @@ export function AiDialog({
     const controller = new AbortController()
     abortRef.current = controller
     try {
+      if (which === 'generate') {
+        const { found, missed, firstError } = await fetchBatches(words, controller)
+        if (controller.signal.aborted) return
+        // Merge, never replace: a second Generate keeps the earlier words.
+        setResults((prev) => mergeAiWords(prev, found))
+        setSelected(0)
+        setFailed(missed)
+        setError(
+          found.length === 0
+            ? firstError
+              ? detailsFor(firstError, 'Something went wrong while talking to Gemini.')
+              : { message: 'Nothing came back for that. Check the spelling and try again.' }
+            : null,
+        )
+        console.warn(`[ai-dialog] request ${requestId} done words=${found.length}`)
+        return
+      }
       const answer = await generate({
         task: which,
         model,
-        words: which === 'generate' ? words : undefined,
-        lemma: which === 'generate' || which === 'meaning_for_selection' ? undefined : lemma,
-        type: which === 'generate' || which === 'meaning_for_selection' ? undefined : initialType,
+        words: undefined,
+        lemma: which === 'meaning_for_selection' ? undefined : lemma,
+        type: which === 'meaning_for_selection' ? undefined : initialType,
         selection: which === 'meaning_for_selection' ? lemma : undefined,
         context: which === 'meaning_for_selection' ? context : undefined,
       }).unwrap()
       if (controller.signal.aborted) return
       setResults(answer.words)
       setSelected(0)
+      setFailed([])
       setError(
         answer.words.length === 0
           ? { message: 'Nothing came back for that. Check the spelling and try again.' }
@@ -129,6 +229,23 @@ export function AiDialog({
       setResults([])
       setError(detailsFor(err, 'Something went wrong while talking to Gemini.'))
       console.warn(`[ai-dialog] request ${requestId} failed`)
+    } finally {
+      inFlightRef.current = false
+      if (abortRef.current === controller) abortRef.current = null
+    }
+  }
+
+  async function retryFailed(): Promise<void> {
+    if (inFlightRef.current || failed.length === 0) return
+    inFlightRef.current = true
+    const controller = new AbortController()
+    abortRef.current = controller
+    try {
+      const { found, missed } = await fetchBatches(failed, controller)
+      if (controller.signal.aborted) return
+      setResults((prev) => mergeAiWords(prev, found))
+      setFailed(missed)
+      if (found.length > 0) setError(null)
     } finally {
       inFlightRef.current = false
       if (abortRef.current === controller) abortRef.current = null
@@ -173,7 +290,12 @@ export function AiDialog({
   function fill(): void {
     const answer = results[selected]
     if (!answer || !onFill) return
-    onFill(aiWordToWord(answer))
+    try {
+      onFill(aiWordToWord(answer))
+    } catch {
+      setError({ message: 'That entry could not be used. Try generating it again.' })
+      return
+    }
     onOpenChange(false)
   }
 
@@ -221,8 +343,30 @@ export function AiDialog({
             onClick={() => void run()}
           >
             <Sparkle size={18} weight="bold" />
-            {generateState.isLoading ? 'Thinking…' : 'Generate'}
+            {generateState.isLoading || progress !== null ? 'Thinking…' : 'Generate'}
           </button>
+
+          {progress && (
+            <p className="mt-3 text-base text-muted" role="status">
+              Batch {Math.min(progress.done + 1, progress.total)} of {progress.total}…
+            </p>
+          )}
+
+          {failed.length > 0 && progress === null && (
+            <div className="mt-3 rounded-control border border-border bg-surface-2 p-3">
+              <p className="text-base">
+                {failed.length} {failed.length === 1 ? 'word' : 'words'} did not come back.
+              </p>
+              <button
+                type="button"
+                className="btn btn-soft mt-2 w-full"
+                disabled={busy}
+                onClick={() => void retryFailed()}
+              >
+                Retry failed words
+              </button>
+            </div>
+          )}
 
           {error && (
             <div role="alert" className="field-error mt-3">
@@ -271,6 +415,16 @@ export function AiDialog({
               selected={selected}
               onSelect={setSelected}
             />
+          )}
+
+          {results.length > 0 && isSave && sectionIds.length > 0 && (
+            <p className="muted-label mt-3">
+              {sectionName ? (
+                <>Words will also be filed into {sectionName}.</>
+              ) : (
+                <>Words will also be filed into the current section.</>
+              )}
+            </p>
           )}
 
           <div className="mt-5 flex gap-2">

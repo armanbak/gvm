@@ -117,6 +117,24 @@ describe('AiDialog', () => {
     })
   })
 
+  it('files saved words into the current section and says so', async () => {
+    renderDialog({ sectionIds: ['s1'], sectionName: 'Station' })
+    fireEvent.change(screen.getByLabelText('German words or phrases'), {
+      target: { value: 'Bahnhof' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+
+    expect(await screen.findByText('Bahnhof')).toBeInTheDocument()
+    expect(screen.getByText('Words will also be filed into Station.')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save 1 word' }))
+    await waitFor(async () => {
+      const posts = (await callsTo('/api/words')).filter((c) => c.method === 'POST')
+      expect(posts).toHaveLength(1)
+      expect(posts[0]?.body).toMatchObject({ sectionIds: ['s1'] })
+    })
+  })
+
   it('shows the server message when the model fails', async () => {
     aiStatus = 502
     aiResponse = { error: 'The AI answer was malformed', code: 'malformed' }
@@ -180,8 +198,7 @@ describe('AiDialog', () => {
     expect(ai).toHaveLength(1)
   })
 
-  it('shows friendly text plus expandable technical details', async () => {
-    aiStatus = 429
+  it('shows friendly text plus expandable technical details', async () => {    aiStatus = 429
     aiResponse = {
       error: 'Usage limit reached for this key/model (requests per minute or day).',
       code: 'quota',
@@ -203,5 +220,82 @@ describe('AiDialog', () => {
     expect(alert).toHaveTextContent('RESOURCE_EXHAUSTED')
     expect(alert).toHaveTextContent('Quota exceeded for metric.')
     expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument()
+  })
+
+  it('splits a long list into batches and retries the missed words', async () => {
+    const twelve = Array.from({ length: 12 }, (_, i) => `wort${i + 1}`)
+    fetchMock.mockImplementation(async (input) => {
+      const request = input instanceof Request ? input : new Request(String(input))
+      if (request.method === 'POST' && request.url.includes('/api/ai')) {
+        // Realistic partial answer: the first word of each batch comes back.
+        const body = (await bodyOf(request)) as { words?: string[] }
+        const first = body.words?.[0] ?? 'wort1'
+        return Promise.resolve(json({ words: [{ ...AI_WORD, lemma: first }] }))
+      }
+      return Promise.resolve(json({ word: { id: 'w1' } }))
+    })
+    renderDialog()
+    fireEvent.change(screen.getByLabelText('German words or phrases'), {
+      target: { value: twelve.join('\n') },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+
+    // Ten per request: 12 words go out as 10 + 2, never as one big call.
+    await waitFor(async () => expect((await callsTo('/api/ai')).length).toBe(2))
+    const bodies = (await callsTo('/api/ai')).map(
+      (call) => call.body as { words: string[]; batchIndex: number; keyOffset: number },
+    )
+    expect(bodies[0]?.words).toHaveLength(10)
+    expect(bodies[1]?.words).toHaveLength(2)
+    // Consecutive batches share one run offset, so each pins a separate key slot.
+    expect(bodies[0]).toMatchObject({ batchIndex: 0, batchCount: 2 })
+    expect(bodies[1]).toMatchObject({ batchIndex: 1, batchCount: 2 })
+    expect(typeof bodies[0]?.keyOffset).toBe('number')
+    expect(bodies[1]?.keyOffset).toBe(bodies[0]?.keyOffset)
+
+    // Only the first word of each batch came back, so the other 10 are offered for retry.
+    expect(await screen.findByText('10 words did not come back.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry failed words' }))
+    await waitFor(async () => expect((await callsTo('/api/ai')).length).toBe(3))
+    // Retry appends: the 2 fetched words stay visible alongside the retried one.
+    expect(await screen.findByText('wort1')).toBeInTheDocument()
+
+    // Saving writes every fetched word, including the retried one.
+    fireEvent.click(screen.getByRole('button', { name: 'Save 3 words' }))
+    await waitFor(async () => {
+      const posts = (await callsTo('/api/words')).filter((c) => c.method === 'POST')
+      expect(posts).toHaveLength(3)
+    })
+    const lemmas = (await callsTo('/api/words'))
+      .filter((c) => c.method === 'POST')
+      .map((c) => (c.body as { word: { lemma: string } }).word.lemma)
+      .sort()
+    expect(lemmas).toEqual(['wort1', 'wort11', 'wort2'])
+  })
+
+  it('keeps earlier words when generating a second time', async () => {
+    renderDialog()
+    fireEvent.change(screen.getByLabelText('German words or phrases'), {
+      target: { value: 'Bahnhof' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+    expect(await screen.findByText('Bahnhof')).toBeInTheDocument()
+
+    // A second Generate for more words merges instead of replacing.
+    aiResponse = {
+      words: [{ ...AI_WORD, lemma: 'Baum', details: { article: 'der', plural: 'Bäume' } }],
+    }
+    fireEvent.change(screen.getByLabelText('German words or phrases'), {
+      target: { value: 'Baum' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+    expect(await screen.findByText('Baum')).toBeInTheDocument()
+    expect(screen.getByText('Bahnhof')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save 2 words' }))
+    await waitFor(async () => {
+      const posts = (await callsTo('/api/words')).filter((c) => c.method === 'POST')
+      expect(posts).toHaveLength(2)
+    })
   })
 })

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import * as Dialog from '@radix-ui/react-dialog'
 import { CheckCircle, WarningCircle } from '@phosphor-icons/react'
-import type { CommitResult, ImportChoice, ExportEntry, ImportInput } from '@wortschatz/shared'
+import type { CommitResult, ImportChoice, ExportEntry, ImportInput, ImportTarget } from '@wortschatz/shared'
 import { messageFor } from '../account/apiError'
 import { useImportCommitMutation, useListExistingWordsQuery } from '../api/apiSlice'
 import { EditEntryDialog } from './EditEntryDialog'
@@ -10,8 +10,9 @@ import { DUPLICATE_CHOICES, ReviewRowItem } from './ReviewRow'
 import {
   buildRows,
   existingCount,
-  patchEntry,
+  mergeReviewRows,
   pendingCount,
+  refreshEntry,
   setAllSelected,
   setChoice,
   setChoiceForExisting,
@@ -23,6 +24,8 @@ import {
 
 interface ReviewScreenProps {
   input: ImportInput
+  /** Optional section everything is additionally filed into on commit. */
+  target?: ImportTarget
   /** Called once the batch has been written, so the panel can drop its raw input. */
   onImported: () => void
   /** Called when the reader wants to start over, so the panel can drop everything. */
@@ -40,7 +43,7 @@ function countLine(result: CommitResult): string {
 }
 
 /** What was parsed, checked against the library, and written in one commit. */
-export function ReviewScreen({ input, onImported, onReset }: ReviewScreenProps) {
+export function ReviewScreen({ input, target, onImported, onReset }: ReviewScreenProps) {
   const navigate = useNavigate()
   const existing = useListExistingWordsQuery()
   const [commit, commitState] = useImportCommitMutation()
@@ -50,9 +53,14 @@ export function ReviewScreen({ input, onImported, onReset }: ReviewScreenProps) 
   const [error, setError] = useState<string | null>(null)
 
   const ready = existing.isSuccess || Boolean(existing.error)
+  const existingWords = existing.data?.words ?? []
   useEffect(() => {
     if (!ready) return
-    setRows(buildRows(input.entries, existing.data?.words ?? []))
+    // Merge, don't replace: an explicit retry appends new entries while the
+    // rows the user already reviewed (checks, choices, edits) stay intact.
+    setRows((prev) =>
+      prev === null ? buildRows(input.entries, existingWords) : mergeReviewRows(prev, input.entries, existingWords),
+    )
   }, [ready, input, existing.data])
 
   const chosen = rows ? pendingCount(rows) : 0
@@ -69,7 +77,10 @@ export function ReviewScreen({ input, onImported, onReset }: ReviewScreenProps) 
     if (!rows || chosen === 0) return
     setError(null)
     try {
-      const written = await commit({ items: toItems(rows, input.placements) }).unwrap()
+      const written = await commit({
+        items: toItems(rows, input.placements),
+        ...(target ? { target } : {}),
+      }).unwrap()
       setResult(written)
       onImported()
     } catch (err) {
@@ -139,7 +150,9 @@ export function ReviewScreen({ input, onImported, onReset }: ReviewScreenProps) 
             row={row}
             onSelected={(selected) => setRows(setSelected(rows, row.key, selected))}
             onChoice={(choice: ImportChoice) => setRows(setChoice(rows, row.key, choice))}
-            onEntry={(entry: ExportEntry) => setRows(patchEntry(rows, row.key, entry))}
+            onEntry={(entry: ExportEntry) =>
+              setRows(refreshEntry(rows, row.key, entry, existingWords))
+            }
             onEdit={() => setEditKey(row.key)}
           />
         ))}
@@ -174,7 +187,7 @@ export function ReviewScreen({ input, onImported, onReset }: ReviewScreenProps) 
           if (!open) setEditKey(null)
         }}
         onSave={(entry) => {
-          if (editKey) setRows(patchEntry(rows, editKey, entry))
+          if (editKey) setRows(refreshEntry(rows, editKey, entry, existingWords))
           setEditKey(null)
         }}
       />

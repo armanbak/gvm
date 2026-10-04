@@ -30,6 +30,64 @@ export function buildRows(entries: ExportEntry[], existing: ExistingKey[]): Revi
   })
 }
 
+/**
+ * Merges freshly fetched entries into the rows the user already sees.
+ * Existing rows (with their checkbox, duplicate choice and manual edits) are
+ * kept untouched; only genuinely new keys are appended. Used by explicit
+ * "Retry failed words" so good results are never wiped by a retry.
+ */
+export function mergeReviewRows(
+  prev: ReviewRow[],
+  entries: ExportEntry[],
+  existing: ExistingKey[],
+): ReviewRow[] {
+  const known = new Map(existing.map((row) => [row.key, row.id]))
+  const seen = new Set(prev.map((row) => row.key))
+  const out = [...prev]
+  for (const entry of entries) {
+    const key = entryKey(entry)
+    if (seen.has(key)) continue
+    seen.add(key)
+    const existingId = known.get(key)
+    out.push({
+      key,
+      entry,
+      selected: true,
+      choice: existingId ? 'skip' : 'add',
+      ...(existingId ? { existingId } : {}),
+    })
+  }
+  return out
+}
+
+/**
+ * Applies a regenerated/proof-read entry to one row and re-derives its key and
+ * duplicate status. The row keeps its checkbox; the duplicate choice is kept
+ * when still applicable, otherwise reset (new word → `add`, new duplicate →
+ * `skip`). Explicit per-row action — never touches other rows.
+ */
+export function refreshEntry(
+  rows: ReviewRow[],
+  oldKey: string,
+  entry: ExportEntry,
+  existing: ExistingKey[],
+): ReviewRow[] {
+  const known = new Map(existing.map((row) => [row.key, row.id]))
+  return rows.map((row) => {
+    if (row.key !== oldKey) return row
+    const key = entryKey(entry)
+    const existingId = known.get(key)
+    const choice = existingId ? (row.choice === 'add' ? 'skip' : row.choice) : 'add'
+    return {
+      ...row,
+      key,
+      entry,
+      choice,
+      ...(existingId ? { existingId } : { existingId: undefined }),
+    }
+  })
+}
+
 /** Rows that will actually be written: checked, and not set to Skip. */
 export function pendingRows(rows: ReviewRow[]): ReviewRow[] {
   return rows.filter((row) => row.selected && row.choice !== 'skip')

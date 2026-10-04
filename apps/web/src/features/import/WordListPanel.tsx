@@ -3,14 +3,18 @@ import { ArrowsClockwise } from '@phosphor-icons/react'
 import {
   GEMINI_MODELS,
   entriesFromAiWords,
+  entryKey,
+  findMissingWords,
   parseWordList,
   type ExportEntry,
 } from '@wortschatz/shared'
 import { useAppSelector } from '../../app/hooks'
 import { SelectField, TextArea } from '../../components/ui/FormField'
 import { useGenerateWordsMutation } from '../api/apiSlice'
+import { messageFor } from '../account/apiError'
 import { CopyPromptButton } from './CopyPromptButton'
 import { ReviewScreen } from './ReviewScreen'
+import { TargetSectionSelect, useTargetSection } from './TargetSectionSelect'
 
 /** One model call is capped here so a long list cannot time out the Worker. */
 const BATCH_SIZE = 10
@@ -37,11 +41,15 @@ export function WordListPanel() {
   const defaultModel = useAppSelector((state) => state.settings.defaultModel)
   const [generate, generateState] = useGenerateWordsMutation()
   const [model, setModel] = useState(defaultModel)
+  const { targetSectionId, setTargetSectionId, target } = useTargetSection()
   const [text, setText] = useState('')
   const [entries, setEntries] = useState<ExportEntry[] | null>(null)
   const [failed, setFailed] = useState<string[]>([])
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Fresh lookups replace the review list (remount via key); an explicit retry
+  // appends into the same review so fetched words are never wiped.
+  const [runId, setRunId] = useState(0)
 
   const words = parseWordList(text)
   const duplicates = Math.max(0, countTyped(text) - words.length)
@@ -49,36 +57,79 @@ export function WordListPanel() {
 
   async function runInBatches(
     queue: string[],
-  ): Promise<{ entries: ExportEntry[]; missed: string[] }> {
+  ): Promise<{ entries: ExportEntry[]; missed: string[]; firstError: unknown }> {
     const batches = chunk(queue)
     const collected: ExportEntry[] = []
     const missed: string[] = []
+    let firstError: unknown = null
+    // Random start slot per run: consecutive batches still get separate keys,
+    // but small runs spread across all keys over time instead of always
+    // hitting the first one. Explicit per click — never a silent retry.
+    const keyOffset = Math.floor(Math.random() * 4096)
     setProgress({ done: 0, total: batches.length })
     for (const [index, batch] of batches.entries()) {
       setProgress({ done: index, total: batches.length })
       try {
-        const answer = await generate({ task: 'generate', model, words: batch }).unwrap()
+        const answer = await generate({
+          task: 'generate',
+          model,
+          words: batch,
+          batchIndex: index,
+          batchCount: batches.length,
+          keyOffset,
+        }).unwrap()
         collected.push(...entriesFromAiWords(answer.words))
-        const seen = new Set(answer.words.map((word) => word.lemma.toLowerCase()))
-        missed.push(...batch.filter((word) => !seen.has(word.toLowerCase())))
-      } catch {
+        missed.push(
+          ...findMissingWords(
+            batch,
+            answer.words.map((word) => word.lemma),
+          ),
+        )
+      } catch (err) {
         missed.push(...batch)
+        firstError ??= err
       }
       setProgress({ done: index + 1, total: batches.length })
     }
     setProgress(null)
-    return { entries: collected, missed }
+    return { entries: collected, missed, firstError }
   }
 
-  async function run(queue: string[]): Promise<void> {
+  async function run(queue: string[], opts?: { append?: boolean }): Promise<void> {
     if (queue.length === 0) return
+    const append = opts?.append === true
     setError(null)
-    setEntries(null)
+    // A fresh lookup replaces; an explicit retry appends so fetched words are
+    // never wiped. Nothing refetches on its own — retry only runs on click.
+    if (!append) {
+      setEntries(null)
+      setFailed([])
+      setRunId((id) => id + 1)
+    }
     const result = await runInBatches(queue)
-    setEntries(result.entries)
+    setEntries((prev) => {
+      if (!append) return result.entries
+      const seen = new Set((prev ?? []).map((entry) => entryKey(entry)))
+      const fresh = result.entries.filter((entry) => {
+        const key = entryKey(entry)
+        if (seen.has(key)) return false
+        seen.add(key)
+        return true
+      })
+      return [...(prev ?? []), ...fresh]
+    })
     setFailed(result.missed)
     if (result.entries.length === 0) {
-      setError('Nothing came back for that list. Check the spelling and try again.')
+      // Total failure: say exactly what the server said instead of a generic
+      // line. Partial misses keep the per-word box below; nothing is retried
+      // silently — the user decides whether to press retry.
+      setError(
+        result.firstError
+          ? messageFor(result.firstError, 'Nothing came back for that list. Check the spelling and try again.')
+          : 'Nothing came back for that list. Check the spelling and try again.',
+      )
+    } else if (result.missed.length > 0 && result.firstError) {
+      setError(messageFor(result.firstError, 'Some words did not come back.'))
     }
   }
 
@@ -112,6 +163,8 @@ export function WordListPanel() {
       </p>
 
       <SelectField label="Model" value={model} options={MODEL_OPTIONS} onChange={setModel} />
+
+      <TargetSectionSelect value={targetSectionId} onChange={setTargetSectionId} />
 
       <div className="rounded-control border border-border bg-surface-2 p-3">
         <p className="muted-label">Prefer another model?</p>
@@ -149,7 +202,7 @@ export function WordListPanel() {
           <button
             type="button"
             className="btn btn-soft mt-2 w-full"
-            onClick={() => void run(failed)}
+            onClick={() => void run(failed, { append: true })}
           >
             <ArrowsClockwise size={16} />
             Retry failed words
@@ -159,7 +212,9 @@ export function WordListPanel() {
 
       {entries && entries.length > 0 && (
         <ReviewScreen
+          key={runId}
           input={{ entries, placements: {} }}
+          target={target}
           onImported={() => setText('')}
           onReset={reset}
         />

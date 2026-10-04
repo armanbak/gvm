@@ -12,6 +12,8 @@ OUTPUT RULES
 2. Write every German field in German and every Persian field in Persian script (Farsi, not Arabic letters such as ي or ك; use ی and ک). Never mix languages inside one field.
 3. If you are not sure about a fact (for example a plural or a Partizip II), do not guess. Set "needsReview": true on that word and explain in "reviewNote" (in English, one sentence).
 4. Keep the order of words as given in the input. Never skip a word and never add words that were not requested. Return the lemma exactly as given unless it has a spelling mistake; in that case correct it and mention it in "reviewNote".
+5. Answer at most 10 words per message. If more than 10 words are requested, answer only the first 10 in this message and write the remaining words as plain comma-separated text AFTER the JSON (never inside it) so the user can ask for them next.
+6. Never truncate the JSON: a complete valid object for fewer words is always better than a cut-off object for many. Every string must be closed, every bracket must match, and the final character of your answer's JSON part must be "}" (the document must parse as-is).
 
 PERSIAN MEANING RULES (the most important part)
 1. The Persian meaning must be exact, natural and in common modern Persian. Do not translate word by word and do not use a rare or literary Persian word when a common one exists.
@@ -69,7 +71,7 @@ JSON SCHEMA
 }
 
 SELF-CHECK BEFORE ANSWERING
-Verify silently: valid JSON; every word present and in order; exactly one main meaning per word; at least 2 examples per meaning; nouns have article and plural; verbs have mainVerb, praeteritum, partizipPerfekt, auxiliary; Persian uses ی and ک; Persian meanings are exact and "persianNote" is filled wherever the Persian word alone is not enough; examples alone teach the meaning.`
+Verify silently: valid JSON; every word present and in order; exactly one main meaning per word; at least 2 examples per meaning; nouns have article and plural; verbs have mainVerb, praeteritum, partizipPerfekt, auxiliary; "preposition" and "prepositionCase" are either both set or both null on every meaning; Persian uses ی and ک; Persian meanings are exact and "persianNote" is filled wherever the Persian word alone is not enough; examples alone teach the meaning.`
 
 export type AiTask =
   | 'generate'

@@ -233,6 +233,8 @@ export default function LibraryPage() {
         open={aiOpen}
         onOpenChange={setAiOpen}
         mode="save"
+        sectionIds={inSection ? [inSection] : []}
+        sectionName={section?.name}
         onSaved={() => {
           pages.reset()
           setSelected(new Set())

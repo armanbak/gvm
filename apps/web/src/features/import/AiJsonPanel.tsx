@@ -4,6 +4,7 @@ import { TextArea } from '../../components/ui/FormField'
 import { CopyPromptButton } from './CopyPromptButton'
 import { ErrorList } from './ErrorList'
 import { ReviewScreen } from './ReviewScreen'
+import { TargetSectionSelect, useTargetSection } from './TargetSectionSelect'
 
 /**
  * Paste whatever JSON a model produced. Both export shapes and the bare
@@ -13,16 +14,16 @@ export function AiJsonPanel() {
   const [text, setText] = useState('')
   const [input, setInput] = useState<ImportInput | null>(null)
   const [issues, setIssues] = useState<ParseIssue[]>([])
+  const { targetSectionId, setTargetSectionId, target } = useTargetSection()
+  // Every successful check replaces the review list (remount via key) so a
+  // re-checked paste never merges stale rows from the previous one.
+  const [runId, setRunId] = useState(0)
 
   function preview(): void {
     const result = parseImportInput(text)
-    if (!result.ok || !result.data) {
-      setInput(null)
-      setIssues(result.issues)
-      return
-    }
-    setIssues([])
-    setInput(result.data)
+    setIssues(result.issues)
+    setInput(result.ok ? (result.data ?? null) : null)
+    if (result.ok && result.data) setRunId((id) => id + 1)
   }
 
   function reset(): void {
@@ -30,6 +31,10 @@ export function AiJsonPanel() {
     setInput(null)
     setIssues([])
   }
+
+  const skippedWords = new Set(
+    issues.map((issue) => issue.word).filter((word) => word !== undefined),
+  ).size
 
   return (
     <div className="space-y-3">
@@ -48,6 +53,10 @@ export function AiJsonPanel() {
       >
         Check it
       </button>
+      <p className="text-sm text-muted">
+        Long lists break most models — about 10 words per paste works best, and words with
+        problems are skipped instead of rejecting everything.
+      </p>
 
       <div className="rounded-control border border-border bg-surface-2 p-3">
         <p className="muted-label">No model yet?</p>
@@ -58,12 +67,18 @@ export function AiJsonPanel() {
 
       <ErrorList issues={issues} />
 
+      <TargetSectionSelect value={targetSectionId} onChange={setTargetSectionId} />
+
       {input && (
         <>
           <p className="muted-label">
-            {input.entries.length} {input.entries.length === 1 ? 'word' : 'words'} recognised.
+            {input.entries.length} {input.entries.length === 1 ? 'word' : 'words'} recognised
+            {skippedWords > 0
+              ? ` · ${skippedWords} skipped below`
+              : ''}
+            .
           </p>
-          <ReviewScreen input={input} onImported={() => setText('')} onReset={reset} />
+          <ReviewScreen key={runId} input={input} target={target} onImported={() => setText('')} onReset={reset} />
         </>
       )}
     </div>

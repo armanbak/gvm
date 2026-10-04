@@ -16,7 +16,7 @@ run_worker_first = true
 binding = "DB"
 database_name = "wortschatz"
 # Replace with the id printed by `wrangler d1 create wortschatz` before deploying.
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "acc86c62-e4aa-4a43-ba83-1c4328930a67"
 # SQL migrations live in /migrations at the repository root.
 migrations_dir = "migrations"
 

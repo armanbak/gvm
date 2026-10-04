@@ -110,6 +110,60 @@ export const aiResponseSchema = z.object({ words: z.array(aiWordSchema).max(20) 
 export type AiResponse = z.infer<typeof aiResponseSchema>
 export type AiWord = z.infer<typeof aiWordSchema>
 
+/**
+ * Normalizes a German lemma for batch reconciliation: casefolded, collapsed
+ * whitespace, surrounding quotes/punctuation and a leading definite article
+ * stripped, plus a leading `sich ` tolerated both ways. The model is allowed
+ * to correct spelling and (with verbsToInfinitive) return the infinitive, so
+ * an exact string match cries wolf almost every time.
+ */
+export function normalizeGermanLemma(value: string): string {
+  let out = value.toLocaleLowerCase('de').trim().replace(/\s+/g, ' ')
+  out = out.replace(/^["'„“”'«»([]+/, '').replace(/["'„“”'«»()\].,;:!?]+$/, '')
+  out = out.replace(/^(der|die|das|den|dem|des)\s+/u, '')
+  return out.trim()
+}
+
+/**
+ * Which requested words genuinely did not come back. Count-aware (duplicate
+ * requests need duplicate answers) and rename-tolerant: when the model
+ * returned at least as many entries as requested, unmatched names are treated
+ * as corrections/infinitive conversions rather than misses, so a batch of 10
+ * that came back as 10 is never flagged. Only a true shortfall — or an
+ * unmatched name within a short batch — is reported, explicitly, for the user
+ * to retry by hand. No silent refetch happens here.
+ */
+export function findMissingWords(requested: string[], returnedLemmas: string[]): string[] {
+  if (requested.length === 0) return []
+  const available = new Map<string, number>()
+  for (const lemma of returnedLemmas) {
+    const key = normalizeGermanLemma(lemma)
+    available.set(key, (available.get(key) ?? 0) + 1)
+  }
+  const missing: string[] = []
+  for (const word of requested) {
+    const key = normalizeGermanLemma(word)
+    const left = available.get(key) ?? 0
+    if (left > 0) {
+      available.set(key, left - 1)
+      continue
+    }
+    // Tolerate a leading `sich ` either way (`sich beeilen` vs `beeilen`).
+    const alt = key.startsWith('sich ') ? key.slice(5) : `sich ${key}`
+    const altLeft = available.get(alt) ?? 0
+    if (altLeft > 0) {
+      available.set(alt, altLeft - 1)
+      continue
+    }
+    missing.push(word)
+  }
+  // Full-size answer with renamed lemmas (spelling fix, infinitive) counts as
+  // delivered: flagging it missed would loop forever on retry. Only report
+  // misses up to the actual shortfall so the message stays truthful.
+  if (returnedLemmas.length >= requested.length) return []
+  return missing.slice(0, Math.max(0, requested.length - returnedLemmas.length))
+}
+
 function normalizeCefr(value: string | null): CefrLevel | null {
   if (!value) return null
   const up = value.trim().toUpperCase()
@@ -246,6 +300,24 @@ export const aiRequestSchema = z
   .object({
     task: z.enum(AI_TASKS),
     model: z.string().max(80).optional(),
+    /**
+     * Bulk `generate` coordination: which word batch this request carries.
+     * The worker maps it onto a Gemini key slot
+     * (`(batchIndex + keyOffset) % keyCount`) so every batch in one import run
+     * uses a separate key (fixed round-robin, cycling when batches outnumber
+     * keys). Absent = legacy random pick, used by all single-word tasks and
+     * old clients.
+     */
+    batchIndex: z.number().int().min(0).max(1000).optional(),
+    batchCount: z.number().int().min(1).max(200).optional(),
+    /**
+     * Random per-run start offset picked by the browser. Without it every run
+     * would start at slot 0 and small imports would only ever use the first
+     * key; with it the load spreads across all keys over time while batches
+     * within one run still get consecutive (separate) slots. Explicit per
+     * click — never a silent retry.
+     */
+    keyOffset: z.number().int().min(0).max(1000000).optional(),
     words: z.array(z.string().min(1).max(120)).max(20).optional(),
     lemma: z.string().max(120).optional(),
     type: z.enum(WORD_TYPES).optional(),

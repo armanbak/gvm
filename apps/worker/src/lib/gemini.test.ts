@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { SYSTEM_PROMPT, taskBlock } from '@wortschatz/shared'
-import { pickKey, runGemini, type GeminiOptions } from './gemini'
+import { pickKey, pickKeyForSlot, runGemini, splitKeys, type GeminiOptions } from './gemini'
 
 const NOUN_ANSWER = {
   words: [
@@ -52,6 +52,22 @@ describe('pickKey', () => {
   })
 })
 
+describe('pickKeyForSlot', () => {
+  it('maps each batch to its own slot in fixed order, cycling when outnumbered', () => {
+    const secret = 'k0,k1,k2'
+    expect(pickKeyForSlot(secret, 0)).toBe('k0')
+    expect(pickKeyForSlot(secret, 1)).toBe('k1')
+    expect(pickKeyForSlot(secret, 2)).toBe('k2')
+    expect(pickKeyForSlot(secret, 3)).toBe('k0')
+    expect(pickKeyForSlot(secret, 4)).toBe('k1')
+  })
+
+  it('returns null without configured keys', () => {
+    expect(pickKeyForSlot(undefined, 0)).toBeNull()
+    expect(splitKeys(' , ')).toEqual([])
+  })
+})
+
 describe('runGemini', () => {
   it('reports a missing key before touching the network', async () => {
     const fetchImpl = responder(() => new Response('{}'))
@@ -94,6 +110,87 @@ describe('runGemini', () => {
     expect(body.systemInstruction.parts[0]?.text).toBe(SYSTEM_PROMPT)
     expect(JSON.stringify(body)).toContain('Create entries for these German words')
     expect(JSON.stringify(body)).toContain('responseSchema')
+  })
+
+  it('pins a batch index to its own key slot, cycling when outnumbered', async () => {
+    const success = () =>
+      new Response(
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text: JSON.stringify(NOUN_ANSWER) }] } }],
+        }),
+      )
+    const seen: string[] = []
+    const fetchImpl = responder((_, init) => {
+      seen.push(new Headers(init.headers).get('x-goog-api-key') ?? '')
+      return success()
+    })
+    for (const [slot, expected] of [
+      [0, 'k0'],
+      [1, 'k1'],
+      [2, 'k2'],
+      [3, 'k0'],
+    ] as const) {
+      seen.length = 0
+      const result = await runGemini(
+        options({ keys: 'k0,k1,k2', keyIndex: slot, fetchImpl }),
+      )
+      expect(result.ok).toBe(true)
+      expect(seen).toEqual([expected])
+    }
+  })
+
+  it('shifts slots by the run offset so small runs spread across keys', async () => {
+    const success = () =>
+      new Response(
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text: JSON.stringify(NOUN_ANSWER) }] } }],
+        }),
+      )
+    const seen: string[] = []
+    const fetchImpl = responder((_, init) => {
+      seen.push(new Headers(init.headers).get('x-goog-api-key') ?? '')
+      return success()
+    })
+    // Same batch index, different run offsets → different keys.
+    for (const [offset, expected] of [
+      [0, 'k0'],
+      [1, 'k1'],
+      [4, 'k1'],
+    ] as const) {
+      seen.length = 0
+      const result = await runGemini(
+        options({ keys: 'k0,k1,k2', keyIndex: 0, keyOffset: offset, fetchImpl }),
+      )
+      expect(result.ok).toBe(true)
+      expect(seen).toEqual([expected])
+    }
+  })
+
+  it('surfaces a quota failure without silently retrying another key', async () => {
+    const seen: string[] = []
+    const fetchImpl = responder((_, init) => {
+      seen.push(new Headers(init.headers).get('x-goog-api-key') ?? '')
+      return new Response('quota exceeded', { status: 429 })
+    })
+    const result = await runGemini(options({ keys: 'k0,k1', keyIndex: 0, fetchImpl }))
+    expect(result.ok).toBe(false)
+    expect(result.ok === false && result.error.kind).toBe('quota')
+    // One pinned key, one attempt: the user retries explicitly, never the server.
+    expect(seen).toEqual(['k0'])
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+  })
+
+  it('returns quota when the pinned key is exhausted and never retries other errors', async () => {
+    const quota = responder(() => new Response('quota exceeded', { status: 429 }))
+    const exhausted = await runGemini(options({ keys: 'k0,k1', keyIndex: 0, fetchImpl: quota }))
+    expect(exhausted.ok).toBe(false)
+    expect(exhausted.ok === false && exhausted.error.kind).toBe('quota')
+    expect(quota).toHaveBeenCalledTimes(1)
+
+    const malformed = responder(() => new Response('not json at all'))
+    const bad = await runGemini(options({ keys: 'k0,k1', keyIndex: 0, fetchImpl: malformed }))
+    expect(bad.ok === false && bad.error.kind).toBe('malformed')
+    expect(malformed).toHaveBeenCalledTimes(1)
   })
 
   it('never leaks the task text into the answer shape', async () => {

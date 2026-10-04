@@ -4,6 +4,7 @@ import { Provider } from 'react-redux'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiSlice } from '../api/apiSlice'
+import { scopeReducer } from '../scope/scopeSlice'
 import { settingsReducer } from '../settings/settingsSlice'
 import { aiEntry, jsonResponse, nounWord } from '../../test/words'
 import ImportPage from './ImportPage'
@@ -63,9 +64,14 @@ function activateTab(name: string): void {
   fireEvent.click(trigger)
 }
 
-function renderPage() {
+function renderPage(preloadedScope?: { scope: 'all' | 'category' | 'section'; id?: string }) {
   const store = configureStore({
-    reducer: { settings: settingsReducer, [apiSlice.reducerPath]: apiSlice.reducer },
+    reducer: {
+      settings: settingsReducer,
+      scope: scopeReducer,
+      [apiSlice.reducerPath]: apiSlice.reducer,
+    },
+    ...(preloadedScope ? { preloadedState: { scope: preloadedScope } } : {}),
     middleware: (getDefault) =>
       getDefault({ serializableCheck: false }).concat(apiSlice.middleware),
   })
@@ -214,10 +220,125 @@ describe('ImportPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Import 1 word' }))
 
     await waitFor(async () => expect(await postsTo('/api/import/commit')).toHaveLength(1))
-    const [body] = await postsTo('/api/import/commit')
-    expect(body).toMatchObject({
+    const [mergedBody] = await postsTo('/api/import/commit')
+    expect(mergedBody).toMatchObject({
       items: [{ placements: [{ category: 'Travel', section: 'Station' }] }],
     })
     expect(await screen.findByRole('dialog')).toHaveTextContent('1 added')
+  })
+
+  it('files a word list into the picked section on import', async () => {
+    fetchMock.mockImplementation((input) => {
+      const request = input instanceof Request ? input : new Request(String(input))
+      if (request.url.includes('/api/ai')) return Promise.resolve(jsonResponse({ words: [ENTRY] }))
+      if (request.method === 'POST' && request.url.includes('/api/import/commit')) {
+        return Promise.resolve(jsonResponse(COMMIT_RESULT))
+      }
+      if (request.url.includes('/api/categories')) {
+        return Promise.resolve(
+          jsonResponse({
+            categories: [{ id: 'c1', name: 'Travel', color: 'teal', sortOrder: 0 }],
+          }),
+        )
+      }
+      if (request.url.includes('/api/sections')) {
+        return Promise.resolve(
+          jsonResponse({
+            sections: [{ id: 's1', categoryId: 'c1', name: 'Station', sortOrder: 0 }],
+          }),
+        )
+      }
+      return Promise.resolve(jsonResponse({ words: [], categories: [], sections: [] }))
+    })
+    renderPage()
+    activateTab('Word list')
+
+    fireEvent.change(await screen.findByLabelText('File into section'), {
+      target: { value: 's1' },
+    })
+    fireEvent.change(screen.getByLabelText('German words'), { target: { value: 'Bahnhof' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Fill them in with AI' }))
+
+    expect(await screen.findByText('1 of 1 word will be imported')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Import 1 word' }))
+
+    await waitFor(async () => expect(await postsTo('/api/import/commit')).toHaveLength(1))
+    const [body] = await postsTo('/api/import/commit')
+    expect(body).toMatchObject({ target: { sectionId: 's1' } })
+  })
+
+  it('defaults the word list target to the browsed section', async () => {
+    fetchMock.mockImplementation((input) => {
+      const request = input instanceof Request ? input : new Request(String(input))
+      if (request.url.includes('/api/ai')) return Promise.resolve(jsonResponse({ words: [ENTRY] }))
+      if (request.method === 'POST' && request.url.includes('/api/import/commit')) {
+        return Promise.resolve(jsonResponse(COMMIT_RESULT))
+      }
+      if (request.url.includes('/api/categories')) {
+        return Promise.resolve(
+          jsonResponse({
+            categories: [{ id: 'c1', name: 'Travel', color: 'teal', sortOrder: 0 }],
+          }),
+        )
+      }
+      if (request.url.includes('/api/sections')) {
+        return Promise.resolve(
+          jsonResponse({
+            sections: [{ id: 's1', categoryId: 'c1', name: 'Station', sortOrder: 0 }],
+          }),
+        )
+      }
+      return Promise.resolve(jsonResponse({ words: [], categories: [], sections: [] }))
+    })
+    renderPage({ scope: 'section', id: 's1' })
+    activateTab('Word list')
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('File into section') as HTMLSelectElement).toHaveValue('s1'),
+    )
+    fireEvent.change(screen.getByLabelText('German words'), { target: { value: 'Bahnhof' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Fill them in with AI' }))
+
+    expect(await screen.findByText('1 of 1 word will be imported')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Import 1 word' }))
+
+    await waitFor(async () => expect(await postsTo('/api/import/commit')).toHaveLength(1))
+    const [body] = await postsTo('/api/import/commit')
+    expect(body).toMatchObject({ target: { sectionId: 's1' } })
+  })
+
+  it('keeps retried words in review and commits them all', async () => {
+    fetchMock.mockImplementation(async (input) => {
+      const request = input instanceof Request ? input : new Request(String(input))
+      if (request.url.includes('/api/ai')) {
+        // Partial: only the first word of each batch comes back.
+        const body = (await bodyOf(request)) as { words?: string[] }
+        const first = body.words?.[0] ?? 'Bahnhof'
+        return Promise.resolve(jsonResponse({ words: [aiEntry({ lemma: first })] }))
+      }
+      if (request.method === 'POST' && request.url.includes('/api/import/commit')) {
+        return Promise.resolve(jsonResponse(COMMIT_RESULT))
+      }
+      return Promise.resolve(jsonResponse({ words: [], categories: [], sections: [] }))
+    })
+    renderPage()
+    activateTab('Word list')
+
+    const twelve = Array.from({ length: 12 }, (_, i) => `wort${i + 1}`)
+    fireEvent.change(screen.getByLabelText('German words'), { target: { value: twelve.join('\n') } })
+    fireEvent.click(screen.getByRole('button', { name: 'Fill them in with AI' }))
+
+    expect(await screen.findByText('10 words did not come back.')).toBeInTheDocument()
+    expect(await screen.findByText('2 of 2 words will be imported')).toBeInTheDocument()
+
+    // Retry appends: earlier words stay, the retried one joins them.
+    fireEvent.click(screen.getByRole('button', { name: 'Retry failed words' }))
+    await waitFor(async () => expect((await postsTo('/api/ai')).length).toBe(3))
+    expect(await screen.findByText('3 of 3 words will be imported')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Import 3 words' }))
+    await waitFor(async () => expect(await postsTo('/api/import/commit')).toHaveLength(1))
+    const [commit] = await postsTo('/api/import/commit')
+    expect((commit as { items: unknown[] }).items).toHaveLength(3)
   })
 })

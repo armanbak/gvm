@@ -1,4 +1,9 @@
 # Copy this file to `.dev.vars` for local development.
-# Comma-separated list of Gemini API keys. The worker picks one uniformly at random
-# per request and never exposes it to the browser.
+# Comma-separated list of Gemini API keys. Bulk imports (word list / Add with
+# AI) use one key per 10-word batch in fixed round-robin order, cycling when
+# batches outnumber keys; each run starts at a random offset so small imports
+# spread across all keys instead of always hitting the first one. One pinned
+# key per batch, no silent retry — a quota error surfaces so you retry it
+# explicitly. Single-word tasks keep a random pick.
+# Keys are never exposed to the browser.
 GEMINI_API_KEYS=AIzaSy...example-key-1,AIzaSy...example-key-2
