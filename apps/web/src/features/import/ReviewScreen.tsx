@@ -2,16 +2,20 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import * as Dialog from '@radix-ui/react-dialog'
 import { CheckCircle, WarningCircle } from '@phosphor-icons/react'
-import type { CommitResult, ImportChoice, ExportEntry, ImportInput, ImportTarget } from '@wortschatz/shared'
-import { messageFor } from '../account/apiError'
+import type { CommitResult, ImportChoice, ExportEntry, ImportInput, ImportPlacement, ImportTarget } from '@wortschatz/shared'
+import { entryKey, exportEntrySchema } from '@wortschatz/shared'
+import { isMissingSectionError, messageFor } from '../account/apiError'
 import { useImportCommitMutation, useListExistingWordsQuery } from '../api/apiSlice'
 import { EditEntryDialog } from './EditEntryDialog'
 import { DUPLICATE_CHOICES, ReviewRowItem } from './ReviewRow'
 import {
   buildRows,
   existingCount,
+  mergePlacements,
   mergeReviewRows,
+  movePlacements,
   pendingCount,
+  pendingRows,
   refreshEntry,
   setAllSelected,
   setChoice,
@@ -51,6 +55,12 @@ export function ReviewScreen({ input, target, onImported, onReset }: ReviewScree
   const [editKey, setEditKey] = useState<string | null>(null)
   const [result, setResult] = useState<CommitResult | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [targetGone, setTargetGone] = useState(false)
+  // Working copy of folder placements: regenerates and edits re-derive row
+  // keys, so lookups must follow the new keys or words land library-only.
+  const [placements, setPlacements] = useState<Record<string, ImportPlacement[]>>(
+    () => input.placements,
+  )
 
   const ready = existing.isSuccess || Boolean(existing.error)
   const existingWords = existing.data?.words ?? []
@@ -61,6 +71,7 @@ export function ReviewScreen({ input, target, onImported, onReset }: ReviewScree
     setRows((prev) =>
       prev === null ? buildRows(input.entries, existingWords) : mergeReviewRows(prev, input.entries, existingWords),
     )
+    setPlacements((prev) => mergePlacements(prev, input.placements))
   }, [ready, input, existing.data])
 
   const chosen = rows ? pendingCount(rows) : 0
@@ -76,16 +87,63 @@ export function ReviewScreen({ input, target, onImported, onReset }: ReviewScree
   async function run(): Promise<void> {
     if (!rows || chosen === 0) return
     setError(null)
+    setTargetGone(false)
+    // Edits happen free-text: catch broken rows here with their names instead
+    // of letting one empty field fail the whole atomic commit opaquely.
+    const pending = rows.filter((row) => row.selected && row.choice !== 'skip')
+    const broken = pending.flatMap((row) => {
+      const parsed = exportEntrySchema.safeParse(row.entry)
+      if (parsed.success) return []
+      const reason = parsed.error.issues[0]?.message ?? 'This entry is invalid.'
+      return [`${row.entry.lemma || 'Untitled'}: ${reason}`]
+    })
+    if (broken.length > 0) {
+      setError(
+        `Fix ${broken.length === 1 ? 'this word' : 'these words'} before importing: ${broken.slice(0, 3).join(' · ')}${broken.length > 3 ? ' · …' : ''}`,
+      )
+      return
+    }
+    const items = toItems(rows, placements)
     try {
       const written = await commit({
-        items: toItems(rows, input.placements),
+        items,
         ...(target ? { target } : {}),
       }).unwrap()
       setResult(written)
       onImported()
     } catch (err) {
-      setError(messageFor(err, 'Those words could not be saved.'))
+      // The target section vanished mid-flight: commit library-only instead
+      // of failing the whole import, and say so explicitly.
+      if (target && isMissingSectionError(err)) {
+        try {
+          const written = await commit({ items }).unwrap()
+          setResult(written)
+          setTargetGone(true)
+          onImported()
+          return
+        } catch {
+          // Fall through to the regular error below.
+        }
+      }
+      setError(messageWithIssues(err, 'Those words could not be saved.'))
     }
+  }
+
+  /** Turns server issue paths (`items.3.…`) back into the row names the user sees. */
+  function messageWithIssues(err: unknown, fallback: string): string {
+    const data = (err as { data?: Record<string, unknown> }).data
+    const issues = Array.isArray(data?.['issues'])
+      ? (data?.['issues'] as { path?: unknown; message?: unknown }[])
+      : []
+    if (issues.length === 0 || !rows) return messageFor(err, fallback)
+    const pending = pendingRows(rows)
+    const named = issues.slice(0, 3).map((issue) => {
+      const message = typeof issue.message === 'string' ? issue.message : 'Invalid entry.'
+      const match = typeof issue.path === 'string' ? /items\.(\d+)/.exec(issue.path) : null
+      const entry = match ? pending[Number(match[1])]?.entry : undefined
+      return entry ? `${entry.lemma || 'Untitled'}: ${message}` : message
+    })
+    return `Import failed: ${named.join(' · ')}${issues.length > 3 ? ' · …' : ''}`
   }
 
   const editing = rows?.find((row) => row.key === editKey)?.entry ?? null
@@ -150,9 +208,10 @@ export function ReviewScreen({ input, target, onImported, onReset }: ReviewScree
             row={row}
             onSelected={(selected) => setRows(setSelected(rows, row.key, selected))}
             onChoice={(choice: ImportChoice) => setRows(setChoice(rows, row.key, choice))}
-            onEntry={(entry: ExportEntry) =>
+            onEntry={(entry: ExportEntry) => {
               setRows(refreshEntry(rows, row.key, entry, existingWords))
-            }
+              setPlacements((prev) => movePlacements(prev, row.key, entryKey(entry)))
+            }}
             onEdit={() => setEditKey(row.key)}
           />
         ))}
@@ -187,7 +246,10 @@ export function ReviewScreen({ input, target, onImported, onReset }: ReviewScree
           if (!open) setEditKey(null)
         }}
         onSave={(entry) => {
-          if (editKey) setRows(refreshEntry(rows, editKey, entry, existingWords))
+          if (editKey) {
+            setRows(refreshEntry(rows, editKey, entry, existingWords))
+            setPlacements((prev) => movePlacements(prev, editKey, entryKey(entry)))
+          }
           setEditKey(null)
         }}
       />
@@ -201,6 +263,11 @@ export function ReviewScreen({ input, target, onImported, onReset }: ReviewScree
               <CheckCircle size={18} className="mt-0.5 shrink-0 text-success" />
               <span>{result ? countLine(result) : ''}</span>
             </Dialog.Description>
+            {targetGone && (
+              <p className="mt-2 text-base text-muted">
+                The target section no longer exists, so the words went to your library only.
+              </p>
+            )}
             <div className="mt-5 flex flex-wrap gap-2">
               {result?.sectionId && (
                 <button

@@ -1,6 +1,6 @@
 import { WarningCircle } from '@phosphor-icons/react'
 import { WORD_TYPE_LABELS, type AiWord } from '@wortschatz/shared'
-import { articleClass } from '../../lib/article'
+import { articleClass, displayLemma } from '../../lib/article'
 import { aiMeanings, MeaningsList } from '../words/MeaningsList'
 
 interface AiResultsProps {
@@ -14,7 +14,7 @@ interface AiResultsProps {
 /** One generated entry: what it is, what it means, and anything to double-check. */
 export function AiResults({ words, selectable, selected, onSelect }: AiResultsProps) {
   return (
-    <ul className="mt-4 space-y-3" role={selectable ? 'radiogroup' : 'list'}>
+    <ul className="mt-4 space-y-3" role={selectable ? 'radiogroup' : 'list'} data-selectable>
       {words.map((word, index) => {
         const card = (
           <>
@@ -24,14 +24,14 @@ export function AiResults({ words, selectable, selected, onSelect }: AiResultsPr
                   {word.details.article}
                 </span>
               )}
-              <span className="text-lg font-bold">{word.lemma}</span>
+              <span className="text-lg font-bold">{displayLemma(word.lemma, word.type)}</span>
               <span className="chip border border-border text-xs">
                 {WORD_TYPE_LABELS[word.type]}
               </span>
               {word.cefrLevel && <span className="muted-label">{word.cefrLevel}</span>}
             </p>
             <div className="mt-2 min-w-0">
-              <MeaningsList meanings={aiMeanings(word)} showPersian lemma={word.lemma} />
+              <MeaningsList meanings={aiMeanings(word)} showPersian lemma={displayLemma(word.lemma, word.type)} />
             </div>
             {word.needsReview && word.reviewNote && (
               <p className="mt-2 flex items-start gap-2 rounded-control bg-amber-500/10 px-2 py-1.5 text-sm text-amber-700 dark:text-amber-400">

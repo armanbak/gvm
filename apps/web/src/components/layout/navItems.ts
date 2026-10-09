@@ -1,10 +1,10 @@
 import {
   Books,
+  ChalkboardTeacher,
   Flask,
-  GearSix,
+  Folders,
   GraduationCap,
-  ListChecks,
-  Question,
+  TrayArrowDown,
   type IconProps,
 } from '@phosphor-icons/react'
 import type { ComponentType } from 'react'
@@ -20,8 +20,8 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { to: '/library', label: 'Library', icon: Books },
   { to: '/learn', label: 'Learn', icon: GraduationCap },
-  { to: '/quiz', label: 'Quiz', icon: Question },
-  { to: '/verbs', label: 'Verbs', icon: ListChecks },
   { to: '/lab', label: 'Lab', icon: Flask },
-  { to: '/settings', label: 'Settings', icon: GearSix },
+  { to: '/review', label: 'Text Check', icon: ChalkboardTeacher, end: true },
+  { to: '/categories', label: 'Categories', icon: Folders },
+  { to: '/import', label: 'Import', icon: TrayArrowDown },
 ]

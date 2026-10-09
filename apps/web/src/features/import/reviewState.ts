@@ -1,4 +1,11 @@
-import { entryKey, type ExportEntry, type ImportChoice, type ImportItem } from '@wortschatz/shared'
+import {
+  dedupePlacements,
+  entryKey,
+  type ExportEntry,
+  type ImportChoice,
+  type ImportItem,
+  type ImportPlacement,
+} from '@wortschatz/shared'
 
 /** One line of the review list: what it is, whether to take it, and how. */
 export interface ReviewRow {
@@ -63,8 +70,9 @@ export function mergeReviewRows(
 /**
  * Applies a regenerated/proof-read entry to one row and re-derives its key and
  * duplicate status. The row keeps its checkbox; the duplicate choice is kept
- * when still applicable, otherwise reset (new word → `add`, new duplicate →
- * `skip`). Explicit per-row action — never touches other rows.
+ * only when it still points at the same library word. A re-collision with a
+ * *different* library word resets to `skip` so a stale `replace` can never
+ * hit the wrong word — the user re-chooses explicitly.
  */
 export function refreshEntry(
   rows: ReviewRow[],
@@ -77,7 +85,15 @@ export function refreshEntry(
     if (row.key !== oldKey) return row
     const key = entryKey(entry)
     const existingId = known.get(key)
-    const choice = existingId ? (row.choice === 'add' ? 'skip' : row.choice) : 'add'
+    // Same library word: keep the user's choice. New or different duplicate:
+    // park on `skip` so a stale `replace` can never hit the wrong word.
+    const choice: ImportChoice = !existingId
+      ? 'add'
+      : existingId === row.existingId
+        ? row.choice === 'add'
+          ? 'skip'
+          : row.choice
+        : 'skip'
     return {
       ...row,
       key,
@@ -86,6 +102,37 @@ export function refreshEntry(
       ...(existingId ? { existingId } : { existingId: undefined }),
     }
   })
+}
+
+/**
+ * Carries a row's folder placements to its new key after a regenerate/edit
+ * changed the lemma, type or article. Without this the commit looks the
+ * placements up under a key that no longer exists and the word silently
+ * lands library-only.
+ */
+export function movePlacements(
+  placements: Record<string, ImportPlacement[]>,
+  oldKey: string,
+  newKey: string,
+): Record<string, ImportPlacement[]> {
+  if (oldKey === newKey || !(oldKey in placements)) return placements
+  const { [oldKey]: moved, ...rest } = placements
+  return {
+    ...rest,
+    [newKey]: dedupePlacements([...(rest[newKey] ?? []), ...(moved ?? [])]),
+  }
+}
+
+/** Folds freshly parsed placements into the review's working copy. */
+export function mergePlacements(
+  prev: Record<string, ImportPlacement[]>,
+  next: Record<string, ImportPlacement[]>,
+): Record<string, ImportPlacement[]> {
+  const out = { ...prev }
+  for (const [key, value] of Object.entries(next)) {
+    out[key] = dedupePlacements([...(out[key] ?? []), ...value])
+  }
+  return out
 }
 
 /** Rows that will actually be written: checked, and not set to Skip. */

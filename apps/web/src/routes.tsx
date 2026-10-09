@@ -4,10 +4,9 @@ import { AppShell } from './components/layout/AppShell'
 import { PageFallback } from './components/layout/PageFallback'
 
 const LibraryPage = lazy(() => import('./features/words/LibraryPage'))
-const LearnPage = lazy(() => import('./features/learn/LearnPage'))
-const QuizPage = lazy(() => import('./features/quiz/QuizPage'))
-const VerbGroupsPage = lazy(() => import('./features/words/VerbGroupsPage'))
+const LearnTabs = lazy(() => import('./features/learn/LearnTabs'))
 const LabPage = lazy(() => import('./features/lab/LabPage'))
+const ReviewPage = lazy(() => import('./features/review/ReviewPage'))
 const WordEditorPage = lazy(() => import('./features/words/WordEditorPage'))
 const CategoriesPage = lazy(() => import('./features/categories/CategoriesPage'))
 const SettingsPage = lazy(() => import('./features/settings/SettingsPage'))
@@ -25,10 +24,12 @@ export const router = createBrowserRouter(
         { path: 'words/new', element: <WordEditorPage /> },
         { path: 'words/:wordId', element: <WordEditorPage /> },
         { path: 'categories', element: <CategoriesPage /> },
-        { path: 'learn', element: <LearnPage /> },
-        { path: 'quiz', element: <QuizPage /> },
-        { path: 'verbs', element: <VerbGroupsPage /> },
+        { path: 'learn', element: <LearnTabs /> },
+        // Old destinations live on as redirects into the matching Learn tab.
+        { path: 'quiz', element: <Navigate to="/learn?tab=quiz" replace /> },
+        { path: 'verbs', element: <Navigate to="/learn?tab=verbs" replace /> },
         { path: 'lab', element: <LabPage /> },
+        { path: 'review', element: <ReviewPage /> },
         { path: 'import', element: <ImportPage /> },
         { path: 'settings', element: <SettingsPage /> },
       ],

@@ -35,7 +35,7 @@ async function commitItems(): Promise<ImportItem[]> {
   return ((await bodyOf(request)) as { items: ImportItem[] }).items
 }
 
-function renderScreen(input: ImportInput) {
+function renderScreen(input: ImportInput, target?: { sectionId: string }) {
   const store = configureStore({
     reducer: { settings: settingsReducer, [apiSlice.reducerPath]: apiSlice.reducer },
     middleware: (getDefault) =>
@@ -44,7 +44,7 @@ function renderScreen(input: ImportInput) {
   render(
     <Provider store={store}>
       <MemoryRouter>
-        <ReviewScreen input={input} onImported={() => {}} onReset={() => {}} />
+        <ReviewScreen input={input} target={target} onImported={() => {}} onReset={() => {}} />
       </MemoryRouter>
     </Provider>,
   )
@@ -126,6 +126,48 @@ describe('ReviewScreen', () => {
 
     await waitFor(async () => expect(await commitItems()).toHaveLength(1))
     expect((await commitItems())[0]!.entry.meanings[0]!.persian).toBe('ایستگاه قطار')
+  })
+
+  it('blocks import when an edit empties a required field, naming the word', async () => {
+    renderScreen(inputOf([aiEntry()]))
+
+    const meaning = await screen.findByLabelText('Main meaning for Bahnhof')
+    fireEvent.change(meaning, { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Import 1 word' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Bahnhof')
+    const commits = fetchMock.mock.calls.filter(([input, init]) => {
+      const request = input instanceof Request ? input : new Request(String(input), init)
+      return request.method === 'POST' && request.url.includes('/api/import/commit')
+    })
+    expect(commits).toHaveLength(0)
+  })
+
+  it('maps server issue paths back to row names', async () => {    fetchMock.mockImplementation((input) => {
+      const request = input instanceof Request ? input : new Request(String(input))
+      if (request.url.includes('/api/import/existing')) {
+        return Promise.resolve(jsonResponse({ words: [] }))
+      }
+      if (request.url.includes('/api/import/commit')) {
+        return Promise.resolve(
+          jsonResponse(
+            {
+              error: 'Some fields are invalid.',
+              code: 'bad_request',
+              issues: [{ path: 'items.0.entry.meanings', message: 'Exactly one main meaning.' }],
+            },
+            400,
+          ),
+        )
+      }
+      return Promise.resolve(jsonResponse({}))
+    })
+    renderScreen(inputOf([aiEntry()]))
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Import 1 word' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Bahnhof')
+    expect(alert).toHaveTextContent('Exactly one main meaning.')
   })
 
   it('warns when the model was unsure about a word', async () => {
@@ -214,5 +256,47 @@ describe('ReviewScreen', () => {
     expect(details[0]).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByText('Plural: Bahnhöfe')).toBeInTheDocument()
     expect(screen.getByText('— Wo Züge halten.')).toBeInTheDocument()
+  })
+
+  it('imports library-only with a notice when the target section is gone', async () => {
+    let commits = 0
+    fetchMock.mockImplementation((input) => {
+      const request = input instanceof Request ? input : new Request(String(input))
+      if (request.url.includes('/api/import/existing')) {
+        return Promise.resolve(jsonResponse({ words: [] }))
+      }
+      if (request.url.includes('/api/import/commit')) {
+        commits += 1
+        if (commits === 1) {
+          return Promise.resolve(
+            jsonResponse(
+              { error: 'That section no longer exists.', code: 'not_found' },
+              404,
+            ),
+          )
+        }
+        return Promise.resolve(jsonResponse(COMMIT_RESULT))
+      }
+      return Promise.resolve(jsonResponse({}))
+    })
+    renderScreen(inputOf([aiEntry()]), { sectionId: 's-gone' })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Import 1 word' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('1 added')
+    expect(dialog).toHaveTextContent('no longer exists')
+    // The retry went out without the dead target.
+    await waitFor(async () => {
+      const bodies: unknown[] = []
+      for (const [input, init] of fetchMock.mock.calls) {
+        const request = input instanceof Request ? input : new Request(String(input), init)
+        if (request.method === 'POST' && request.url.includes('/api/import/commit')) {
+          bodies.push(await bodyOf(request))
+        }
+      }
+      expect(bodies).toHaveLength(2)
+      expect(bodies[0]).toMatchObject({ target: { sectionId: 's-gone' } })
+      expect(bodies[1]).not.toMatchObject({ target: expect.anything() })
+    })
   })
 })

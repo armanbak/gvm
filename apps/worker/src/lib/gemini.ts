@@ -1,22 +1,45 @@
 import {
-  aiResponseSchema,
+  aiGrammarResponseSchema,
+  aiInvalidWordSchema,
+  aiResponseSchemaFor,
+  aiReviewResponseSchema,
+  aiWordSchemaFor,
   DEFAULT_MODEL_ID,
   geminiResponseSchema,
+  geminiSchemaFrom,
   isModelId,
   mapGeminiError,
-  SYSTEM_PROMPT,
+  salvageGrammar,
+  salvageReview,
+  stripJsonFences,
+  systemPromptFor,
   taskBlock,
   type AiErrorInfo,
+  type AiGrammarInvalid,
+  type AiGrammarResponse,
+  type AiInvalidWord,
   type AiResponse,
+  type AiReviewInvalid,
+  type AiReviewResponse,
+  type AiSlot,
   type AiTask,
+  type AiWord,
   type TaskParams,
 } from '@wortschatz/shared'
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models'
 /** One attempt, no retries: a hung call must free the isolate, not stall it. */
 const TIMEOUT_MS = 45_000
+/** Vision + structured review answers are bigger: they get their own budget. */
+const REVIEW_TIMEOUT_MS = 60_000
+/** The wire schema caps answers at 20 words; extras are reported, not parsed. */
+const MAX_RESPONSE_WORDS = 20
 
-export type GeminiResult = { ok: true; data: AiResponse } | { ok: false; error: AiErrorInfo }
+export type GeminiResult =
+  | { ok: true; data: AiResponse; invalid: AiInvalidWord[]; slot: AiSlot }
+  | { ok: true; data: AiReviewResponse; invalid: AiReviewInvalid[]; slot: AiSlot }
+  | { ok: true; data: AiGrammarResponse; invalid: AiGrammarInvalid[]; slot: AiSlot }
+  | { ok: false; error: AiErrorInfo; slot?: AiSlot }
 
 export interface GeminiOptions {
   keys?: string
@@ -59,6 +82,19 @@ export function pickKey(secret: string | undefined): string | null {
   return keys[Math.floor(Math.random() * keys.length)] ?? null
 }
 
+/**
+ * Quota exhaustion or a key-specific auth rejection: worth trying the next
+ * key. Anything else (validation, timeout, network) fails the batch at once.
+ * Every attempt is disclosed via `tried` — never a silent retry.
+ */
+function isFailoverError(error: AiErrorInfo): boolean {
+  if (error.kind === 'quota') return true
+  return (
+    error.kind === 'client' &&
+    (error.geminiStatus === 'PERMISSION_DENIED' || error.geminiStatus === 'UNAUTHENTICATED')
+  )
+}
+
 /** Sends one task to Gemini and returns either a validated answer or a message. */
 export async function runGemini(options: GeminiOptions): Promise<GeminiResult> {
   const keys = splitKeys(options.keys)
@@ -72,21 +108,43 @@ export async function runGemini(options: GeminiOptions): Promise<GeminiResult> {
   // Batched bulk generate pins each batch to its own slot (fixed round-robin,
   // cycling via modulo, starting from the run's random offset).
   // Everything else keeps the random pick.
-  // One pinned key, one attempt, no silent failover: a quota/auth failure is
-  // surfaced so the user explicitly retries — never retried behind their back.
+  // On quota/key-auth failure the next unused keys are tried in order and
+  // every attempt is disclosed — an explicit, visible failover, never silent.
   const batched =
     typeof options.keyIndex === 'number' && Number.isInteger(options.keyIndex) && options.keyIndex >= 0
   const offset =
     typeof options.keyOffset === 'number' && Number.isInteger(options.keyOffset) && options.keyOffset >= 0
       ? options.keyOffset
       : 0
-  const key = batched
-    ? (keys[(((options.keyIndex as number) + offset) % keys.length + keys.length) % keys.length] ??
-      null)
-    : pickKey(options.keys)
-  if (!key) return { ok: false, error: mapGeminiError({ noKeys: true }) }
+  const startSlot = batched
+    ? ((((options.keyIndex as number) + offset) % keys.length) + keys.length) % keys.length
+    : Math.floor(Math.random() * keys.length)
+  // Batched quota/auth failures walk the remaining keys; unbatched single
+  // calls keep the historic single-attempt behaviour.
+  const attempts = batched ? keys.length : 1
 
-  return attemptGemini(key, options, model)
+  const tried: number[] = []
+  let lastError: AiErrorInfo | null = null
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    const slot = (startSlot + attempt) % keys.length
+    tried.push(slot)
+    const key = keys[slot]
+    if (!key) break
+    const result = await attemptGemini(key, options, model)
+    const info: AiSlot = { index: slot, count: keys.length, tried: [...tried] }
+    if (result.ok) return { ...result, slot: info }
+    lastError = result.error
+    if (!batched || !isFailoverError(result.error)) {
+      return { ok: false, error: result.error, slot: info }
+    }
+  }
+  return {
+    ok: false,
+    error: lastError ?? mapGeminiError({ noKeys: true }),
+    ...(tried.length > 0
+      ? { slot: { index: tried[tried.length - 1]!, count: keys.length, tried } }
+      : {}),
+  }
 }
 
 /** One key, one attempt: a hung call must free the isolate, not stall it. */
@@ -94,9 +152,17 @@ async function attemptGemini(
   key: string,
   options: GeminiOptions,
   model: string,
-): Promise<GeminiResult> {
+): Promise<
+  | { ok: true; data: AiResponse; invalid: AiInvalidWord[] }
+  | { ok: true; data: AiReviewResponse; invalid: AiReviewInvalid[] }
+  | { ok: true; data: AiGrammarResponse; invalid: AiGrammarInvalid[] }
+  | { ok: false; error: AiErrorInfo }
+> {
+  const isReview = options.task === 'review_text'
+  const isGrammar = options.task === 'explain_grammar'
+  const isStructured = isReview || isGrammar
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
+  const timer = setTimeout(() => controller.abort(), isStructured ? REVIEW_TIMEOUT_MS : TIMEOUT_MS)
   const fetchImpl = options.fetchImpl ?? fetch
 
   let response: Response
@@ -105,11 +171,15 @@ async function attemptGemini(
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-        contents: [{ role: 'user', parts: [{ text: taskBlock(options.task, options.params) }] }],
+        systemInstruction: { parts: [{ text: systemPromptFor(options.task) }] },
+        contents: buildContents(options.task, options.params),
         generationConfig: {
           responseMimeType: 'application/json',
-          responseSchema: geminiResponseSchema(),
+          responseSchema: isReview
+            ? geminiSchemaFrom(aiReviewResponseSchema)
+            : isGrammar
+              ? geminiSchemaFrom(aiGrammarResponseSchema)
+              : geminiResponseSchema(),
         },
       }),
       signal: controller.signal,
@@ -133,9 +203,115 @@ async function attemptGemini(
   const text = body ? extractText(body) : null
   if (text === null) return { ok: false, error: mapGeminiError({ malformed: true }) }
 
-  const parsed = aiResponseSchema.safeParse(safeJson(text))
-  if (!parsed.success) return { ok: false, error: mapGeminiError({ malformed: true }) }
-  return { ok: true, data: parsed.data }
+  // Models wrap answers in fences/prose despite Rule 1 — same tolerance as the
+  // manual-paste path. Truncation (no closing brace) gets its own message so
+  // the retry hint (fewer words per request) is actionable.
+  const unfenced = stripJsonFences(text)
+  const json = safeJson(unfenced)
+  if (json === null) {
+    if (!/[}\]]\s*$/.test(unfenced.trim())) {
+      return {
+        ok: false,
+        error: {
+          ...mapGeminiError({ malformed: true }),
+          message: isReview
+            ? 'The AI answer was cut off. Try a shorter text or a smaller photo.'
+            : isGrammar
+              ? 'The AI answer was cut off. Try again with a shorter topic.'
+              : 'The AI answer was cut off. Retry with fewer words per request.',
+        },
+      }
+    }
+    return { ok: false, error: mapGeminiError({ malformed: true }) }
+  }
+
+  if (isReview) {
+    // A review stands or falls on its grade and corrected text; single
+    // findings are salvaged one by one instead of failing the whole review.
+    const salvaged = salvageReview(json)
+    if (salvaged) return { ok: true, data: salvaged.review, invalid: salvaged.invalid }
+    return { ok: false, error: mapGeminiError({ malformed: true }) }
+  }
+
+  if (isGrammar) {
+    // A grammar answer stands on its title and simple explanation; single
+    // examples and quiz questions are salvaged one by one instead of
+    // failing the whole explanation.
+    const salvaged = salvageGrammar(json)
+    if (salvaged) return { ok: true, data: salvaged.grammar, invalid: salvaged.invalid }
+    return { ok: false, error: mapGeminiError({ malformed: true }) }
+  }
+
+  const parsed = aiResponseSchemaFor(options.params.flexibleFields !== false).safeParse(json)
+  if (parsed.success) return { ok: true, data: parsed.data, invalid: [] }
+
+  // One broken entry must not poison its nine siblings: keep every word that
+  // validates and report exactly which positions failed and why.
+  const salvaged = salvageWords(json, options.params.flexibleFields !== false)
+  if (salvaged && salvaged.words.length > 0) {
+    return { ok: true, data: { words: salvaged.words }, invalid: salvaged.invalid }
+  }
+  return { ok: false, error: mapGeminiError({ malformed: true }) }
+}
+
+/**
+ * One user turn: the instruction text first, then the photo (if any) as
+ * inline data. The model is told in the task block which source to read, so
+ * the parts never need to explain themselves.
+ */
+function buildContents(
+  task: AiTask,
+  params: TaskParams,
+): { role: string; parts: Record<string, unknown>[] }[] {
+  const image = task === 'review_text' ? params.image : undefined
+  const text = taskBlock(task, {
+    ...params,
+    hasImage: params.hasImage ?? image !== undefined,
+  })
+  const parts: Record<string, unknown>[] = [{ text }]
+  if (image) {
+    parts.push({ inlineData: { mimeType: image.mimeType, data: image.data } })
+  }
+  return [{ role: 'user', parts }]
+}
+
+/**
+ * Validates each model entry on its own. Returns null when the payload is not
+ * a word list at all; otherwise the valid words plus one report per rejected
+ * position (capped at the wire maximum).
+ */
+function salvageWords(
+  raw: unknown,
+  flexible: boolean,
+): { words: AiWord[]; invalid: AiInvalidWord[] } | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const list = (raw as { words?: unknown }).words
+  if (!Array.isArray(list)) return null
+  const words: AiWord[] = []
+  const invalid: AiInvalidWord[] = []
+  const schema = aiWordSchemaFor(flexible)
+  list.slice(0, MAX_RESPONSE_WORDS).forEach((entry, index) => {
+    const parsed = schema.safeParse(entry)
+    if (parsed.success) {
+      words.push(parsed.data)
+      return
+    }
+    const record = (typeof entry === 'object' && entry !== null ? entry : {}) as Record<
+      string,
+      unknown
+    >
+    const lemma = typeof record['lemma'] === 'string' ? (record['lemma'] as string).slice(0, 120) : null
+    const message =
+      parsed.error.issues[0]?.message.slice(0, 300) ?? 'This entry failed validation.'
+    const report = aiInvalidWordSchema.safeParse({ index, lemma, message })
+    invalid.push(
+      report.success ? report.data : { index, lemma, message: 'This entry failed validation.' },
+    )
+  })
+  for (let index = MAX_RESPONSE_WORDS; index < list.length; index += 1) {
+    invalid.push({ index, lemma: null, message: 'The answer held more than 20 words.' })
+  }
+  return { words, invalid }
 }
 
 interface GeminiEnvelope {

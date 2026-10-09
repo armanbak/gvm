@@ -34,6 +34,7 @@ app.onError((error, c) => {
         geminiStatus: error.details?.geminiStatus,
         detail: error.details?.detail,
         retryAfterSeconds: error.details?.retryAfterSeconds,
+        slot: error.details?.slot,
       },
       error.status as ContentfulStatusCode,
     )

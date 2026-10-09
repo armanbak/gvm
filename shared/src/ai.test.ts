@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { aiResponseSchema, findMissingWords, geminiResponseSchema, normalizeGermanLemma } from './ai'
+import {
+  aiResponseSchema,
+  aiResponseSchemaFor,
+  aiWordSchema,
+  aiWordSchemaFlexible,
+  aiWordSchemaFor,
+  aiWordToWord,
+  findMissingWords,
+  geminiResponseSchema,
+  normalizeGermanLemma,
+  type AiWord,
+} from './ai'
 
 /** Every node of the JSON Schema handed to Gemini's `responseSchema`. */
 function visit(node: unknown, onNode: (record: Record<string, unknown>) => void): void {
@@ -52,6 +63,188 @@ describe('geminiResponseSchema', () => {
     expect(schema).toMatchObject({ type: 'object', required: ['words'] })
     // The schema is a convenience; the Zod parse is the guarantee.
     expect(aiResponseSchema.safeParse({ words: [] }).success).toBe(true)
+  })
+})
+
+describe('flexible validation', () => {
+  const meaning = {
+    isMain: true,
+    persian: 'تست',
+    persianNote: null,
+    germanExplanation: 'Ein Testwort.',
+    preposition: null,
+    prepositionCase: null,
+    examples: [{ de: 'Das ist ein Test.' }, { de: 'Noch ein Test.' }],
+  }
+  const adjective = {
+    lemma: 'betrieblich',
+    type: 'adjective',
+    cefrLevel: null,
+    details: {
+      article: null,
+      plural: null,
+      mainVerb: null,
+      comparative: null,
+      superlative: null,
+      opposite: null,
+      register: null,
+    },
+    meanings: [meaning],
+    needsReview: false,
+    reviewNote: null,
+  }
+  const pluralLessNoun = {
+    lemma: 'Wasser',
+    type: 'noun',
+    cefrLevel: null,
+    details: { article: 'das', plural: null },
+    meanings: [meaning],
+    needsReview: false,
+    reviewNote: null,
+  }
+
+  it('rejects empty grades and plurals in strict mode', () => {
+    expect(aiWordSchema.safeParse(adjective).success).toBe(false)
+    expect(aiWordSchema.safeParse(pluralLessNoun).success).toBe(false)
+    expect(aiResponseSchemaFor(false).safeParse({ words: [adjective] }).success).toBe(false)
+  })
+
+  it('accepts empty grades and plurals in flexible mode', () => {
+    expect(aiWordSchemaFlexible.safeParse(adjective).success).toBe(true)
+    expect(aiWordSchemaFlexible.safeParse(pluralLessNoun).success).toBe(true)
+    expect(aiResponseSchemaFor(true).safeParse({ words: [adjective] }).success).toBe(true)
+  })
+
+  it('still requires articles, verb forms, register and meanings when flexible', () => {
+    const noArticle = { ...pluralLessNoun, details: { article: null, plural: null } }
+    expect(aiWordSchemaFlexible.safeParse(noArticle).success).toBe(false)
+    const noRegister = { ...adjective, type: 'phrase', details: {} }
+    expect(aiWordSchemaFlexible.safeParse(noRegister).success).toBe(false)
+    const noExamples = { ...adjective, meanings: [{ ...meaning, examples: [{ de: 'Eins.' }] }] }
+    expect(aiWordSchemaFlexible.safeParse(noExamples).success).toBe(false)
+  })
+
+  it('picks the schema by flag', () => {
+    expect(aiWordSchemaFor(true)).toBe(aiWordSchemaFlexible)
+    expect(aiWordSchemaFor(false)).toBe(aiWordSchema)
+  })
+})
+
+describe('aiWordToWord blank details', () => {
+  const meaning = {
+    isMain: true,
+    persian: 'تست',
+    persianNote: null,
+    germanExplanation: 'Ein Testwort.',
+    preposition: null,
+    prepositionCase: null,
+    examples: [{ de: 'Das ist ein Test.' }, { de: 'Noch ein Test.' }],
+  }
+  const paddedVerb: AiWord = {
+    lemma: 'laufen',
+    type: 'verb',
+    cefrLevel: null,
+    details: {
+      article: null,
+      plural: null,
+      genitive: null,
+      mainVerb: 'laufen',
+      praeteritum: '  ',
+      partizipPerfekt: '\n',
+      auxiliary: 'sein',
+      isReflexive: false,
+      reflexiveCase: null,
+      isSeparable: false,
+      comparative: null,
+      superlative: null,
+      opposite: null,
+      register: null,
+      usageNote: null,
+    },
+    meanings: [meaning],
+    needsReview: false,
+    reviewNote: null,
+  }
+
+  it('converts whitespace-only forms to a visible placeholder instead of failing', () => {
+    // The worker accepts these (only null/'' count as missing), so they must
+    // survive the conversion too — otherwise the card shows but never saves.
+    expect(aiWordSchema.safeParse(paddedVerb).success).toBe(true)
+    const word = aiWordToWord(paddedVerb)
+    expect(word.type).toBe('verb')
+    if (word.type === 'verb') {
+      expect(word.details.praeteritum).toBe('-')
+      expect(word.details.partizipPerfekt).toBe('-')
+      expect(word.details.auxiliary).toBe('sein')
+    }
+  })
+
+  it('converts a blank noun plural to the dash placeholder', () => {
+    const noun: AiWord = {
+      lemma: 'Wasser',
+      type: 'noun',
+      cefrLevel: null,
+      details: {
+        article: 'das',
+        plural: ' ',
+        genitive: null,
+        mainVerb: null,
+        praeteritum: null,
+        partizipPerfekt: null,
+        auxiliary: null,
+        isReflexive: null,
+        reflexiveCase: null,
+        isSeparable: null,
+        comparative: null,
+        superlative: null,
+        opposite: null,
+        register: null,
+        usageNote: null,
+      },
+      meanings: [meaning],
+      needsReview: false,
+      reviewNote: null,
+    }
+    expect(aiWordSchema.safeParse(noun).success).toBe(true)
+    const word = aiWordToWord(noun)
+    expect(word.type).toBe('noun')
+    if (word.type === 'noun') {
+      expect(word.details.plural).toBe('-')
+    }
+  })
+
+  it('keeps proper forms untouched', () => {
+    const verb: AiWord = {
+      lemma: 'gehen',
+      type: 'verb',
+      cefrLevel: null,
+      details: {
+        article: null,
+        plural: null,
+        genitive: null,
+        mainVerb: 'gehen',
+        praeteritum: 'ging',
+        partizipPerfekt: 'gegangen',
+        auxiliary: 'sein',
+        isReflexive: false,
+        reflexiveCase: null,
+        isSeparable: false,
+        comparative: null,
+        superlative: null,
+        opposite: null,
+        register: null,
+        usageNote: null,
+      },
+      meanings: [meaning],
+      needsReview: false,
+      reviewNote: null,
+    }
+    const word = aiWordToWord(verb)
+    expect(word.type).toBe('verb')
+    if (word.type === 'verb') {
+      expect(word.details.praeteritum).toBe('ging')
+      expect(word.details.partizipPerfekt).toBe('gegangen')
+    }
   })
 })
 

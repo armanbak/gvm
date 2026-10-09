@@ -171,6 +171,7 @@ describe('LibraryPage', () => {
     renderPage()
     await screen.findByText('Wort0')
 
+    fireEvent.click(screen.getByRole('button', { name: 'Add words or select' }))
     fireEvent.click(screen.getByRole('button', { name: 'Select' }))
     expect(screen.getByText('0 of 10 selected')).toBeInTheDocument()
 
@@ -188,6 +189,7 @@ describe('LibraryPage', () => {
     renderPage()
     await screen.findByText('Wort0')
 
+    fireEvent.click(screen.getByRole('button', { name: 'Add words or select' }))
     fireEvent.click(screen.getByRole('button', { name: 'Select' }))
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select Wort0' }))
     expect(screen.getByText('1 of 10 selected')).toBeInTheDocument()
@@ -196,6 +198,17 @@ describe('LibraryPage', () => {
       target: { value: 'Wort1' },
     })
     expect(await screen.findByText('0 of 10 selected')).toBeInTheDocument()
+  })
+
+  it('opens Add with AI from the floating button', async () => {
+    renderPage()
+    await screen.findByText('Bahnhof')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add words or select' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add with AI' }))
+
+    expect(await screen.findByText('Add words with AI')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'New word' })).not.toBeInTheDocument()
   })
 
   it('keeps the page selection when loading everything fails', async () => {
@@ -210,6 +223,7 @@ describe('LibraryPage', () => {
     renderPage()
     await screen.findByText('Wort0')
 
+    fireEvent.click(screen.getByRole('button', { name: 'Add words or select' }))
     fireEvent.click(screen.getByRole('button', { name: 'Select' }))
     fireEvent.click(screen.getByRole('button', { name: 'All' }))
 

@@ -5,13 +5,33 @@
 
 export type ThemeChoice = 'light' | 'dark' | 'system'
 
+/** How the AI should shape the lemmas it returns. */
+export type LemmaForm = 'input' | 'infinitive' | 'base'
+
 export interface Settings {
   theme: ThemeChoice
   showPersian: boolean
   defaultModel: string
   askForProofread: boolean
-  /** Conjugated verb forms sent to AI come back as infinitive entries. */
-  verbsToInfinitive: boolean
+  /** How the AI should shape the lemmas it returns: as typed, verbs as infinitive, or everything as base form. */
+  lemmaForm: LemmaForm
+  /** Accept entries with empty optional fields (e.g. adjectives without a superlative) instead of rejecting them. */
+  flexibleFields: boolean
+  /**
+   * Legacy predecessor of `lemmaForm`. Accepted for old stored settings and
+   * migrated by `normalizeSettings`; new code should read `lemmaForm`.
+   */
+  verbsToInfinitive?: boolean
+  /** Keep the library action button pinned to the bottom-right corner. */
+  fabLocked: boolean
+  /** Show the theme switch inside the header quick-access menu. */
+  showQuickTheme: boolean
+  /** Show the Persian-text toggle inside the header quick-access menu. */
+  showQuickPersian: boolean
+  /** Show sign out inside the header quick-access menu. */
+  showQuickSignOut: boolean
+  /** Words per AI request (1-10). Fewer words per request means fewer cut-off answers. */
+  aiBatchSize: number
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -19,5 +39,29 @@ export const DEFAULT_SETTINGS: Settings = {
   showPersian: true,
   defaultModel: 'gemini-3.8-flash',
   askForProofread: false,
-  verbsToInfinitive: false,
+  lemmaForm: 'input',
+  flexibleFields: true,
+  fabLocked: true,
+  showQuickTheme: true,
+  showQuickPersian: true,
+  showQuickSignOut: true,
+  aiBatchSize: 5,
+}
+
+/**
+ * Merges stored settings over the defaults and migrates the legacy
+ * `verbsToInfinitive` toggle into the `lemmaForm` choice. Old browsers and
+ * DB rows that never heard of the new keys keep working.
+ */
+export function normalizeSettings(raw: Partial<Settings>): Settings {
+  const merged = { ...DEFAULT_SETTINGS, ...raw }
+  if (
+    raw.lemmaForm !== 'input' &&
+    raw.lemmaForm !== 'infinitive' &&
+    raw.lemmaForm !== 'base' &&
+    raw.verbsToInfinitive === true
+  ) {
+    merged.lemmaForm = 'infinitive'
+  }
+  return merged
 }

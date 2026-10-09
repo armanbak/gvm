@@ -5,7 +5,7 @@ import {
   importInputFromWrapper,
   type ExportWrapper,
 } from '@wortschatz/shared'
-import { notFound } from '../lib/http'
+import { HttpError, notFound } from '../lib/http'
 import { nowIso } from '../lib/ids'
 import { runBatch, type BatchStatement, type Db } from './db'
 import * as t from './schema'
@@ -88,14 +88,22 @@ export async function commitImport(
       result.skipped += 1
       continue
     }
+    // entryToWord re-validates against the word schema; a row broken by an
+    // edit must name itself instead of failing the whole commit opaquely.
+    let word: ReturnType<typeof entryToWord>
+    try {
+      word = entryToWord(item.entry)
+    } catch {
+      throw new HttpError(
+        400,
+        'invalid_entry',
+        `Word ${index + 1} (“${item.entry.lemma}”) is invalid and was not imported.`,
+        [{ path: `items.${index}.entry`, message: 'This entry failed validation.' }],
+      )
+    }
     if (item.choice === 'replace' || item.choice === 'linkOnly') {
       if (item.choice === 'replace') {
-        const update = await updateWordStatements(
-          db,
-          userId,
-          item.existingId!,
-          entryToWord(item.entry),
-        )
+        const update = await updateWordStatements(db, userId, item.existingId!, word)
         if (!update) throw notFound('That word no longer exists.')
         statements.push(...update)
         result.replaced += 1
@@ -111,13 +119,7 @@ export async function commitImport(
       }
       continue
     }
-    const pending = await createWordStatements(
-      db,
-      userId,
-      entryToWord(item.entry),
-      sectionIds,
-      nextOrder,
-    )
+    const pending = await createWordStatements(db, userId, word, sectionIds, nextOrder)
     statements.push(...pending.statements)
     result.added += 1
   }

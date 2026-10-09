@@ -2,16 +2,16 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { configureStore } from '@reduxjs/toolkit'
 import { Provider } from 'react-redux'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_SETTINGS, INFINITIVE_RULE } from '@wortschatz/shared'
+import { DEFAULT_SETTINGS, INFINITIVE_RULE, type LemmaForm } from '@wortschatz/shared'
 import { AI_PROMPT, aiPromptText, CopyPromptButton, PROMPT_PLACEHOLDER } from './CopyPromptButton'
 import { settingsReducer } from '../settings/settingsSlice'
 
 const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined)
 
-function renderButton(verbsToInfinitive = false) {
+function renderButton(lemmaForm: LemmaForm = 'input', flexibleFields = false) {
   const store = configureStore({
     reducer: { settings: settingsReducer },
-    preloadedState: { settings: { ...DEFAULT_SETTINGS, verbsToInfinitive } },
+    preloadedState: { settings: { ...DEFAULT_SETTINGS, lemmaForm, flexibleFields } },
   })
   render(
     <Provider store={store}>
@@ -49,13 +49,13 @@ describe('CopyPromptButton', () => {
   })
 
   it('includes the infinitive rule when the setting is on', async () => {
-    renderButton(true)
+    renderButton('infinitive')
 
     fireEvent.click(screen.getByRole('button', { name: 'Copy AI prompt' }))
 
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1))
     const prompt = writeText.mock.calls[0]![0] as string
-    expect(prompt).toBe(aiPromptText(true))
+    expect(prompt).toBe(aiPromptText('infinitive', false))
     expect(prompt).toContain(INFINITIVE_RULE)
   })
 

@@ -7,10 +7,13 @@ export function statusOf(error: unknown): number | string | undefined {
 
 export interface AiFailureDetails {
   message: string
+  code?: string
   httpStatus?: number
   geminiStatus?: string
   detail?: string
   retryAfterSeconds?: number
+  /** Key slot(s) the batch used — numbers only, for disclosed failover. */
+  slot?: { index: number; count: number; tried: number[] }
 }
 
 /** Worker AI failures arrive as { error, code, httpStatus, geminiStatus, detail }. */
@@ -33,18 +36,36 @@ export function detailsFor(error: unknown, fallback: string): AiFailureDetails {
       const retryAfterSeconds = typeof data['retryAfterSeconds'] === 'number'
         ? (data['retryAfterSeconds'] as number)
         : undefined
+      const code = typeof data['code'] === 'string' ? (data['code'] as string) : undefined
+      const slotRaw = data['slot']
+      const slot =
+        typeof slotRaw === 'object' && slotRaw !== null ? (slotRaw as AiFailureDetails['slot']) : undefined
       // Only return the rich shape when the server sent AI details or a message.
       if (
         typeof data['error'] === 'string' ||
+        code !== undefined ||
         httpStatus !== undefined ||
         geminiStatus !== undefined ||
-        detail !== undefined
+        detail !== undefined ||
+        retryAfterSeconds !== undefined ||
+        slot !== undefined
       ) {
-        return { message, httpStatus, geminiStatus, detail, retryAfterSeconds }
+        return { message, code, httpStatus, geminiStatus, detail, retryAfterSeconds, slot }
       }
     }
   }
   return { message: messageFor(error, fallback) }
+}
+
+/** The server rejects unknown sections with 404 — file those words nowhere. */
+export function isMissingSectionError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false
+  const data = (error as { data?: Record<string, unknown> }).data
+  return (
+    data?.['code'] === 'not_found' &&
+    typeof data?.['error'] === 'string' &&
+    (data['error'] as string).toLowerCase().includes('section')
+  )
 }
 
 /** Server messages win; a few statuses have a fixed meaning in this flow. */

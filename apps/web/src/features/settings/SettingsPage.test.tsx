@@ -114,18 +114,62 @@ describe('SettingsPage', () => {
     expect((saves[0]?.body as Settings).theme).toBe('system')
   })
 
-  it('pushes the infinitive preference to the account', async () => {
+  it('pushes the lemma-form choice to the account', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })
 
-    fireEvent.click(screen.getByRole('switch', { name: 'Return the infinitive for conjugated verbs' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Everything as base form' }))
 
     await waitFor(async () => {
       const saves = (await mutations()).filter((call) => call.method === 'PUT')
       expect(saves).toHaveLength(1)
     })
     const saves = (await mutations()).filter((call) => call.method === 'PUT')
-    expect((saves[0]?.body as Settings).verbsToInfinitive).toBe(true)
+    expect((saves[0]?.body as Settings).lemmaForm).toBe('base')
+  })
+
+  it('pushes the empty-fields preference to the account', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Settings' })
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Accept empty fields from AI' }))
+
+    await waitFor(async () => {
+      const saves = (await mutations()).filter((call) => call.method === 'PUT')
+      expect(saves).toHaveLength(1)
+    })
+    const saves = (await mutations()).filter((call) => call.method === 'PUT')
+    expect((saves[0]?.body as Settings).flexibleFields).toBe(false)
+  })
+
+  it('pushes the action-button lock to the account', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Settings' })
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Lock action button to bottom-right' }))
+
+    await waitFor(async () => {
+      const saves = (await mutations()).filter((call) => call.method === 'PUT')
+      expect(saves).toHaveLength(1)
+    })
+    const saves = (await mutations()).filter((call) => call.method === 'PUT')
+    expect((saves[0]?.body as Settings).fabLocked).toBe(false)
+  })
+
+  it('pushes the words-per-request choice to the account', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Settings' })
+
+    fireEvent.change(screen.getByLabelText('Words per AI request'), {
+      target: { value: '3' },
+    })
+
+    await waitFor(async () => {
+      const saves = (await mutations()).filter((call) => call.method === 'PUT')
+      expect(saves).toHaveLength(1)
+    })
+    const saves = (await mutations()).filter((call) => call.method === 'PUT')
+    expect((saves[0]?.body as Settings).aiBatchSize).toBe(3)
   })
 
   it('hides delete behind the exact profile name', async () => {

@@ -9,14 +9,19 @@
  */
 import { z } from 'zod'
 import { CATEGORY_COLOR_KEYS, KNOWN_STATUSES, MAX_IMPORT_WORDS } from './constants'
-import { aiDetailsSchema, aiWordSchema, aiWordToWord, type AiDetails } from './ai'
+import { aiDetailsSchema, aiWordSchemaFlexible, aiWordToWord, type AiDetails } from './ai'
 import { idSchema, nullableText, settingsSchema, wordSchema, type Word } from './schemas'
 
 export const EXPORT_FORMAT = 'wortschatz-export'
 export const EXPORT_VERSION = 1
 
-/** A word as the model writes it, plus `isImportant`, `knownStatus` and notes. */
-export const exportEntrySchema = aiWordSchema.extend({
+/**
+ * A word as the model writes it, plus `isImportant`, `knownStatus` and notes.
+ * Validated with the flexible refinement: entries with empty optional fields
+ * (e.g. adjectives without a superlative) must travel through backups,
+ * review lists and commits exactly like fully specified ones.
+ */
+export const exportEntrySchema = aiWordSchemaFlexible.extend({
   isImportant: z.boolean(),
   knownStatus: z.enum(KNOWN_STATUSES),
   notes: nullableText(2000).optional(),

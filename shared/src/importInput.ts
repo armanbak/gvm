@@ -5,7 +5,7 @@
  */
 import { z } from 'zod'
 import { KNOWN_STATUSES, MAX_IMPORT_WORDS } from './constants'
-import { aiWordSchema, type AiWord } from './ai'
+import { aiWordSchemaFor, type AiWord } from './ai'
 import { nullableText } from './schemas'
 import {
   EXPORT_FORMAT,
@@ -72,11 +72,13 @@ export function stripJsonFences(text: string): string {
 }
 
 /** The export wrapper and a bare `{"words": [...]}` answer are both welcome. */
-const pastedEntrySchema = aiWordSchema.extend({
-  isImportant: z.boolean().optional(),
-  knownStatus: z.enum(KNOWN_STATUSES).optional(),
-  notes: nullableText(2000).optional(),
-})
+function pastedEntrySchemaFor(flexible: boolean) {
+  return aiWordSchemaFor(flexible).extend({
+    isImportant: z.boolean().optional(),
+    knownStatus: z.enum(KNOWN_STATUSES).optional(),
+    notes: nullableText(2000).optional(),
+  })
+}
 /** The list shape is checked loosely on purpose: every word is validated on its
  * own below, so one broken word can be reported without losing the good ones. */
 const pastedListSchema = z.object({ words: z.array(z.unknown()) })
@@ -93,9 +95,11 @@ export interface ImportInput {
  * Reads either export shape. Export files still validate as a whole (they are
  * machine-made), but a bare model answer is salvaged per word: the valid words
  * come back as data and the broken ones as issues, so a long paste with one bad
- * apple no longer loses everything.
+ * apple no longer loses everything. `flexible` accepts answers with empty
+ * optional fields, matching the live AI path when the setting is on.
  */
-export function parseImportInput(text: string): ParseResult<ImportInput> {
+export function parseImportInput(text: string, options?: { flexible?: boolean }): ParseResult<ImportInput> {
+  const pastedEntrySchema = pastedEntrySchemaFor(options?.flexible !== false)
   const unfenced = stripJsonFences(text)
   if (!unfenced.trim()) {
     return { ok: false, issues: [{ path: 'input', message: 'Paste something first.' }] }

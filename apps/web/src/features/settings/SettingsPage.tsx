@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FileArrowUp, FileCsv } from '@phosphor-icons/react'
-import type { ThemeChoice } from '@wortschatz/shared'
+import type { LemmaForm, ThemeChoice } from '@wortschatz/shared'
 import { GEMINI_MODELS } from '@wortschatz/shared'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
 import { PageHeader } from '../../components/ui/PageHeader'
@@ -11,12 +11,24 @@ import { Toggle } from '../../components/ui/Toggle'
 import { ExportDialog } from '../export/ExportDialog'
 import type { ExportFormat } from '../export/exportDownload'
 import { AccountSection } from './AccountSection'
-import { setAskForProofread, setDefaultModel, setShowPersian, setTheme, setVerbsToInfinitive } from './settingsSlice'
+import { setAiBatchSize, setAskForProofread, setDefaultModel, setFabLocked, setFlexibleFields, setLemmaForm, setShowPersian, setShowQuickPersian, setShowQuickSignOut, setShowQuickTheme, setTheme } from './settingsSlice'
 
 const THEME_OPTIONS: { value: ThemeChoice; label: string }[] = [
   { value: 'light', label: 'Light' },
   { value: 'dark', label: 'Dark' },
   { value: 'system', label: 'System' },
+]
+
+const LEMMA_FORM_OPTIONS: { value: LemmaForm; label: string }[] = [
+  { value: 'input', label: 'As typed' },
+  { value: 'infinitive', label: 'Verbs as infinitive' },
+  { value: 'base', label: 'Everything as base form' },
+]
+
+const BATCH_SIZE_OPTIONS = [
+  { value: '3', label: '3 words (safest)' },
+  { value: '5', label: '5 words' },
+  { value: '10', label: '10 words (fastest)' },
 ]
 
 const MODEL_OPTIONS = GEMINI_MODELS.map((model) => ({
@@ -32,7 +44,10 @@ export default function SettingsPage() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <PageHeader title="Settings" description="Appearance, AI and your data." />
+      <PageHeader
+        title="Settings"
+        description="Appearance, AI and your data."
+      />
 
       <div className="space-y-3">
         <section className="card" aria-labelledby="settings-appearance">
@@ -56,6 +71,17 @@ export default function SettingsPage() {
               onChange={(checked) => dispatch(setShowPersian(checked))}
             />
           </div>
+          <div className="mt-3">
+            <Toggle
+              label="Lock action button to bottom-right"
+              checked={settings.fabLocked}
+              onChange={(checked) => dispatch(setFabLocked(checked))}
+            />
+            <p className="mt-1 text-sm text-muted">
+              When off, the library + button can be dragged anywhere like an accessibility
+              shortcut.
+            </p>
+          </div>
         </section>
 
         <section className="card" aria-labelledby="settings-ai">
@@ -69,6 +95,18 @@ export default function SettingsPage() {
             onChange={(value) => dispatch(setDefaultModel(value))}
           />
           <div className="mt-3">
+            <SelectField
+              label="Words per AI request"
+              value={String(settings.aiBatchSize)}
+              options={BATCH_SIZE_OPTIONS}
+              onChange={(value) => dispatch(setAiBatchSize(Number(value)))}
+            />
+            <p className="mt-1 text-sm text-muted">
+              Fewer words per request means fewer cut-off answers. Invalid retries always
+              go one by one.
+            </p>
+          </div>
+          <div className="mt-3">
             <Toggle
               label="Ask Gemini to proofread what I write"
               checked={settings.askForProofread}
@@ -76,15 +114,57 @@ export default function SettingsPage() {
             />
           </div>
           <div className="mt-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="text-md">Word form from AI</span>
+              <SegmentedControl
+                name="lemma-form"
+                label="Word form from AI"
+                options={LEMMA_FORM_OPTIONS}
+                value={settings.lemmaForm}
+                onChange={(value) => dispatch(setLemmaForm(value))}
+              />
+            </div>
+            <p className="mt-1 text-sm text-muted">
+              As typed keeps “ging” as “ging”; infinitive turns conjugated verbs into “gehen”;
+              base form also strips nouns and adjectives down to their base form.
+            </p>
+          </div>
+          <div className="mt-3">
             <Toggle
-              label="Return the infinitive for conjugated verbs"
-              checked={settings.verbsToInfinitive}
-              onChange={(checked) => dispatch(setVerbsToInfinitive(checked))}
+              label="Accept empty fields from AI"
+              checked={settings.flexibleFields}
+              onChange={(checked) => dispatch(setFlexibleFields(checked))}
             />
             <p className="mt-1 text-sm text-muted">
-              When on, AI turns forms like “geht”, “ging” or “gegangen” into the infinitive
-              entry (“gehen”).
+              When on, words with fields that do not exist — like an adjective without
+              a superlative — are kept instead of rejected.
             </p>
+          </div>
+        </section>
+
+        <section className="card" aria-labelledby="settings-quick">
+          <h2 id="settings-quick" className="muted-label mb-3">
+            Quick access
+          </h2>
+          <p className="mb-3 text-sm text-muted">
+            Choose what the gear menu in each page header shows.
+          </p>
+          <div className="space-y-3">
+            <Toggle
+              label="Theme switch in quick menu"
+              checked={settings.showQuickTheme}
+              onChange={(checked) => dispatch(setShowQuickTheme(checked))}
+            />
+            <Toggle
+              label="Persian toggle in quick menu"
+              checked={settings.showQuickPersian}
+              onChange={(checked) => dispatch(setShowQuickPersian(checked))}
+            />
+            <Toggle
+              label="Sign out in quick menu"
+              checked={settings.showQuickSignOut}
+              onChange={(checked) => dispatch(setShowQuickSignOut(checked))}
+            />
           </div>
         </section>
 

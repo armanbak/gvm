@@ -1,16 +1,62 @@
 import { describe, expect, it } from 'vitest'
-import { aiRequestSchema } from './ai'
-import { INFINITIVE_RULE, SYSTEM_PROMPT, taskBlock } from './prompt'
+import { aiRequestSchema, aiWordSchema } from './ai'
+import { aiReviewResponseSchema } from './aiReview'
+import {
+  BASE_FORM_RULE,
+  FLEXIBILITY_RULE,
+  INFINITIVE_RULE,
+  REVIEW_SYSTEM_PROMPT,
+  STRICT_INPUT_RULE,
+  SYSTEM_PROMPT,
+  taskBlock,
+} from './prompt'
 
 describe('system prompt', () => {
   it('caps answers at ten words and forbids truncation', () => {
     expect(SYSTEM_PROMPT).toContain('at most 10 words')
     expect(SYSTEM_PROMPT).toContain('Never truncate the JSON')
   })
+
+  it('shows a full noun example that validates against the word schema', () => {
+    expect(SYSTEM_PROMPT).toContain('FULL EXAMPLE')
+    expect(SYSTEM_PROMPT).toContain('REQUIRED FIELDS')
+    const exampleMarker = SYSTEM_PROMPT.indexOf('FULL EXAMPLE')
+    const afterMarker = SYSTEM_PROMPT.slice(exampleMarker)
+    const docStart = afterMarker.indexOf('{')
+    const selfCheck = afterMarker.indexOf('SELF-CHECK BEFORE ANSWERING')
+    const docEnd = afterMarker.slice(0, selfCheck).lastIndexOf('}')
+    const parsed = JSON.parse(afterMarker.slice(docStart, docEnd + 1)) as {
+      words: unknown[]
+    }
+    expect(parsed.words).toHaveLength(1)
+    expect(aiWordSchema.safeParse(parsed.words[0]).success).toBe(true)
+  })
+
+  it('forbids text outside the JSON document', () => {
+    expect(SYSTEM_PROMPT).toContain('No markdown fences')
+    expect(
+      SYSTEM_PROMPT.includes('never emit words outside JSON') ||
+        SYSTEM_PROMPT.includes('Never write the remaining words'),
+    ).toBe(true)
+  })
 })
 
-describe('translate_from_persian', () => {
-  it('builds a task block carrying the Persian word', () => {
+describe('adjective derivations', () => {
+  it('builds task blocks naming the word', () => {
+    expect(taskBlock('derive_adjective', { lemma: 'lesen' })).toContain('WORD: lesen')
+    expect(taskBlock('derive_from_adjective', { lemma: 'schön' })).toContain('ADJECTIVE: schön')
+  })
+
+  it('requires a lemma in the request schema', () => {
+    for (const task of ['derive_adjective', 'derive_from_adjective'] as const) {
+      expect(aiRequestSchema.safeParse({ task, lemma: 'schön' }).success).toBe(true)
+      expect(aiRequestSchema.safeParse({ task, lemma: '  ' }).success).toBe(false)
+      expect(aiRequestSchema.safeParse({ task }).success).toBe(false)
+    }
+  })
+})
+
+describe('translate_from_persian', () => {  it('builds a task block carrying the Persian word', () => {
     const block = taskBlock('translate_from_persian', { persian: 'دوست داشتن' })
     expect(block).toContain('PERSIAN: دوست داشتن')
     expect(block).toContain('German translations')
@@ -27,29 +73,79 @@ describe('translate_from_persian', () => {
   })
 })
 
-describe('verbsToInfinitive', () => {
-  it('appends the infinitive rule when the setting is on', () => {
-    const block = taskBlock('generate', { words: ['gegangen'], verbsToInfinitive: true })
+describe('review prompt', () => {
+  it('shows a full example that validates against the review schema', () => {
+    expect(REVIEW_SYSTEM_PROMPT).toContain('FULL EXAMPLE')
+    const exampleMarker = REVIEW_SYSTEM_PROMPT.indexOf('FULL EXAMPLE')
+    const afterMarker = REVIEW_SYSTEM_PROMPT.slice(exampleMarker)
+    const docStart = afterMarker.indexOf('{')
+    const selfCheck = afterMarker.indexOf('SELF-CHECK BEFORE ANSWERING')
+    const docEnd = afterMarker.slice(0, selfCheck).lastIndexOf('}')
+    const parsed = JSON.parse(afterMarker.slice(docStart, docEnd + 1)) as unknown
+    expect(aiReviewResponseSchema.safeParse(parsed).success).toBe(true)
+  })
+
+  it('builds a review task block naming the level and the source', () => {
+    const withText = taskBlock('review_text', { text: 'Hallo Welt', targetLevel: 'A2' })
+    expect(withText).toContain('A2')
+    expect(withText).toContain('Hallo Welt')
+    const withPhoto = taskBlock('review_text', { targetLevel: 'B1', hasImage: true })
+    expect(withPhoto).toContain('photo')
+  })
+})
+
+describe('lemmaForm', () => {
+  it('appends the infinitive rule for infinitive mode', () => {
+    const block = taskBlock('generate', { words: ['gegangen'], lemmaForm: 'infinitive' })
     expect(block).toContain('WORDS: gegangen')
     expect(block).toContain(INFINITIVE_RULE)
     expect(block).toContain('infinitive')
   })
 
-  it('leaves the prompt untouched when the setting is off or absent', () => {
+  it('honours the legacy verbsToInfinitive flag for old copied prompts', () => {
+    const block = taskBlock('generate', { words: ['gegangen'], verbsToInfinitive: true })
+    expect(block).toContain(INFINITIVE_RULE)
+  })
+
+  it('appends the base-form rule for base mode', () => {
+    const block = taskBlock('generate', { words: ['Häuser'], lemmaForm: 'base' })
+    expect(block).toContain(BASE_FORM_RULE)
+    expect(block).not.toContain(INFINITIVE_RULE)
+  })
+
+  it('appends the strict rule for input mode', () => {
+    const block = taskBlock('generate', { words: ['ging'], lemmaForm: 'input' })
+    expect(block).toContain(STRICT_INPUT_RULE)
+  })
+
+  it('leaves the prompt untouched when no lemma form is set', () => {
     const plain = taskBlock('generate', { words: ['gegangen'] })
     expect(plain).not.toContain(INFINITIVE_RULE)
-    const off = taskBlock('generate', { words: ['gegangen'], verbsToInfinitive: false })
-    expect(off).not.toContain(INFINITIVE_RULE)
-    expect(off).toBe(plain)
+    expect(plain).not.toContain(BASE_FORM_RULE)
+    expect(plain).not.toContain(STRICT_INPUT_RULE)
   })
 
   it('applies to single-word tasks too, not just lists', () => {
     const block = taskBlock('regenerate', {
       lemma: 'ging',
       type: 'verb',
-      verbsToInfinitive: true,
+      lemmaForm: 'infinitive',
     })
     expect(block).toContain('WORD: ging')
     expect(block).toContain(INFINITIVE_RULE)
+  })
+})
+
+describe('flexibleFields', () => {
+  it('appends the flexibility rule when enabled', () => {
+    const block = taskBlock('generate', { words: ['betrieblich'], flexibleFields: true })
+    expect(block).toContain(FLEXIBILITY_RULE)
+  })
+
+  it('leaves the prompt untouched when disabled or absent', () => {
+    expect(taskBlock('generate', { words: ['betrieblich'] })).not.toContain(FLEXIBILITY_RULE)
+    expect(taskBlock('generate', { words: ['betrieblich'], flexibleFields: false })).not.toContain(
+      FLEXIBILITY_RULE,
+    )
   })
 })

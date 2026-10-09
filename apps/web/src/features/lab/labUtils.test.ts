@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
   cleanLemma,
+  detectAdjDirection,
   detectDirection,
+  directionLabelFor,
+  looksLikeNoun,
   looksLikeVerb,
   splitAffix,
+  taskForAdjDirection,
   taskForDirection,
 } from './labUtils'
 
@@ -36,5 +40,36 @@ describe('labUtils', () => {
     expect(splitAffix('laufen', 'verb-to-noun')).toEqual({ stem: 'lauf', affix: 'en' })
     expect(splitAffix('Besprechung', 'noun-to-verb')).toEqual({ stem: 'Besprech', affix: 'ung' })
     expect(splitAffix('x', 'verb-to-noun')).toEqual({ stem: 'x', affix: '' })
+  })
+
+  it('spots capitalised nouns for the adjective tab', () => {
+    expect(looksLikeNoun('Wolke')).toBe(true)
+    expect(looksLikeNoun('laufen')).toBe(false)
+    expect(looksLikeNoun('schön')).toBe(false)
+  })
+
+  it('auto-detects the adjective direction, explicit modes win', () => {
+    expect(detectAdjDirection('lesen', 'auto')).toBe('to-adjective')
+    expect(detectAdjDirection('Wolke', 'auto')).toBe('to-adjective')
+    expect(detectAdjDirection('schön', 'auto')).toBe('from-adjective')
+    // Known heuristic limit: "golden" ends in -en, so auto reads it as a
+    // verb — the explicit modes exist exactly for words like this.
+    expect(detectAdjDirection('golden', 'auto')).toBe('to-adjective')
+    expect(detectAdjDirection('golden', 'from-adjective')).toBe('from-adjective')
+    expect(detectAdjDirection('schön', 'to-adjective')).toBe('to-adjective')
+  })
+
+  it('maps adjective directions to Gemini derive tasks', () => {
+    expect(taskForAdjDirection('to-adjective')).toBe('derive_adjective')
+    expect(taskForAdjDirection('from-adjective')).toBe('derive_from_adjective')
+  })
+
+  it('labels history rows per tab', () => {
+    expect(directionLabelFor({ kind: 'fade', direction: 'noun-to-verb' })).toBe('Fa → De')
+    expect(directionLabelFor({ kind: 'morph', direction: 'verb-to-noun' })).toBe('Verb → Noun')
+    expect(directionLabelFor({ kind: 'adjective', direction: 'to-adjective' })).toBe('→ Adjective')
+    expect(directionLabelFor({ kind: 'adjective', direction: 'from-adjective' })).toBe(
+      'Adjective →',
+    )
   })
 })

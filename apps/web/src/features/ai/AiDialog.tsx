@@ -3,20 +3,28 @@ import * as Dialog from '@radix-ui/react-dialog'
 import { Sparkle } from '@phosphor-icons/react'
 import {
   aiWordToWord,
-  findMissingWords,
   GEMINI_MODELS,
-  MAX_WORDS_PER_AI_BATCH,
   normalizeGermanLemma,
   type AiWord,
   type Word,
   type WordType,
 } from '@wortschatz/shared'
 import { useAppSelector } from '../../app/hooks'
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { SelectField, TextArea, TextField } from '../../components/ui/FormField'
-import { detailsFor, messageFor, type AiFailureDetails } from '../account/apiError'
+import { Toast } from '../../components/ui/Toast'
+import { detailsFor, isMissingSectionError, messageFor, type AiFailureDetails } from '../account/apiError'
 import { useCreateWordMutation, useGenerateWordsMutation } from '../api/apiSlice'
 import { AiResults } from './AiResults'
 import { AiDialogHeader, type AiDialogTask } from './AiDialogHeader'
+import { AiLoadingSkeleton } from './AiLoadingSkeleton'
+import {
+  invalidRetryWords,
+  runBatches,
+  type BatchFailure,
+  type InvalidReport,
+} from './batchFetch'
+import { BatchProblems } from './BatchProblems'
 
 export interface AiDialogProps {
   open: boolean
@@ -50,12 +58,10 @@ function splitWords(value: string): string[] {
 }
 
 /** Long lists go out in small batches: one big request almost always comes back broken. */
-function chunkWords(words: string[]): string[][] {
-  const out: string[][] = []
-  for (let i = 0; i < words.length; i += MAX_WORDS_PER_AI_BATCH) {
-    out.push(words.slice(i, i + MAX_WORDS_PER_AI_BATCH))
-  }
-  return out
+function clampBatchSize(value: unknown): number {
+  const size = typeof value === 'number' ? Math.round(value) : Number.NaN
+  if (!Number.isFinite(size)) return 5
+  return Math.min(10, Math.max(1, size))
 }
 
 /**
@@ -90,6 +96,7 @@ export function AiDialog({
   saveLabel,
 }: AiDialogProps) {
   const defaultModel = useAppSelector((state) => state.settings.defaultModel)
+  const batchSizeSetting = clampBatchSize(useAppSelector((state) => state.settings.aiBatchSize))
   const [generate, generateState] = useGenerateWordsMutation()
   const [createWord, createState] = useCreateWordMutation()
 
@@ -99,22 +106,47 @@ export function AiDialog({
   const [selected, setSelected] = useState(0)
   const [error, setError] = useState<AiFailureDetails | null>(null)
   const [copied, setCopied] = useState(false)
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
+  const [progress, setProgress] = useState<{
+    done: number
+    total: number
+    wait: number | null
+  } | null>(null)
   const [failed, setFailed] = useState<string[]>([])
+  const [failures, setFailures] = useState<BatchFailure[]>([])
+  const [invalid, setInvalid] = useState<InvalidReport[]>([])
+  const [notices, setNotices] = useState<string[]>([])
+  const [saveReport, setSaveReport] = useState<{
+    saved: number
+    total: number
+    failed: { lemma: string; message: string }[]
+    libraryFallback: boolean
+  } | null>(null)
+  const [confirmClear, setConfirmClear] = useState(false)
+  const [toast, setToast] = useState<string | null>(null)
   // Sync guard so two rapid clicks produce one request even before isLoading flips.
   const inFlightRef = useRef(false)
   const requestIdRef = useRef(0)
   const abortRef = useRef<AbortController | null>(null)
 
-  useEffect(() => {
-    if (!open) return
-    setText(initial ?? '')
-    setModel(defaultModel)
+  /** Wipes the generated output; the typed input and model choice stay put. */
+  function resetOutput(): void {
     setResults([])
     setSelected(0)
     setError(null)
     setProgress(null)
     setFailed([])
+    setFailures([])
+    setInvalid([])
+    setNotices([])
+    setSaveReport(null)
+    setToast(null)
+  }
+
+  useEffect(() => {
+    if (!open) return
+    setText(initial ?? '')
+    setModel(defaultModel)
+    resetOutput()
   }, [open, initial, defaultModel])
 
   // Abort a running request on unmount only. The request itself is started from
@@ -127,49 +159,34 @@ export function AiDialog({
 
   /**
    * One batch at a time so a failure only loses its own ten words, never the
-   * whole list. Returns what came back, the words that did not, and the first
-   * request error so a total failure can still show the server's message.
+   * whole list. Every failure keeps its reason; rate-limited batches wait
+   * visibly and resume — never silently.
    */
   async function fetchBatches(
     queue: string[],
     controller: AbortController,
-  ): Promise<{ found: AiWord[]; missed: string[]; firstError: unknown }> {
-    const batches = chunkWords(queue)
-    const found: AiWord[] = []
-    const missed: string[] = []
-    let firstError: unknown = null
-    // Random start slot per run: consecutive batches still get separate keys,
-    // but small runs spread across all keys over time instead of always
-    // hitting the first one. Explicit per click — never a silent retry.
-    const keyOffset = Math.floor(Math.random() * 4096)
-    if (batches.length > 1) setProgress({ done: 0, total: batches.length })
-    for (const [index, batch] of batches.entries()) {
-      if (controller.signal.aborted) break
-      try {
-        const answer = await generate({
-          task: 'generate',
-          model,
-          words: batch,
-          batchIndex: index,
-          batchCount: batches.length,
-          keyOffset,
-        }).unwrap()
-        if (controller.signal.aborted) break
-        found.push(...answer.words)
-        missed.push(
-          ...findMissingWords(
-            batch,
-            answer.words.map((word) => word.lemma),
-          ),
-        )
-      } catch (err) {
-        missed.push(...batch)
-        firstError ??= err
-      }
-      if (batches.length > 1) setProgress({ done: index + 1, total: batches.length })
-    }
-    setProgress(null)
-    return { found, missed, firstError }
+    batchSize: number = batchSizeSetting,
+  ): Promise<{
+    found: AiWord[]
+    missed: string[]
+    failures: BatchFailure[]
+    invalid: InvalidReport[]
+    notices: string[]
+    firstError: unknown
+  }> {
+    const outcome = await runBatches({
+      queue,
+      batchSize,
+      model,
+      send: (request) => generate(request).unwrap(),
+      onProgress: (done, total, waitSeconds) => {
+        if (controller.signal.aborted) return
+        if (total > 1 || waitSeconds !== null) setProgress({ done, total, wait: waitSeconds })
+      },
+      isAborted: () => controller.signal.aborted,
+    })
+    if (!controller.signal.aborted) setProgress(null)
+    return { ...outcome, firstError: outcome.failures[0]?.error ?? null }
   }
 
   async function run(): Promise<void> {
@@ -185,16 +202,20 @@ export function AiDialog({
     const lemma = text.trim()
     if ((which === 'generate' && words.length === 0) || (which !== 'generate' && !lemma)) return
     inFlightRef.current = true
+    setSaveReport(null)
     const controller = new AbortController()
     abortRef.current = controller
     try {
       if (which === 'generate') {
-        const { found, missed, firstError } = await fetchBatches(words, controller)
+        const { found, missed, failures, invalid: bad, notices: notes, firstError } = await fetchBatches(words, controller)
         if (controller.signal.aborted) return
         // Merge, never replace: a second Generate keeps the earlier words.
         setResults((prev) => mergeAiWords(prev, found))
         setSelected(0)
         setFailed(missed)
+        setFailures(failures)
+        setInvalid(bad)
+        setNotices(notes)
         setError(
           found.length === 0
             ? firstError
@@ -238,30 +259,128 @@ export function AiDialog({
   async function retryFailed(): Promise<void> {
     if (inFlightRef.current || failed.length === 0) return
     inFlightRef.current = true
+    setSaveReport(null)
     const controller = new AbortController()
     abortRef.current = controller
     try {
-      const { found, missed } = await fetchBatches(failed, controller)
+      const outcome = await fetchBatches(failed, controller)
       if (controller.signal.aborted) return
-      setResults((prev) => mergeAiWords(prev, found))
-      setFailed(missed)
-      if (found.length > 0) setError(null)
+      applyBatchOutcome(outcome)
+    } catch (err) {
+      if (controller.signal.aborted) return
+      setError(detailsFor(err, 'Something went wrong while talking to Gemini.'))
     } finally {
       inFlightRef.current = false
       if (abortRef.current === controller) abortRef.current = null
     }
   }
 
-  async function save(): Promise<void> {
+  async function retryInvalid(): Promise<void> {
+    const queue = invalidRetryWords(invalid)
+    if (inFlightRef.current || queue.length === 0) return
+    inFlightRef.current = true
+    setSaveReport(null)
+    const controller = new AbortController()
+    abortRef.current = controller
     try {
-      for (const answer of results) {
-        await createWord({ word: aiWordToWord(answer), sectionIds }).unwrap()
+      // One word per request: tricky entries get the model's full attention.
+      const outcome = await fetchBatches(queue, controller, 1)
+      if (controller.signal.aborted) return
+      applyBatchOutcome(outcome)
+    } catch (err) {
+      if (controller.signal.aborted) return
+      setError(detailsFor(err, 'Something went wrong while talking to Gemini.'))
+    } finally {
+      inFlightRef.current = false
+      if (abortRef.current === controller) abortRef.current = null
+    }
+  }
+
+  /**
+   * Merges one retry run into the dialog: new words join the list, the
+   * remaining failures replace the old boxes, and the user always hears what
+   * happened — an addition count, or the reason when nothing came back.
+   */
+  function applyBatchOutcome(outcome: {
+    found: AiWord[]
+    missed: string[]
+    failures: BatchFailure[]
+    invalid: InvalidReport[]
+    notices: string[]
+    firstError: unknown
+  }): void {
+    setResults((prev) => mergeAiWords(prev, outcome.found))
+    setFailed(outcome.missed)
+    setFailures(outcome.failures)
+    setInvalid(outcome.invalid)
+    setNotices(outcome.notices)
+    if (outcome.found.length > 0) {
+      setError(null)
+      setToast(
+        `Added ${outcome.found.length} ${outcome.found.length === 1 ? 'word' : 'words'}.`,
+      )
+    } else if (outcome.firstError) {
+      setError(detailsFor(outcome.firstError, 'Something went wrong while talking to Gemini.'))
+    }
+  }
+
+  /** Discards the generated output; asks first when a lot is on screen. */
+  function clearResults(): void {
+    if (results.length > 5) {
+      setConfirmClear(true)
+      return
+    }
+    resetOutput()
+  }
+
+  async function save(): Promise<void> {
+    // Every result gets its own attempt: one failure no longer blocks the
+    // rest, and the report names exactly which words failed and why.
+    // A deleted target section falls back to library-only for that word,
+    // with an explicit notice instead of a blanket 404.
+    const remaining: AiWord[] = []
+    const failedSaves: { lemma: string; message: string }[] = []
+    let saved = 0
+    let libraryFallback = false
+    for (const answer of results) {
+      let word: Word
+      try {
+        word = aiWordToWord(answer)
+      } catch {
+        failedSaves.push({ lemma: answer.lemma, message: 'That entry failed validation.' })
+        remaining.push(answer)
+        continue
       }
+      try {
+        await createWord({ word, sectionIds }).unwrap()
+        saved += 1
+      } catch (err) {
+        if (isMissingSectionError(err) && sectionIds.length > 0) {
+          try {
+            await createWord({ word, sectionIds: [] }).unwrap()
+            saved += 1
+            libraryFallback = true
+            continue
+          } catch {
+            // Fall through to the regular failure report below.
+          }
+        }
+        failedSaves.push({ lemma: answer.lemma, message: messageFor(err, 'That word could not be saved.') })
+        remaining.push(answer)
+      }
+    }
+    if (failedSaves.length === 0) {
       onSaved?.()
       onOpenChange(false)
-    } catch (err) {
-      setError({ message: messageFor(err, 'That word could not be saved.') })
+      return
     }
+    setResults(remaining)
+    setSelected(0)
+    setSaveReport({ saved, total: saved + failedSaves.length, failed: failedSaves, libraryFallback })
+    // A partial save is easy to miss above the fold: announce it too.
+    setToast(
+      `Saved ${saved} of ${saved + failedSaves.length} words — ${failedSaves.length} failed.`,
+    )
   }
 
   function technicalText(info: AiFailureDetails): string {
@@ -304,7 +423,22 @@ export function AiDialog({
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px]" />
         <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[min(640px,94vw)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-card border border-border bg-surface p-5 shadow-card focus:outline-none">
-          <AiDialogHeader task={which} onClose={() => onOpenChange(false)} />
+          <AiDialogHeader
+            task={which}
+            onClose={() => onOpenChange(false)}
+            onClear={results.length > 0 && !busy ? clearResults : undefined}
+          />
+          <ConfirmDialog
+            open={confirmClear}
+            title={`Clear these ${results.length} words?`}
+            description="The generated output goes away. Your typed list stays, so you can generate again."
+            confirmLabel="Clear"
+            onOpenChange={setConfirmClear}
+            onConfirm={() => {
+              setConfirmClear(false)
+              resetOutput()
+            }}
+          />
 
           <div className="mt-4 space-y-3">
             {which === 'generate' ? (
@@ -347,9 +481,7 @@ export function AiDialog({
           </button>
 
           {progress && (
-            <p className="mt-3 text-base text-muted" role="status">
-              Batch {Math.min(progress.done + 1, progress.total)} of {progress.total}…
-            </p>
+            <AiLoadingSkeleton done={progress.done} total={progress.total} waitSeconds={progress.wait} />
           )}
 
           {failed.length > 0 && progress === null && (
@@ -366,6 +498,29 @@ export function AiDialog({
                 Retry failed words
               </button>
             </div>
+          )}
+
+          {invalid.length > 0 && progress === null && (
+            <div className="mt-3 rounded-control border border-border bg-surface-2 p-3">
+              <p className="text-base">
+                {invalid.length} {invalid.length === 1 ? 'entry' : 'entries'} failed validation.
+              </p>
+              <p className="mt-1 text-sm text-muted">
+                Tricky words do better alone — each is resent on its own.
+              </p>
+              <button
+                type="button"
+                className="btn btn-soft mt-2 w-full"
+                disabled={busy}
+                onClick={() => void retryInvalid()}
+              >
+                Retry invalid one by one
+              </button>
+            </div>
+          )}
+
+          {progress === null && (
+            <BatchProblems failures={failures} invalid={invalid} notices={notices} />
           )}
 
           {error && (
@@ -427,6 +582,26 @@ export function AiDialog({
             </p>
           )}
 
+          {saveReport && (
+            <div role="status" className="mt-3 rounded-control border border-border bg-surface-2 p-3">
+              <p className="text-base font-semibold">
+                Saved {saveReport.saved} of {saveReport.total} words.
+              </p>
+              {saveReport.libraryFallback && (
+                <p className="mt-1 text-base">
+                  The section no longer exists, so those words went to your library only.
+                </p>
+              )}
+              <ul className="mt-2 space-y-1">
+                {saveReport.failed.map((entry) => (
+                  <li key={entry.lemma} className="text-base">
+                    {entry.lemma}: {entry.message}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           <div className="mt-5 flex gap-2">
             <button
               type="button"
@@ -454,6 +629,7 @@ export function AiDialog({
                 </button>
               ))}
           </div>
+          <Toast message={toast} onExpire={() => setToast(null)} />
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

@@ -85,7 +85,10 @@ function renderPage() {
 
 function openFadeTab() {
   renderPage()
-  fireEvent.click(screen.getByRole('tab', { name: 'Fa → De' }))
+  const tab = screen.getByRole('tab', { name: 'Fa → De' })
+  fireEvent.pointerDown(tab)
+  fireEvent.mouseDown(tab)
+  fireEvent.click(tab)
 }
 
 beforeEach(() => {

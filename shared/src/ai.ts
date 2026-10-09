@@ -18,6 +18,11 @@ import {
   WORD_TYPES,
 } from './constants'
 import { type Word, wordSchema } from './schemas'
+import {
+  aiImageSchema,
+  MAX_REVIEW_TEXT_CHARS,
+} from './aiReview'
+import { MAX_GRAMMAR_TOPIC_CHARS } from './aiGrammar'
 
 export const aiExampleSchema = z.object({
   de: z.string().min(1).max(300),
@@ -55,6 +60,17 @@ export type AiDetails = z.infer<typeof aiDetailsSchema>
 
 const missing = (v: unknown): boolean => v === null || v === undefined || v === ''
 
+/**
+ * Trims a detail string and maps blank ones to the visible '-' placeholder
+ * the word card already shows for a missing plural. The stored schema
+ * requires these fields non-empty (`text(80)`), while the worker only
+ * rejects null/'' — so without this, an accepted entry with a
+ * whitespace-only form would throw later at save time.
+ */
+function orDash(v: unknown): string {
+  return typeof v === 'string' && v.trim().length > 0 ? v.trim() : '-'
+}
+
 const aiWordBase = z.object({
   lemma: z.string().min(1).max(120),
   type: z.enum(WORD_TYPES),
@@ -66,55 +82,108 @@ const aiWordBase = z.object({
 })
 
 /** Per-type field rules + the "exactly one main meaning" rule. */
-const refineAiWord = (w: z.infer<typeof aiWordBase>, ctx: z.RefinementCtx): void => {
-  const d = w.details
-  const issue = (key: string, message: string) =>
-    ctx.addIssue({ code: 'custom', path: ['details', key], message })
-  if (w.type === 'noun') {
-    if (missing(d.article)) issue('article', 'A noun needs an article (der/die/das).')
-    if (missing(d.plural)) issue('plural', 'A noun needs a plural form.')
-  }
-  if (w.type === 'verb') {
-    if (missing(d.mainVerb)) issue('mainVerb', 'A verb needs its main verb.')
-    if (missing(d.praeteritum)) issue('praeteritum', 'A verb needs its Präteritum.')
-    if (missing(d.partizipPerfekt)) issue('partizipPerfekt', 'A verb needs its Partizip II.')
-    if (missing(d.auxiliary)) issue('auxiliary', 'A verb needs an auxiliary (haben/sein).')
-  }
-  if (w.type === 'adjective') {
-    if (missing(d.comparative)) issue('comparative', 'An adjective needs a comparative form.')
-    if (missing(d.superlative)) issue('superlative', 'An adjective needs a superlative form.')
-  }
-  if (w.type === 'phrase' || w.type === 'adverb' || w.type === 'other') {
-    if (missing(d.register)) issue('register', 'This type needs a register.')
-  }
-  if (w.meanings.filter((m) => m.isMain).length !== 1) {
-    ctx.addIssue({
-      code: 'custom',
-      path: ['meanings'],
-      message: 'Exactly one meaning must be marked as the main meaning.',
-    })
-  }
-  w.meanings.forEach((m, i) => {
-    if (m.examples.length < 2) {
+function refineAiWord(flexible: boolean) {
+  return (w: z.infer<typeof aiWordBase>, ctx: z.RefinementCtx): void => {
+    const d = w.details
+    const issue = (key: string, message: string) =>
+      ctx.addIssue({ code: 'custom', path: ['details', key], message })
+    if (w.type === 'noun') {
+      if (missing(d.article)) issue('article', 'A noun needs an article (der/die/das).')
+      // The plural may genuinely not exist (mass nouns); accepting it empty
+      // stores '-', which is exactly what the word card shows.
+      if (missing(d.plural) && !flexible) issue('plural', 'A noun needs a plural form.')
+    }
+    if (w.type === 'verb') {
+      if (missing(d.mainVerb)) issue('mainVerb', 'A verb needs its main verb.')
+      if (missing(d.praeteritum)) issue('praeteritum', 'A verb needs its Präteritum.')
+      if (missing(d.partizipPerfekt)) issue('partizipPerfekt', 'A verb needs its Partizip II.')
+      if (missing(d.auxiliary)) issue('auxiliary', 'A verb needs an auxiliary (haben/sein).')
+    }
+    if (w.type === 'adjective') {
+      // Grades may not exist at all (relational adjectives such as
+      // "betrieblich"). In flexible mode they can simply be left empty;
+      // otherwise the model must flag the entry for review with an
+      // explanation — otherwise a missing grade is still a model omission.
+      const excused = flexible || (w.needsReview && !missing(w.reviewNote?.trim()))
+      if (missing(d.comparative) && !excused)
+        issue('comparative', 'An adjective needs a comparative form.')
+      if (missing(d.superlative) && !excused)
+        issue('superlative', 'An adjective needs a superlative form.')
+    }
+    if (w.type === 'phrase' || w.type === 'adverb' || w.type === 'other') {
+      if (missing(d.register)) issue('register', 'This type needs a register.')
+    }
+    if (w.meanings.filter((m) => m.isMain).length !== 1) {
       ctx.addIssue({
         code: 'custom',
-        path: ['meanings', i, 'examples'],
-        message: 'Every meaning needs at least 2 examples.',
+        path: ['meanings'],
+        message: 'Exactly one meaning must be marked as the main meaning.',
       })
     }
-  })
+    w.meanings.forEach((m, i) => {
+      if (m.examples.length < 2) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['meanings', i, 'examples'],
+          message: 'Every meaning needs at least 2 examples.',
+        })
+      }
+    })
+  }
 }
 
-export const aiWordSchema = aiWordBase.superRefine(refineAiWord)
+export const aiWordSchema = aiWordBase.superRefine(refineAiWord(false))
+/**
+ * The same contract with empty optional fields accepted: adjective
+ * grades/opposite and the noun plural may be null. Everything the stored
+ * word needs (article, verb forms, register, meanings) is still required.
+ */
+export const aiWordSchemaFlexible = aiWordBase.superRefine(refineAiWord(true))
 export const aiResponseSchema = z.object({ words: z.array(aiWordSchema).max(20) })
+export const aiResponseSchemaFlexible = z.object({ words: z.array(aiWordSchemaFlexible).max(20) })
+
+/** Picks the strict or the flexible answer schema for one validation run. */
+export function aiWordSchemaFor(flexible: boolean) {
+  return flexible ? aiWordSchemaFlexible : aiWordSchema
+}
+
+/** Picks the strict or the flexible response schema for one validation run. */
+export function aiResponseSchemaFor(flexible: boolean) {
+  return flexible ? aiResponseSchemaFlexible : aiResponseSchema
+}
 export type AiResponse = z.infer<typeof aiResponseSchema>
 export type AiWord = z.infer<typeof aiWordSchema>
+
+/**
+ * One model entry that failed validation while its batch siblings passed.
+ * The worker salvages valid words instead of discarding the whole batch, and
+ * reports exactly which positions were unusable and why — so the UI can offer
+ * an informed retry instead of a mystery "did not come back".
+ */
+export const aiInvalidWordSchema = z.object({
+  index: z.number().int().min(0).max(200),
+  lemma: z.string().max(120).nullable(),
+  message: z.string().min(1).max(300),
+})
+export type AiInvalidWord = z.infer<typeof aiInvalidWordSchema>
+
+/**
+ * Which key slot answered a batch. Slot numbers only — never key material.
+ * `tried` lists every slot attempted in order, so a disclosed multi-key
+ * failover is visible instead of silent.
+ */
+export const aiSlotSchema = z.object({
+  index: z.number().int().min(0),
+  count: z.number().int().min(1),
+  tried: z.array(z.number().int().min(0)).max(50),
+})
+export type AiSlot = z.infer<typeof aiSlotSchema>
 
 /**
  * Normalizes a German lemma for batch reconciliation: casefolded, collapsed
  * whitespace, surrounding quotes/punctuation and a leading definite article
  * stripped, plus a leading `sich ` tolerated both ways. The model is allowed
- * to correct spelling and (with verbsToInfinitive) return the infinitive, so
+ * to correct spelling and (with lemmaForm set) return a base form, so
  * an exact string match cries wolf almost every time.
  */
 export function normalizeGermanLemma(value: string): string {
@@ -196,13 +265,17 @@ export function aiWordToWord(ai: AiWord): Word {
 function pickDetails(ai: AiWord): Word['details'] {
   const d = ai.details
   if (ai.type === 'noun') {
-    return { article: d.article ?? 'das', plural: d.plural ?? '-', genitive: d.genitive || null }
+    return {
+      article: d.article ?? 'das',
+      plural: orDash(d.plural),
+      genitive: d.genitive || null,
+    }
   }
   if (ai.type === 'verb') {
     return {
-      mainVerb: d.mainVerb ?? ai.lemma,
-      praeteritum: d.praeteritum ?? '',
-      partizipPerfekt: d.partizipPerfekt ?? '',
+      mainVerb: orDash(d.mainVerb ?? ai.lemma),
+      praeteritum: orDash(d.praeteritum),
+      partizipPerfekt: orDash(d.partizipPerfekt),
       auxiliary: d.auxiliary ?? 'haben',
       isReflexive: d.isReflexive ?? false,
       reflexiveCase: d.reflexiveCase || null,
@@ -221,7 +294,16 @@ function pickDetails(ai: AiWord): Word['details'] {
 
 /** JSON Schema handed to Gemini as `responseSchema`, derived from the Zod schema. */
 export function geminiResponseSchema(): Record<string, unknown> {
-  const raw = z.toJSONSchema(aiResponseSchema, { io: 'input', unrepresentable: 'any' })
+  return geminiSchemaFrom(aiResponseSchema)
+}
+
+/**
+ * Any Zod schema converted the Gemini-safe way (same normalizer as the word
+ * answers: no `anyOf` unions, no `minItems`, `nullable: true` instead of
+ * null-type arrays). Review answers reuse this instead of duplicating it.
+ */
+export function geminiSchemaFrom(schema: z.ZodType): Record<string, unknown> {
+  const raw = z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' })
   return normalizeForGemini(raw) as Record<string, unknown>
 }
 
@@ -287,8 +369,12 @@ export const AI_TASKS = [
   'meaning_for_selection',
   'derive_noun_from_verb',
   'derive_verb_from_noun',
+  'derive_adjective',
+  'derive_from_adjective',
   'translate_from_persian',
   'verify',
+  'review_text',
+  'explain_grammar',
 ] as const
 export type AiTaskName = (typeof AI_TASKS)[number]
 
@@ -326,6 +412,20 @@ export const aiRequestSchema = z
     context: z.string().max(600).optional(),
     persian: z.string().max(120).optional(),
     entries: z.unknown().optional(),
+    /**
+     * Text/presentation review: the German text to correct (typed by the
+     * user). At least one of `text` / `image` is required for `review_text`.
+     */
+    text: z.string().max(MAX_REVIEW_TEXT_CHARS).optional(),
+    /** A browser-downscaled photo of the text, sent inline to Gemini. */
+    image: aiImageSchema.optional(),
+    /** The level the review grade is calibrated to (chosen on the page). */
+    targetLevel: z.enum(CEFR_LEVELS).optional(),
+    /**
+     * Grammar explanation: the German grammar topic to explain (typed by the
+     * user, for example "Passiv im Präsens").
+     */
+    grammar: z.string().max(MAX_GRAMMAR_TOPIC_CHARS).optional(),
   })
   .superRefine((value, ctx) => {
     const needs = (ok: boolean, message: string, path: string) => {
@@ -337,7 +437,9 @@ export const aiRequestSchema = z
     if (
       value.task === 'regenerate' ||
       value.task === 'derive_noun_from_verb' ||
-      value.task === 'derive_verb_from_noun'
+      value.task === 'derive_verb_from_noun' ||
+      value.task === 'derive_adjective' ||
+      value.task === 'derive_from_adjective'
     ) {
       needs(Boolean(value.lemma?.trim()), 'A lemma is required.', 'lemma')
     }
@@ -349,6 +451,16 @@ export const aiRequestSchema = z
     }
     if (value.task === 'verify') {
       needs(value.entries !== undefined, 'Entries are required.', 'entries')
+    }
+    if (value.task === 'review_text') {
+      needs(
+        Boolean(value.text?.trim()) || value.image !== undefined,
+        'A text or a photo is required.',
+        'text',
+      )
+    }
+    if (value.task === 'explain_grammar') {
+      needs(Boolean(value.grammar?.trim()), 'A grammar topic is required.', 'grammar')
     }
   })
 export type AiRequest = z.infer<typeof aiRequestSchema>

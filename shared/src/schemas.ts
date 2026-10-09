@@ -212,7 +212,14 @@ export const settingsSchema = z.object({
   defaultModel: z.string().max(80),
   askForProofread: z.boolean(),
   // Defaulted, not required: older apps and backups send only the first four keys.
-  verbsToInfinitive: z.boolean().default(false),
+  verbsToInfinitive: z.boolean().optional(),
+  lemmaForm: z.enum(['input', 'infinitive', 'base']).default('input'),
+  flexibleFields: z.boolean().default(true),
+  fabLocked: z.boolean().default(true),
+  showQuickTheme: z.boolean().default(true),
+  showQuickPersian: z.boolean().default(true),
+  showQuickSignOut: z.boolean().default(true),
+  aiBatchSize: z.number().int().min(1).max(10).default(5),
 })
 
 export const createUserSchema = z.object({ name: userNameSchema })

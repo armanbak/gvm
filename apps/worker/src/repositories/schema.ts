@@ -165,6 +165,21 @@ export const apiUsage = sqliteTable(
   (table) => [uniqueIndex('api_usage_user_bucket_idx').on(table.userId, table.bucket)],
 )
 
+export const grammarExplanations = sqliteTable(
+  'grammar_explanations',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    topic: text('topic').notNull(),
+    level: text('level').notNull(),
+    explanationJson: text('explanation_json').notNull(),
+    ...timestamps,
+  },
+  (table) => [index('grammar_explanations_user_idx').on(table.userId, table.updatedAt)],
+)
+
 /**
  * FTS5 shadow of the words table. The words repository keeps it in sync on every
  * insert/update/delete; `word_id` is unindexed so it never participates in

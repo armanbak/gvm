@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import { motion } from 'framer-motion'
+import { useSearchParams } from 'react-router-dom'
+import * as Tabs from '@radix-ui/react-tabs'
+import { motion, useReducedMotion } from 'framer-motion'
 import { ArrowCounterClockwise, ClockCounterClockwise, Flask, Sparkle, Trash } from '@phosphor-icons/react'
 import {
   aiWordToWord,
@@ -13,6 +15,9 @@ import { SelectField } from '../../components/ui/FormField'
 import { Spinner } from '../../components/ui/Spinner'
 import { detailsFor, type AiFailureDetails } from '../account/apiError'
 import { useCreateWordMutation, useGenerateWordsMutation } from '../api/apiSlice'
+import { GrammarTab } from '../grammar/GrammarTab'
+import { SavedGrammarTab } from '../grammar/SavedGrammarTab'
+import { AdjTab } from './AdjTab'
 import { DirectionToggle } from './DirectionToggle'
 import { FaDeTab } from './FaDeTab'
 import { LabResultCard } from './LabResultCard'
@@ -22,6 +27,7 @@ import {
   clearLabHistory,
   detectDirection,
   DIRECTION_LABEL,
+  directionLabelFor,
   loadLabHistory,
   recordLabHistory,
   taskForDirection,
@@ -36,17 +42,24 @@ const TRY_THESE = ['laufen', 'Antwort', 'schön', 'Besprechung']
 
 type Status = 'idle' | 'loading' | 'ready' | 'empty' | 'error'
 
-type LabTab = 'morph' | 'fade'
+type LabTab = 'morph' | 'fade' | 'adjective' | 'grammar' | 'saved'
 
 const TABS: { value: LabTab; label: string }[] = [
   { value: 'morph', label: 'Verb ⇄ Noun' },
   { value: 'fade', label: 'Fa → De' },
+  { value: 'adjective', label: '⇄ Adjective' },
+  { value: 'grammar', label: 'Grammatik' },
+  { value: 'saved', label: 'Gespeichert' },
 ]
 
+function tabOf(param: string | null): LabTab {
+  return TABS.some((tab) => tab.value === param) ? (param as LabTab) : 'morph'
+}
+
 /**
- * Word Lab: type a German word, watch it morph into its verb or noun form.
- * Both directions run through the existing Gemini derive tasks, so any word
- * works — verbs nominalise, nouns and adjectives verbalise.
+ * Word Lab: morph German words between verbs and nouns, derive adjectives,
+ * start from Persian, or ask the grammar tutor — the tab lives in the URL,
+ * like Learn.
  */
 export default function LabPage() {
   const showPersian = useAppSelector((state) => state.settings.showPersian)
@@ -66,8 +79,12 @@ export default function LabPage() {
   const [saved, setSaved] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [history, setHistory] = useState<LabHistoryEntry[]>(() => loadLabHistory())
-  const [tab, setTab] = useState<LabTab>('morph')
+  const [params, setParams] = useSearchParams()
+  const active = tabOf(params.get('tab'))
+  const still = useReducedMotion() ?? false
   const [fadeReplay, setFadeReplay] = useState<string | null>(null)
+  const [adjReplay, setAdjReplay] = useState<string | null>(null)
+  const [replayTopic, setReplayTopic] = useState<string | null>(null)
 
   const busy = status === 'loading'
 
@@ -146,12 +163,18 @@ export default function LabPage() {
 
   function replay(entry: LabHistoryEntry): void {
     if (entry.kind === 'fade') {
-      setTab('fade')
+      setParams({ tab: 'fade' })
       setFadeReplay(entry.source)
       return
     }
-    setTab('morph')
-    setMode(entry.direction)
+    if (entry.kind === 'adjective') {
+      setParams({ tab: 'adjective' })
+      setAdjReplay(entry.source)
+      return
+    }
+    setParams({})
+    // Adjective entries return early above, so this is always a morph direction.
+    setMode(entry.direction as LabMode)
     setInput(entry.source)
     setResults([])
     setResolved(null)
@@ -161,43 +184,48 @@ export default function LabPage() {
     setNotice(null)
   }
 
+  function replayGrammar(topic: string): void {
+    setReplayTopic(topic)
+    setParams({ tab: 'grammar' })
+  }
+
   return (
-    <>
+    <div className="mx-auto max-w-3xl">
       <PageHeader
         title="Word Lab"
-        description="Morph German words between verbs and nouns — or start from Persian and find the best German translation."
+        description="Morph German words, derive adjectives, start from Persian — or ask the tutor to explain a grammar."
       />
 
-      <div role="tablist" aria-label="Lab mode" className="mb-4 inline-flex rounded-control border border-border bg-surface-2 p-1">
-        {TABS.map((option) => {
-          const active = option.value === tab
-          return (
-            <button
-              key={option.value}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setTab(option.value)}
+      <Tabs.Root
+        value={active}
+        onValueChange={(value) => setParams(value === 'morph' ? {} : { tab: value })}
+      >
+        <Tabs.List
+          aria-label="Lab mode"
+          className="flex flex-wrap gap-1 rounded-control border border-border bg-surface-2 p-1"
+        >
+          {TABS.map((tab) => (
+            <Tabs.Trigger
+              key={tab.value}
+              value={tab.value}
               className={[
-                'relative rounded-control px-4 py-2 text-sm font-semibold transition-colors',
-                active ? 'text-accent-strong' : 'text-muted hover:text-text',
+                'relative rounded-control px-3 py-2 text-sm font-semibold transition-colors',
+                active === tab.value ? 'text-text' : 'text-muted hover:text-text',
               ].join(' ')}
             >
-              {active && (
+              {active === tab.value && !still && (
                 <motion.span
-                  layoutId="lab-tab-pill"
-                  className="absolute inset-0 rounded-control bg-accent-soft"
-                  transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                  layoutId="lab-tab-highlight"
+                  className="absolute inset-0 rounded-control bg-surface shadow-card"
+                  transition={{ type: 'spring', stiffness: 480, damping: 38 }}
                 />
               )}
-              <span className="relative">{option.label}</span>
-            </button>
-          )
-        })}
-      </div>
+              <span className="relative">{tab.label}</span>
+            </Tabs.Trigger>
+          ))}
+        </Tabs.List>
 
-      {tab === 'morph' ? (
-        <>
+        <Tabs.Content value="morph" className="mt-4 focus:outline-none">
       <form
         className="card space-y-3"
         onSubmit={(event) => {
@@ -279,8 +307,8 @@ export default function LabPage() {
       <div className="mt-4">
         {status === 'idle' && !resolved && (
           <EmptyState icon={Flask} title="Nothing brewing yet">
-            Type a word above and press Transform. Adjectives work too — schön becomes
-            verschönern.
+            Type a word above and press Transform. For adjectives, switch to the
+            ⇄ Adjective tab.
           </EmptyState>
         )}
 
@@ -328,16 +356,37 @@ export default function LabPage() {
           </p>
         )}
       </div>
-        </>
-      ) : (
-        <FaDeTab
-          replaySource={fadeReplay}
-          onReplayConsumed={() => setFadeReplay(null)}
-          onSaved={(entry) => setHistory(recordLabHistory(entry))}
-        />
-      )}
+        </Tabs.Content>
 
-      {history.length > 0 && (
+        <Tabs.Content value="fade" className="mt-4 focus:outline-none">
+          <FaDeTab
+            replaySource={fadeReplay}
+            onReplayConsumed={() => setFadeReplay(null)}
+            onSaved={(entry) => setHistory(recordLabHistory(entry))}
+          />
+        </Tabs.Content>
+
+        <Tabs.Content value="adjective" className="mt-4 focus:outline-none">
+          <AdjTab
+            replaySource={adjReplay}
+            onReplayConsumed={() => setAdjReplay(null)}
+            onSaved={(entry) => setHistory(recordLabHistory(entry))}
+          />
+        </Tabs.Content>
+
+        <Tabs.Content value="grammar" className="mt-4 focus:outline-none">
+          <GrammarTab
+            replayTopic={replayTopic}
+            onReplayConsumed={() => setReplayTopic(null)}
+          />
+        </Tabs.Content>
+
+        <Tabs.Content value="saved" className="mt-4 focus:outline-none">
+          <SavedGrammarTab onReplay={replayGrammar} />
+        </Tabs.Content>
+      </Tabs.Root>
+
+      {(active === 'morph' || active === 'fade' || active === 'adjective') && history.length > 0 && (
         <section aria-label="Recent transforms" className="card mt-4">
           <div className="flex items-center justify-between gap-2">
             <p className="muted-label flex items-center gap-2">
@@ -367,13 +416,13 @@ export default function LabPage() {
                   <span className="font-semibold">{entry.source}</span>
                   <span className="text-muted">→</span>
                   <span className="font-semibold text-accent-strong">{entry.resultLemma}</span>
-                  <span className="chip border border-border text-xs">{entry.kind === 'fade' ? 'Fa → De' : DIRECTION_LABEL[entry.direction]}</span>
+                  <span className="chip border border-border text-xs">{directionLabelFor(entry)}</span>
                 </button>
               </li>
             ))}
           </ul>
         </section>
       )}
-    </>
+    </div>
   )
 }

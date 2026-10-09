@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { Plus, Sparkle, SquaresFour } from '@phosphor-icons/react'
-import { activeFilterCount, type ExportQuery } from '@wortschatz/shared'
+import { useParams } from 'react-router-dom'
+import { activeFilterCount } from '@wortschatz/shared'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { useListCategoriesQuery, useListSectionsQuery } from '../api/apiSlice'
 import { clearScope, setScope } from '../scope/scopeSlice'
 import { AiDialog } from '../ai/AiDialog'
 import { FilterBar } from './FilterBar'
-import { LibraryMenu } from './LibraryMenu'
+import { LibraryFab } from './LibraryFab'
 import { FilterSheet } from './FilterSheet'
 import { ScopeRail } from './ScopeRail'
 import { SelectBar } from './SelectBar'
@@ -16,9 +15,6 @@ import { WordList } from './WordList'
 import { toListQuery, useLibraryState } from './libraryState'
 import { useWordCardActions } from './useWordCardActions'
 import { useWordPages } from './useWordPages'
-
-/** On a phone the header actions are 44px icon buttons; they gain labels later. */
-const PHONE_ICON = 'w-11 justify-center px-0 md:w-auto md:px-4'
 
 /** Home screen: scope rail, filters, the word list and the bulk action bar. */
 export default function LibraryPage() {
@@ -98,11 +94,6 @@ export default function LibraryPage() {
       .filter((section) => ids.every((id) => links.get(id)?.includes(section.id)))
       .map((section) => section.id)
   }, [ids, words, sections])
-  const scopeQuery = useMemo<ExportQuery>(() => {
-    if (scopeType === 'section' && scopeId) return { scope: 'section', id: scopeId }
-    if (scopeType === 'category' && scopeId) return { scope: 'category', id: scopeId }
-    return { scope: 'library' }
-  }, [scopeType, scopeId])
   const { reset } = pages
 
   const cards = useWordCardActions({
@@ -173,41 +164,6 @@ export default function LibraryPage() {
       <PageHeader
         title={title}
         description={description}
-        actionsFull
-        actions={
-          !selectMode ? (
-            <>
-              <button
-                type="button"
-                className="btn btn-outline w-full md:w-auto"
-                onClick={() => setAiOpen(true)}
-              >
-                <Sparkle size={18} weight="bold" />
-                Add with AI
-              </button>
-              <Link
-                className={`btn btn-primary ${PHONE_ICON}`}
-                to="/words/new"
-                aria-label="New word"
-              >
-                <Plus size={18} weight="bold" />
-                <span className="hidden md:inline">New word</span>
-              </Link>
-              {words.length > 0 && (
-                <button
-                  type="button"
-                  className={`btn btn-outline ${PHONE_ICON}`}
-                  onClick={() => setSelectMode(true)}
-                  aria-label="Select"
-                >
-                  <SquaresFour size={18} />
-                  <span className="hidden md:inline">Select</span>
-                </button>
-              )}
-              <LibraryMenu query={scopeQuery} />
-            </>
-          ) : undefined
-        }
       />
 
       <ScopeRail
@@ -270,6 +226,14 @@ export default function LibraryPage() {
       />
 
       {cards.node}
+
+      {!selectMode && (
+        <LibraryFab
+          hasWords={words.length > 0}
+          onAddAi={() => setAiOpen(true)}
+          onSelect={() => setSelectMode(true)}
+        />
+      )}
 
       {status && !selectMode && (
         <div

@@ -21,7 +21,7 @@ function isVerb(word: StoredWord): word is Extract<StoredWord, { type: 'verb' }>
 }
 
 /** Every verb as its library card, under collapsible base-form groups. */
-export default function VerbGroupsPage() {
+export default function VerbGroupsPage({ embedded = false }: { embedded?: boolean }) {
   const showPersian = useAppSelector((state) => state.settings.showPersian)
   const { data: categoryData } = useListCategoriesQuery()
   const { data: sectionData } = useListSectionsQuery()
@@ -68,7 +68,7 @@ export default function VerbGroupsPage() {
     })
   }
 
-  const header = (
+  const header = embedded ? null : (
     <PageHeader title="Verb groups" description="Your verbs, grouped by their base form." />
   )
 

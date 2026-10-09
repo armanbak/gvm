@@ -1,5 +1,11 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
-import { DEFAULT_SETTINGS, type Settings, type ThemeChoice } from '@wortschatz/shared/settings'
+import {
+  DEFAULT_SETTINGS,
+  normalizeSettings,
+  type LemmaForm,
+  type Settings,
+  type ThemeChoice,
+} from '@wortschatz/shared/settings'
 
 const STORAGE_KEY = 'wortschatz.settings.v1'
 
@@ -10,7 +16,7 @@ function load(): Settings {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return { ...DEFAULT_SETTINGS }
-    return { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<Settings>) }
+    return normalizeSettings(JSON.parse(raw) as Partial<Settings>)
   } catch {
     return { ...DEFAULT_SETTINGS }
   }
@@ -34,16 +40,39 @@ const settingsSlice = createSlice({
     setAskForProofread(state, action: PayloadAction<boolean>) {
       state.askForProofread = action.payload
     },
-    setVerbsToInfinitive(state, action: PayloadAction<boolean>) {
-      state.verbsToInfinitive = action.payload
+    setLemmaForm(state, action: PayloadAction<LemmaForm>) {
+      state.lemmaForm = action.payload
+    },
+    setFlexibleFields(state, action: PayloadAction<boolean>) {
+      state.flexibleFields = action.payload
+    },
+    setFabLocked(state, action: PayloadAction<boolean>) {
+      state.fabLocked = action.payload
+    },
+    setShowQuickTheme(state, action: PayloadAction<boolean>) {
+      state.showQuickTheme = action.payload
+    },
+    setShowQuickPersian(state, action: PayloadAction<boolean>) {
+      state.showQuickPersian = action.payload
+    },
+    setShowQuickSignOut(state, action: PayloadAction<boolean>) {
+      state.showQuickSignOut = action.payload
+    },
+    setAiBatchSize(state, action: PayloadAction<number>) {
+      const size = Math.round(action.payload)
+      if (Number.isFinite(size)) state.aiBatchSize = Math.min(10, Math.max(1, size))
     },
     replaceSettings(_state, action: PayloadAction<Settings>) {
-      return action.payload
+      // Server payloads from older versions may miss newer keys.
+      const merged = normalizeSettings(action.payload)
+      if (!Number.isFinite(merged.aiBatchSize)) merged.aiBatchSize = DEFAULT_SETTINGS.aiBatchSize
+      else merged.aiBatchSize = Math.min(10, Math.max(1, Math.round(merged.aiBatchSize)))
+      return merged
     },
   },
 })
 
-export const { setTheme, setShowPersian, setDefaultModel, setAskForProofread, setVerbsToInfinitive, replaceSettings } =
+export const { setTheme, setShowPersian, setDefaultModel, setAskForProofread, setLemmaForm, setFlexibleFields, setFabLocked, setShowQuickTheme, setShowQuickPersian, setShowQuickSignOut, setAiBatchSize, replaceSettings } =
   settingsSlice.actions
 export const settingsReducer = settingsSlice.reducer
 

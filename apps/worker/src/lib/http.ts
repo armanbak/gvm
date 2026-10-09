@@ -7,6 +7,8 @@ export interface AiFailureDetails {
   geminiStatus?: string
   detail?: string
   retryAfterSeconds?: number
+  /** Which key slot(s) served the batch — slot numbers only, never key material. */
+  slot?: { index: number; count: number; tried: number[] }
 }
 
 export class HttpError extends Error {

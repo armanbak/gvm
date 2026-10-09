@@ -27,11 +27,17 @@ describe('wordActionResultSchema', () => {
 describe('settings shape', () => {
   it('ships a complete default profile', () => {
     expect(Object.keys(DEFAULT_SETTINGS).sort()).toEqual([
+      'aiBatchSize',
       'askForProofread',
       'defaultModel',
+      'fabLocked',
+      'flexibleFields',
+      'lemmaForm',
       'showPersian',
+      'showQuickPersian',
+      'showQuickSignOut',
+      'showQuickTheme',
       'theme',
-      'verbsToInfinitive',
     ])
   })
 })

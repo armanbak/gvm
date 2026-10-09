@@ -8,7 +8,17 @@ const SIZES = [
   { width: 1440, height: 900 },
 ]
 
-const ROUTES = ['/library', '/learn', '/quiz', '/verbs', '/lab', '/settings', '/import']
+const ROUTES = [
+  '/library',
+  '/learn',
+  '/learn?tab=quiz',
+  '/learn?tab=verbs',
+  '/lab',
+  '/review',
+  '/categories',
+  '/settings',
+  '/import',
+]
 const PHONE = 768
 
 async function signIn(page: Page): Promise<void> {

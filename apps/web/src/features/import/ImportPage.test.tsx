@@ -3,6 +3,7 @@ import { configureStore } from '@reduxjs/toolkit'
 import { Provider } from 'react-redux'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_SETTINGS } from '@wortschatz/shared'
 import { apiSlice } from '../api/apiSlice'
 import { scopeReducer } from '../scope/scopeSlice'
 import { settingsReducer } from '../settings/settingsSlice'
@@ -64,14 +65,20 @@ function activateTab(name: string): void {
   fireEvent.click(trigger)
 }
 
-function renderPage(preloadedScope?: { scope: 'all' | 'category' | 'section'; id?: string }) {
+function renderPage(
+  preloadedScope?: { scope: 'all' | 'category' | 'section'; id?: string },
+  settings: Partial<typeof DEFAULT_SETTINGS> = {},
+) {
   const store = configureStore({
     reducer: {
       settings: settingsReducer,
       scope: scopeReducer,
       [apiSlice.reducerPath]: apiSlice.reducer,
     },
-    ...(preloadedScope ? { preloadedState: { scope: preloadedScope } } : {}),
+    preloadedState: {
+      scope: preloadedScope ?? { scope: 'all' as const },
+      settings: { ...DEFAULT_SETTINGS, ...settings },
+    },
     middleware: (getDefault) =>
       getDefault({ serializableCheck: false }).concat(apiSlice.middleware),
   })
@@ -321,7 +328,8 @@ describe('ImportPage', () => {
       }
       return Promise.resolve(jsonResponse({ words: [], categories: [], sections: [] }))
     })
-    renderPage()
+    // Ten per request: 12 words go out as 10 + 2.
+    renderPage(undefined, { aiBatchSize: 10 })
     activateTab('Word list')
 
     const twelve = Array.from({ length: 12 }, (_, i) => `wort${i + 1}`)

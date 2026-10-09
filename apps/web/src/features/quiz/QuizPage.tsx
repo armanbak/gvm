@@ -21,7 +21,7 @@ const MODE_COPY: Record<Mode, { title: string; blurb: string }> = {
 }
 
 /** Multiple-choice practice built from the words already in the library. */
-export default function QuizPage() {
+export default function QuizPage({ embedded = false }: { embedded?: boolean }) {
   const selection = useAppSelector((state) => state.scope)
   const { data: categoryData } = useListCategoriesQuery()
   const { data: sectionData } = useListSectionsQuery()
@@ -72,7 +72,7 @@ export default function QuizPage() {
     setCurrent((value) => value + 1)
   }
 
-  const header = (
+  const header = embedded ? null : (
     <PageHeader
       title="Quiz"
       description={`Short multiple-choice rounds from your own words. Practising ${scopeLabel}.`}

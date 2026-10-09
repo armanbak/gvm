@@ -1,12 +1,14 @@
 import { Outlet, ScrollRestoration } from 'react-router-dom'
 import { SelectionToolbar } from '../../features/selection/SelectionToolbar'
 import { useTheme } from '../../hooks/useTheme'
+import { QuickAccessMenu } from '../ui/QuickAccessMenu'
 import { BottomNav } from './BottomNav'
 import { Sidebar } from './Sidebar'
 
 /**
  * The persistent chrome around every signed-in page: sidebar on tablet/desktop,
- * bottom navigation on phones, and the shared content gutter.
+ * bottom navigation on phones, the quick settings in the top-right corner, and
+ * the shared content gutter.
  */
 export function AppShell() {
   useTheme()
@@ -25,6 +27,9 @@ export function AppShell() {
           <Outlet />
         </div>
       </main>
+      <div className="fixed right-4 top-[calc(1rem+env(safe-area-inset-top))] z-40">
+        <QuickAccessMenu />
+      </div>
       <SelectionToolbar />
       <BottomNav />
     </div>

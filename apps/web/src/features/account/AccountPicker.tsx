@@ -102,7 +102,9 @@ export function AccountPicker({ onSignedIn }: AccountPickerProps) {
                     <span className="block text-base text-muted">Tap to continue</span>
                   </span>
                 </span>
-                {loginState.isLoading && <Spinner size={20} />}
+                {loginState.isLoading && loginState.originalArgs === user.id && (
+                  <Spinner size={20} />
+                )}
               </button>
             </li>
           ))}

@@ -64,7 +64,7 @@ let aiResponse: unknown = { words: [NOUN_ANSWER] }
 let aiStatus = 200
 const postedBodies: unknown[] = []
 
-function renderPage() {
+function renderPage(initialEntry = '/lab') {
   const store = configureStore({
     reducer: {
       settings: settingsReducer,
@@ -75,7 +75,7 @@ function renderPage() {
   })
   render(
     <Provider store={store}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[initialEntry]}>
         <LabPage />
       </MemoryRouter>
     </Provider>,
@@ -107,6 +107,9 @@ beforeEach(() => {
       return Promise.resolve(
         json({ user: { id: 'u1', name: 'Arman', settings: DEFAULT_SETTINGS } }),
       )
+    }
+    if (request.url.includes('/api/grammar')) {
+      return Promise.resolve(json({ entries: [] }))
     }
     return Promise.resolve(json({}))
   })
@@ -162,5 +165,123 @@ describe('LabPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Transform' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('The AI answer was malformed')
+  })
+
+  it('marks derived entries as selectable for the toolbar', async () => {
+    renderPage()
+    fireEvent.change(screen.getByLabelText('German word'), { target: { value: 'laufen' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Transform' }))
+
+    expect(await screen.findByText('Lauf')).toBeInTheDocument()
+    expect(document.querySelector('[data-selectable]')).not.toBeNull()
+  })
+})
+
+function seedHistory(): void {
+  localStorage.setItem(
+    'wortschatz.lab-history.v1',
+    JSON.stringify([
+      {
+        id: 'h1',
+        kind: 'morph',
+        source: 'laufen',
+        direction: 'verb-to-noun',
+        resultLemma: 'Lauf',
+        resultType: 'noun',
+        at: new Date().toISOString(),
+      },
+    ]),
+  )
+}
+
+function switchTab(name: string): void {
+  const tab = screen.getByRole('tab', { name })
+  fireEvent.pointerDown(tab)
+  fireEvent.mouseDown(tab)
+  fireEvent.click(tab)
+}
+
+describe('LabPage tabs', () => {
+  it('starts on morph and switches to grammar and saved tabs', async () => {
+    renderPage()
+
+    expect(await screen.findByRole('tab', { name: 'Verb ⇄ Noun' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(screen.getByLabelText('German word')).toBeInTheDocument()
+
+    switchTab('Grammatik')
+    expect(
+      await screen.findByPlaceholderText('Passiv im Präsens, Konjunktiv II …'),
+    ).toBeInTheDocument()
+
+    switchTab('Gespeichert')
+    expect(await screen.findByText('Noch nichts gespeichert')).toBeInTheDocument()
+  })
+
+  it('opens the grammar tab from the URL', async () => {
+    renderPage('/lab?tab=grammar')
+
+    expect(await screen.findByRole('tab', { name: 'Grammatik' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(
+      await screen.findByPlaceholderText('Passiv im Präsens, Konjunktiv II …'),
+    ).toBeInTheDocument()
+  })
+
+  it('opens the adjective tab from the URL', async () => {
+    renderPage('/lab?tab=adjective')
+
+    expect(await screen.findByRole('tab', { name: '⇄ Adjective' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(
+      await screen.findByPlaceholderText('lesen, Wolke, schön …'),
+    ).toBeInTheDocument()
+  })
+
+  it('replays an adjective history entry on the adjective tab', async () => {
+    localStorage.setItem(
+      'wortschatz.lab-history.v1',
+      JSON.stringify([
+        {
+          id: 'h2',
+          kind: 'adjective',
+          source: 'lesen',
+          direction: 'to-adjective',
+          resultLemma: 'lesbar',
+          resultType: 'adjective',
+          at: new Date().toISOString(),
+        },
+      ]),
+    )
+    renderPage()
+    expect(await screen.findByLabelText('Recent transforms')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /lesen.*lesbar/s }))
+    expect(await screen.findByRole('tab', { name: '⇄ Adjective' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(await screen.findByDisplayValue('lesen')).toBeInTheDocument()
+    expect(screen.getByLabelText('Recent transforms')).toBeInTheDocument()
+  })
+
+  it('shows recent transforms on morph but hides them on grammar tabs', async () => {
+    seedHistory()
+    renderPage()
+    expect(await screen.findByLabelText('Recent transforms')).toBeInTheDocument()
+
+    switchTab('Grammatik')
+    await screen.findByPlaceholderText('Passiv im Präsens, Konjunktiv II …')
+    expect(screen.queryByLabelText('Recent transforms')).not.toBeInTheDocument()
+
+    switchTab('Gespeichert')
+    await screen.findByText('Noch nichts gespeichert')
+    expect(screen.queryByLabelText('Recent transforms')).not.toBeInTheDocument()
   })
 })

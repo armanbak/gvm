@@ -1,7 +1,7 @@
 import { motion, useReducedMotion } from 'framer-motion'
 import { CheckCircle, DownloadSimple } from '@phosphor-icons/react'
 import { WORD_TYPE_LABELS, type AiWord } from '@wortschatz/shared'
-import { articleClass } from '../../lib/article'
+import { articleClass, displayLemma } from '../../lib/article'
 import { aiMeanings, MeaningsList } from '../words/MeaningsList'
 
 interface LabResultCardProps {
@@ -22,7 +22,7 @@ export function LabResultCard({ words, showPersian, saving, saved, onSave }: Lab
       animate={{ opacity: 1, y: 0 }}
       transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 260, damping: 24 }}
     >
-      <ul className="space-y-3">
+      <ul className="space-y-3" data-selectable>
         {words.map((word, index) => (
           <li key={`${word.lemma}-${index}`} className="card">
             <p className="flex flex-wrap items-baseline gap-2">
@@ -31,14 +31,14 @@ export function LabResultCard({ words, showPersian, saving, saved, onSave }: Lab
                   {word.details.article}
                 </span>
               )}
-              <span className="text-lg font-bold">{word.lemma}</span>
+              <span className="text-lg font-bold">{displayLemma(word.lemma, word.type)}</span>
               <span className="chip border border-border text-xs">
                 {WORD_TYPE_LABELS[word.type]}
               </span>
               {word.cefrLevel && <span className="muted-label">{word.cefrLevel}</span>}
             </p>
             <div className="mt-2 min-w-0">
-              <MeaningsList meanings={aiMeanings(word)} showPersian={showPersian} lemma={word.lemma} />
+              <MeaningsList meanings={aiMeanings(word)} showPersian={showPersian} lemma={displayLemma(word.lemma, word.type)} />
             </div>
           </li>
         ))}

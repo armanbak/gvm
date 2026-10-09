@@ -106,14 +106,6 @@ export function ScopeRail({
             `/library/category/${category.id}`,
           ),
         )}
-        <li className="ml-auto shrink-0 [scroll-snap-align:start]">
-          <Link
-            to="/categories"
-            className="chip no-select min-h-9 border border-dashed border-border px-3 text-sm text-muted transition-colors hover:text-text"
-          >
-            Manage
-          </Link>
-        </li>
       </ul>
 
       {activeCategoryId && categorySections.length > 0 && (

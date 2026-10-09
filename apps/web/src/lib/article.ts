@@ -34,3 +34,16 @@ export function articleClass(
   if (variant === 'rule') return RULE[article]
   return TEXT[article]
 }
+
+const LEADING_ARTICLE = /^(der|die|das)\s+/i
+
+/**
+ * Lab/AI cards render the article badge separately (like WordHead), but the
+ * model sometimes returns the article inside the lemma ("die Frau"). Strip it
+ * for nouns so the badge + lemma never read "die die Frau". The stored word
+ * is already stripped on save by `nounLemma`, so Library never hits this.
+ */
+export function displayLemma(lemma: string, type: string): string {
+  if (type !== 'noun') return lemma
+  return lemma.replace(LEADING_ARTICLE, '')
+}

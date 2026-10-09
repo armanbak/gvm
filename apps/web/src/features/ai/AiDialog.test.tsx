@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { configureStore } from '@reduxjs/toolkit'
 import { Provider } from 'react-redux'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -56,11 +56,15 @@ async function callsTo(path: string): Promise<{ method: string; body: unknown }[
   return found
 }
 
-function renderDialog(props: Partial<Parameters<typeof AiDialog>[0]> = {}) {
+function renderDialog(
+  props: Partial<Parameters<typeof AiDialog>[0]> = {},
+  settings: Partial<typeof DEFAULT_SETTINGS> = {},
+) {
   const store = configureStore({
     reducer: { settings: settingsReducer, [apiSlice.reducerPath]: apiSlice.reducer },
     middleware: (getDefault) =>
       getDefault({ serializableCheck: false }).concat(apiSlice.middleware),
+    preloadedState: { settings: { ...DEFAULT_SETTINGS, ...settings } },
   })
   const onOpenChange = vi.fn()
   render(
@@ -133,6 +137,44 @@ describe('AiDialog', () => {
       expect(posts).toHaveLength(1)
       expect(posts[0]?.body).toMatchObject({ sectionIds: ['s1'] })
     })
+  })
+
+  it('saves every result even when one fails, and names the failure', async () => {
+    aiResponse = {
+      words: [AI_WORD, { ...AI_WORD, lemma: 'Baum', details: { article: 'der', plural: 'Bäume' } }],
+    }
+    fetchMock.mockImplementation(async (input) => {
+      const request = input instanceof Request ? input : new Request(String(input))
+      if (request.method === 'POST' && request.url.includes('/api/ai')) {
+        return Promise.resolve(json(aiResponse, aiStatus))
+      }
+      if (request.method === 'POST' && request.url.includes('/api/words')) {
+        const body = (await bodyOf(request)) as { word: { lemma: string } }
+        if (body.word.lemma === 'Baum') {
+          return Promise.resolve(json({ error: 'Boom', code: 'server' }, 500))
+        }
+        return Promise.resolve(json({ word: { id: 'w1' } }))
+      }
+      return Promise.resolve(json({ word: { id: 'w1' } }))
+    })
+    renderDialog()
+    fireEvent.change(screen.getByLabelText('German words or phrases'), {
+      target: { value: 'Bahnhof, Baum' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+    expect(await screen.findByText('Baum')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save 2 words' }))
+    // Both words attempted; the dialog stays open with an explicit report.
+    await waitFor(async () => {
+      const posts = (await callsTo('/api/words')).filter((c) => c.method === 'POST')
+      expect(posts).toHaveLength(2)
+    })
+    expect(await screen.findByText('Saved 1 of 2 words.')).toBeInTheDocument()
+    const statuses = await screen.findAllByRole('status')
+    const report = statuses.find((el) => el.textContent?.includes('Baum'))
+    expect(report).toBeDefined()
+    expect(report).toHaveTextContent('Boom')
   })
 
   it('shows the server message when the model fails', async () => {
@@ -234,7 +276,7 @@ describe('AiDialog', () => {
       }
       return Promise.resolve(json({ word: { id: 'w1' } }))
     })
-    renderDialog()
+    renderDialog({}, { aiBatchSize: 10 })
     fireEvent.change(screen.getByLabelText('German words or phrases'), {
       target: { value: twelve.join('\n') },
     })
@@ -273,6 +315,66 @@ describe('AiDialog', () => {
     expect(lemmas).toEqual(['wort1', 'wort11', 'wort2'])
   })
 
+  it('saves retried words even when their forms are padded, and says so', async () => {
+    const twelve = Array.from({ length: 12 }, (_, i) => `wort${i + 1}`)
+    let calls = 0
+    fetchMock.mockImplementation(async (input) => {
+      const request = input instanceof Request ? input : new Request(String(input))
+      if (request.method === 'POST' && request.url.includes('/api/ai')) {
+        calls += 1
+        const body = (await bodyOf(request)) as { words?: string[] }
+        if (calls <= 2) {
+          const first = body.words?.[0] ?? 'wort1'
+          return Promise.resolve(json({ words: [{ ...AI_WORD, lemma: first }] }))
+        }
+        // The retry comes back with padded verb forms — previously unsavable.
+        return Promise.resolve(
+          json({
+            words: (body.words ?? []).map((lemma) => ({
+              ...AI_WORD,
+              lemma,
+              type: 'verb',
+              details: {
+                mainVerb: lemma,
+                praeteritum: ' ',
+                partizipPerfekt: ' ',
+                auxiliary: 'haben',
+                isReflexive: false,
+                reflexiveCase: null,
+                isSeparable: false,
+              },
+            })),
+          }),
+        )
+      }
+      return Promise.resolve(json({ word: { id: 'w1' } }))
+    })
+    renderDialog({}, { aiBatchSize: 10 })
+    fireEvent.change(screen.getByLabelText('German words or phrases'), {
+      target: { value: twelve.join('\n') },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+
+    expect(await screen.findByText('10 words did not come back.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry failed words' }))
+
+    // The retry announces itself…
+    expect(await screen.findByRole('status')).toHaveTextContent('Added 10 words.')
+
+    // …and every card, retried ones included, reaches the server on save.
+    fireEvent.click(await screen.findByRole('button', { name: 'Save 12 words' }))
+    await waitFor(async () => {
+      const posts = (await callsTo('/api/words')).filter((c) => c.method === 'POST')
+      expect(posts).toHaveLength(12)
+    })
+    const lemmas = (await callsTo('/api/words'))
+      .filter((c) => c.method === 'POST')
+      .map((c) => (c.body as { word: { lemma: string } }).word.lemma)
+      .sort()
+    expect(lemmas).toContain('wort2')
+    expect(lemmas).toContain('wort12')
+  })
+
   it('keeps earlier words when generating a second time', async () => {
     renderDialog()
     fireEvent.change(screen.getByLabelText('German words or phrases'), {
@@ -297,5 +399,56 @@ describe('AiDialog', () => {
       const posts = (await callsTo('/api/words')).filter((c) => c.method === 'POST')
       expect(posts).toHaveLength(2)
     })
+  })
+
+  it('clears the output at once but keeps the typed list', async () => {
+    renderDialog()
+    expect(screen.queryByRole('button', { name: 'Clear results' })).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('German words or phrases'), {
+      target: { value: 'Bahnhof' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+    // The Persian meaning only exists in the generated output (the input
+    // textarea itself also matches 'Bahnhof', so it cannot prove anything).
+    expect(await screen.findByText('ایستگاه')).toBeInTheDocument()
+
+    // A single result needs no confirmation.
+    fireEvent.click(screen.getByRole('button', { name: 'Clear results' }))
+
+    await waitFor(() => {
+      expect(screen.queryByText('ایستگاه')).not.toBeInTheDocument()
+    })
+    expect(screen.queryByRole('button', { name: 'Clear results' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Save \d+ word/ })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('German words or phrases')).toHaveValue('Bahnhof')
+  })
+
+  it('asks first when more than five results are on screen', async () => {
+    const six = Array.from({ length: 6 }, (_, i) => `wort${i + 1}`)
+    aiResponse = { words: six.map((lemma) => ({ ...AI_WORD, lemma })) }
+    renderDialog()
+    fireEvent.change(screen.getByLabelText('German words or phrases'), {
+      target: { value: six.join('\n') },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+    expect(await screen.findByText('wort6')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear results' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('Clear these 6 words?')
+
+    // Cancelling keeps every result.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(screen.getByText('wort6')).toBeInTheDocument()
+
+    // Confirming wipes the output but keeps the typed list.
+    fireEvent.click(screen.getByRole('button', { name: 'Clear results' }))
+    const confirm = await screen.findByRole('alertdialog')
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Clear' }))
+    await waitFor(() => {
+      expect(screen.queryByText('wort6')).not.toBeInTheDocument()
+    })
+    expect(screen.getByLabelText('German words or phrases')).toHaveValue(six.join('\n'))
   })
 })

@@ -9,6 +9,11 @@ export type LabMode = LabDirection | 'auto'
 
 export type LabTask = 'derive_noun_from_verb' | 'derive_verb_from_noun'
 
+export type AdjDirection = 'to-adjective' | 'from-adjective'
+export type AdjMode = AdjDirection | 'auto'
+
+export type AdjTask = 'derive_adjective' | 'derive_from_adjective'
+
 const LEADING_ARTICLE = /^(der|die|das)\s+/i
 
 /** Drops a hurried leading article ("der Tisch" -> "Tisch"). */
@@ -38,6 +43,33 @@ export function taskForDirection(direction: LabDirection): LabTask {
 export const DIRECTION_LABEL: Record<LabDirection, string> = {
   'verb-to-noun': 'Verb → Noun',
   'noun-to-verb': 'Noun → Verb',
+}
+
+/** Capitalised words are nouns (or nominalised adjectives); the rest is heuristic. */
+export function looksLikeNoun(lemma: string): boolean {
+  const word = lemma.replace(/^sich\s+/i, '').trim()
+  const first = word.charAt(0)
+  return first !== first.toLocaleLowerCase('de') && first !== ''
+}
+
+/**
+ * Auto-detect for the adjective tab: verbs and nouns feed the adjective
+ * derivation, anything else (typically a lowercase adjective) is the source
+ * for the verb/noun derivation.
+ */
+export function detectAdjDirection(lemma: string, mode: AdjMode): AdjDirection {
+  if (mode !== 'auto') return mode
+  const cleaned = lemma.replace(/^sich\s+/i, '').trim()
+  return looksLikeNoun(cleaned) || looksLikeVerb(cleaned) ? 'to-adjective' : 'from-adjective'
+}
+
+export function taskForAdjDirection(direction: AdjDirection): AdjTask {
+  return direction === 'to-adjective' ? 'derive_adjective' : 'derive_from_adjective'
+}
+
+export const ADJ_DIRECTION_LABEL: Record<AdjDirection, string> = {
+  'to-adjective': '→ Adjective',
+  'from-adjective': 'Adjective →',
 }
 
 /** Nominal suffixes highlighted when a noun "is born" from a verb. */
@@ -90,12 +122,21 @@ export function splitAffix(lemma: string, direction: LabDirection): {
 export interface LabHistoryEntry {
   id: string
   /** Which tab produced this entry; missing on pre-tab entries means 'morph'. */
-  kind: 'morph' | 'fade'
+  kind: 'morph' | 'fade' | 'adjective'
   source: string
-  direction: LabDirection
+  direction: LabDirection | AdjDirection
   resultLemma: string
   resultType: string
   at: string
+}
+
+/** History row chip: fade has its own label, the rest read off a label map. */
+export function directionLabelFor(entry: Pick<LabHistoryEntry, 'kind' | 'direction'>): string {
+  if (entry.kind === 'fade') return 'Fa → De'
+  if (entry.kind === 'adjective') {
+    return ADJ_DIRECTION_LABEL[entry.direction as AdjDirection] ?? String(entry.direction)
+  }
+  return DIRECTION_LABEL[entry.direction as LabDirection] ?? String(entry.direction)
 }
 
 const HISTORY_KEY = 'wortschatz.lab-history.v1'

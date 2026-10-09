@@ -186,6 +186,17 @@ describe('POST /api/import/commit', () => {
     })
     expect(response.status).toBe(413)
   })
+
+  it('names the broken item instead of failing opaquely', async () => {
+    const cookie = await signUp('commit-broken')
+    const broken = { ...entry('Kaputt'), meanings: [] }
+    const response = await commit(cookie, { items: [{ entry: broken, choice: 'add' }] })
+    expect(response.status).toBe(400)
+    const body = await json<{ error: string; issues?: { path: string; message: string }[] }>(
+      response,
+    )
+    expect(body.issues?.[0]?.path).toMatch(/items\.0/)
+  })
 })
 
 describe('GET /api/import/existing', () => {

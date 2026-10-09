@@ -1,5 +1,5 @@
 import { eq, inArray } from 'drizzle-orm'
-import { DEFAULT_SETTINGS, settingsSchema, type Settings } from '@wortschatz/shared'
+import { DEFAULT_SETTINGS, normalizeSettings, settingsSchema, type Settings } from '@wortschatz/shared'
 import { ulid, nowIso } from '../lib/ids'
 import { getDb, runBatch, type Db } from './db'
 import * as t from './schema'
@@ -17,7 +17,7 @@ function toRecord(row: typeof t.users.$inferSelect): UserRecord {
   let settings: Settings = DEFAULT_SETTINGS
   try {
     const parsed = settingsSchema.safeParse(JSON.parse(row.settingsJson))
-    if (parsed.success) settings = { ...DEFAULT_SETTINGS, ...parsed.data }
+    if (parsed.success) settings = normalizeSettings(parsed.data)
   } catch {
     /* corrupt settings fall back to defaults rather than breaking the app */
   }

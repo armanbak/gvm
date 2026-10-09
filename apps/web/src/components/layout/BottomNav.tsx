@@ -5,8 +5,9 @@ import { libraryPathForScope } from '../../features/scope/scopeSlice'
 import { NAV_ITEMS } from './navItems'
 
 /**
- * Fixed bottom bar for phones. The accent pill slides between items with a
- * shared `layoutId`, and the bar respects the device home-indicator inset.
+ * Fixed bottom bar for phones: icons only. The accent pill slides between
+ * items with a shared `layoutId`, and the bar respects the device
+ * home-indicator inset.
  */
 export function BottomNav() {
   const scope = useAppSelector((state) => state.scope)
@@ -18,6 +19,8 @@ export function BottomNav() {
             <NavLink
               to={item.to === '/library' ? libraryPathForScope(scope) : item.to}
               end={item.end}
+              aria-label={item.label}
+              title={item.label}
               className={({ isActive }) =>
                 [
                   'relative flex min-h-[56px] flex-col items-center justify-center gap-0.5 rounded-control px-1',
@@ -34,8 +37,7 @@ export function BottomNav() {
                       transition={{ type: 'spring', stiffness: 420, damping: 34 }}
                     />
                   )}
-                  <item.icon size={22} weight={isActive ? 'fill' : 'regular'} />
-                  <span className="text-[11px] font-semibold leading-none">{item.label}</span>
+                  <item.icon size={24} weight={isActive ? 'fill' : 'regular'} />
                 </>
               )}
             </NavLink>

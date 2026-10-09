@@ -32,7 +32,7 @@ import { describeScope } from '../scope/scopeSlice'
 import { FlashCard } from './FlashCard'
 
 /** Flashcard practice: grade each card, then move on. */
-export default function LearnPage() {
+export default function LearnPage({ embedded = false }: { embedded?: boolean }) {
   const selection = useAppSelector((state) => state.scope)
   const { data: categoryData } = useListCategoriesQuery()
   const { data: sectionData } = useListSectionsQuery()
@@ -172,7 +172,9 @@ export default function LearnPage() {
   if (!listData) {
     return (
       <>
-        <PageHeader title="Learn" description="One card at a time — grade it, then move on." />
+        {embedded ? null : (
+          <PageHeader title="Learn" description="One card at a time — grade it, then move on." />
+        )}
         <div className="flex justify-center py-16">
           <Spinner size={28} />
         </div>
@@ -183,7 +185,9 @@ export default function LearnPage() {
   if (pages.error) {
     return (
       <>
-        <PageHeader title="Learn" description="One card at a time — grade it, then move on." />
+        {embedded ? null : (
+          <PageHeader title="Learn" description="One card at a time — grade it, then move on." />
+        )}
         <div className="card">
           <p className="text-danger">Your words could not be loaded.</p>
           <button type="button" className="btn btn-outline mt-3" onClick={pages.refetch}>
@@ -222,11 +226,13 @@ export default function LearnPage() {
 
   return (
     <>
-      <PageHeader
-        title="Learn"
-        description={`One card at a time — grade it, then move on. Practising ${scopeLabel}.`}
-        actions={headerActions}
-      />
+      {embedded ? null : (
+        <PageHeader
+          title="Learn"
+          description={`One card at a time — grade it, then move on. Practising ${scopeLabel}.`}
+          actions={headerActions}
+        />
+      )}
       <FilterSheet
         open={filterOpen}
         filters={filters}

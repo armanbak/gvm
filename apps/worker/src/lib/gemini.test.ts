@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { SYSTEM_PROMPT, taskBlock } from '@wortschatz/shared'
+import { REVIEW_SYSTEM_PROMPT, SYSTEM_PROMPT, taskBlock } from '@wortschatz/shared'
 import { pickKey, pickKeyForSlot, runGemini, splitKeys, type GeminiOptions } from './gemini'
 
 const NOUN_ANSWER = {
@@ -99,7 +99,11 @@ describe('runGemini', () => {
     const result = await runGemini(options({ fetchImpl }))
 
     expect(result.ok).toBe(true)
-    if (result.ok) expect(result.data.words[0]?.lemma).toBe('Bahnhof')
+    if (result.ok && 'words' in result.data) {
+      expect(result.data.words[0]?.lemma).toBe('Bahnhof')
+    } else {
+      expect.unreachable('expected a word answer')
+    }
 
     const [url, init] = fetchImpl.mock.calls[0]!
     expect(url).toContain('/models/gemini-3.8-flash:generateContent')
@@ -110,6 +114,85 @@ describe('runGemini', () => {
     expect(body.systemInstruction.parts[0]?.text).toBe(SYSTEM_PROMPT)
     expect(JSON.stringify(body)).toContain('Create entries for these German words')
     expect(JSON.stringify(body)).toContain('responseSchema')
+  })
+
+  it('sends the review prompt with the photo inline and validates the review', async () => {
+    const review = {
+      correctedText: 'Ich habe Hunger.',
+      summary: 'Fast perfekt.',
+      grade: { score: 95, examGrade: 1, cefr: 'A1', verdict: 'Sehr gute Leistung.' },
+      sections: [],
+      issues: [],
+    }
+    const fetchImpl = responder(
+      () =>
+        new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: JSON.stringify(review) }] } }],
+          }),
+        ),
+    )
+    const result = await runGemini(
+      options({
+        task: 'review_text',
+        params: {
+          text: 'Ich habe hunger',
+          targetLevel: 'A1',
+          hasImage: true,
+          image: { mimeType: 'image/jpeg', data: 'aGVsbG8=' },
+        },
+        fetchImpl,
+      }),
+    )
+
+    expect(result.ok).toBe(true)
+    if (result.ok && 'correctedText' in result.data) {
+      expect(result.data.correctedText).toBe('Ich habe Hunger.')
+    } else {
+      expect.unreachable('expected a review answer')
+    }
+
+    const [, init] = fetchImpl.mock.calls[0]!
+    const body = JSON.parse(String(init.body)) as {
+      systemInstruction: { parts: { text: string }[] }
+      contents: { parts: Record<string, unknown>[] }[]
+    }
+    expect(body.systemInstruction.parts[0]?.text).toBe(REVIEW_SYSTEM_PROMPT)
+    expect(body.contents[0]?.parts).toHaveLength(2)
+    expect(body.contents[0]?.parts[1]).toMatchObject({
+      inlineData: { mimeType: 'image/jpeg', data: 'aGVsbG8=' },
+    })
+  })
+
+  it('sends a text-only review without an image part', async () => {
+    const review = {
+      correctedText: 'Ich habe Hunger.',
+      summary: 'Fast perfekt.',
+      grade: { score: 95, examGrade: 1, cefr: 'A1', verdict: 'Sehr gute Leistung.' },
+      sections: [],
+      issues: [],
+    }
+    const fetchImpl = responder(
+      () =>
+        new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: JSON.stringify(review) }] } }],
+          }),
+        ),
+    )
+    const result = await runGemini(
+      options({
+        task: 'review_text',
+        params: { text: 'Ich habe hunger', targetLevel: 'A1' },
+        fetchImpl,
+      }),
+    )
+    expect(result.ok).toBe(true)
+    const [, init] = fetchImpl.mock.calls[0]!
+    const body = JSON.parse(String(init.body)) as {
+      contents: { parts: Record<string, unknown>[] }[]
+    }
+    expect(body.contents[0]?.parts).toHaveLength(1)
   })
 
   it('pins a batch index to its own key slot, cycling when outnumbered', async () => {
@@ -166,31 +249,119 @@ describe('runGemini', () => {
     }
   })
 
-  it('surfaces a quota failure without silently retrying another key', async () => {
+  it('tries the next keys on quota and discloses every attempt', async () => {
+    const success = new Response(
+      JSON.stringify({
+        candidates: [{ content: { parts: [{ text: JSON.stringify(NOUN_ANSWER) }] } }],
+      }),
+    )
     const seen: string[] = []
     const fetchImpl = responder((_, init) => {
-      seen.push(new Headers(init.headers).get('x-goog-api-key') ?? '')
-      return new Response('quota exceeded', { status: 429 })
+      const key = new Headers(init.headers).get('x-goog-api-key') ?? ''
+      seen.push(key)
+      if (key === 'k0') return new Response('quota exceeded', { status: 429 })
+      return success.clone()
     })
     const result = await runGemini(options({ keys: 'k0,k1', keyIndex: 0, fetchImpl }))
-    expect(result.ok).toBe(false)
-    expect(result.ok === false && result.error.kind).toBe('quota')
-    // One pinned key, one attempt: the user retries explicitly, never the server.
-    expect(seen).toEqual(['k0'])
-    expect(fetchImpl).toHaveBeenCalledTimes(1)
+    expect(result.ok).toBe(true)
+    expect(seen).toEqual(['k0', 'k1'])
+    if (result.ok) {
+      expect(result.slot).toMatchObject({ index: 1, count: 2, tried: [0, 1] })
+      expect(result.invalid).toEqual([])
+    }
   })
 
-  it('returns quota when the pinned key is exhausted and never retries other errors', async () => {
+  it('reports quota with tried slots when every key is exhausted', async () => {
     const quota = responder(() => new Response('quota exceeded', { status: 429 }))
     const exhausted = await runGemini(options({ keys: 'k0,k1', keyIndex: 0, fetchImpl: quota }))
     expect(exhausted.ok).toBe(false)
     expect(exhausted.ok === false && exhausted.error.kind).toBe('quota')
-    expect(quota).toHaveBeenCalledTimes(1)
+    expect(quota).toHaveBeenCalledTimes(2)
+    expect(exhausted.ok === false && exhausted.slot).toMatchObject({ count: 2, tried: [0, 1] })
 
     const malformed = responder(() => new Response('not json at all'))
     const bad = await runGemini(options({ keys: 'k0,k1', keyIndex: 0, fetchImpl: malformed }))
     expect(bad.ok === false && bad.error.kind).toBe('malformed')
     expect(malformed).toHaveBeenCalledTimes(1)
+  })
+
+  it('salvages valid words and names the rejected positions', async () => {
+    const mixed = {
+      words: [
+        NOUN_ANSWER.words[0],
+        { lemma: 'Kaputt', type: 'noun', meanings: [] },
+        { lemma: '', type: 'noun', meanings: [] },
+      ],
+    }
+    const fetchImpl = responder(
+      () =>
+        new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: JSON.stringify(mixed) }] } }],
+          }),
+        ),
+    )
+    const result = await runGemini(options({ keys: 'k0', keyIndex: 0, fetchImpl }))
+    expect(result.ok).toBe(true)
+    if (result.ok && 'words' in result.data) {
+      expect(result.data.words.map((word) => word.lemma)).toEqual(['Bahnhof'])
+      expect(result.invalid.map((entry) => entry.index)).toEqual([1, 2])
+      expect(result.invalid[0]).toMatchObject({ lemma: 'Kaputt' })
+      expect(typeof result.invalid[0]?.message).toBe('string')
+    } else {
+      expect.unreachable('expected a word answer')
+    }
+  })
+
+  it('still reports malformed when no word validates', async () => {
+    const bad = { words: [{ lemma: 'Bahnhof', type: 'noun', meanings: [] }] }
+    const fetchImpl = responder(
+      () =>
+        new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: JSON.stringify(bad) }] } }],
+          }),
+        ),
+    )
+    const result = await runGemini(options({ fetchImpl }))
+    expect(result.ok === false && result.error.message).toBe('The AI answer was malformed')
+  })
+
+  it('strips markdown fences around an otherwise valid answer', async () => {
+    const fenced = `\`\`\`json\n${JSON.stringify(NOUN_ANSWER)}\n\`\`\``
+    const fetchImpl = responder(
+      () =>
+        new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: fenced }] } }],
+          }),
+        ),
+    )
+    const result = await runGemini(options({ fetchImpl }))
+    expect(result.ok).toBe(true)
+    if (result.ok && 'words' in result.data) {
+      expect(result.data.words[0]?.lemma).toBe('Bahnhof')
+    } else {
+      expect.unreachable('expected a word answer')
+    }
+  })
+
+  it('names truncation so the retry hint is actionable', async () => {
+    const cutOff = `${JSON.stringify(NOUN_ANSWER).slice(0, 60)}…`
+    const fetchImpl = responder(
+      () =>
+        new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: cutOff }] } }],
+          }),
+        ),
+    )
+    const result = await runGemini(options({ fetchImpl }))
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.error.kind).toBe('malformed')
+      expect(result.error.message).toContain('cut off')
+    }
   })
 
   it('never leaks the task text into the answer shape', async () => {

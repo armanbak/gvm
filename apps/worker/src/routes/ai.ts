@@ -3,11 +3,17 @@ import { aiRequestSchema, mapGeminiError, type AiErrorInfo } from '@wortschatz/s
 import { HttpError } from '../lib/http'
 import { runGemini } from '../lib/gemini'
 import { allowAiRequest } from '../lib/rateLimit'
-import { readJson } from '../lib/parse'
+import { parseJsonText } from '../lib/parse'
 import { requireUser } from '../middleware/guards'
 import { getDb } from '../repositories/db'
 import { getUserById } from '../repositories/users'
 import type { AppEnv } from '../types'
+
+/**
+ * Review requests carry a downscaled photo as base64: cap the whole body well
+ * below the platform limit before parsing it, like the import route does.
+ */
+const MAX_AI_REQUEST_BYTES = 3_000_000
 
 /**
  * The only place the Gemini key is read. The browser sends a task; it never sees
@@ -16,14 +22,35 @@ import type { AppEnv } from '../types'
 export const aiRoutes = new Hono<AppEnv>()
 
 aiRoutes.post('/', requireUser, async (c) => {
-  const input = await readJson(c.req.raw, aiRequestSchema)
+  let rawText: string
+  try {
+    rawText = await c.req.raw.text()
+  } catch {
+    throw new HttpError(400, 'bad_request', 'The request body must be valid JSON.')
+  }
+  if (rawText.length > MAX_AI_REQUEST_BYTES) {
+    throw new HttpError(
+      413,
+      'too_large',
+      'That photo or text is too large. Try a smaller photo or a shorter text.',
+    )
+  }
+  const input = parseJsonText(rawText, aiRequestSchema)
 
-  if (!allowAiRequest(c.req.header('cf-connecting-ip') ?? 'unknown')) {
-    const limited = mapGeminiError({ rateLimited: true })
+  const limit = allowAiRequest(c.req.header('cf-connecting-ip') ?? 'unknown')
+  if (!limit.allowed) {
+    const limited = {
+      ...mapGeminiError({ rateLimited: true }),
+      retryAfterSeconds: limit.retryAfterSeconds,
+    }
     logAiFailure(input.model ?? 'default', input.task, limited, input.batchIndex)
     throw aiError(limited)
   }
 
+  // The learner's own AI preferences, read once so every surface honours
+  // them: how lemmas should be shaped, and whether empty optional fields
+  // (e.g. a missing superlative) are accepted instead of rejected.
+  const userSettings = (await getUserById(getDb(c.env), c.get('userId')!))?.settings
   const result = await runGemini({
     keys: c.env.GEMINI_API_KEYS,
     model: input.model,
@@ -42,20 +69,43 @@ aiRoutes.post('/', requireUser, async (c) => {
       context: input.context,
       persian: input.persian,
       entries: input.entries,
-      // The learner's own preference: conjugated verb forms come back as
-      // infinitive entries. Read here so every AI surface honours it.
-      verbsToInfinitive:
-        (await getUserById(getDb(c.env), c.get('userId')!))?.settings.verbsToInfinitive ===
-        true,
+      text: input.text,
+      image: input.image,
+      targetLevel: input.targetLevel,
+      grammar: input.grammar,
+      hasImage: input.image !== undefined,
+      lemmaForm: userSettings?.lemmaForm ?? 'input',
+      flexibleFields: userSettings?.flexibleFields !== false,
     },
   })
 
   if (!result.ok) {
     // One line per failure. Only model/task/status/message — never keys or prompt text.
     logAiFailure(input.model ?? 'default', input.task, result.error, input.batchIndex)
-    throw aiError(result.error)
+    throw aiError(result.error, result.slot)
   }
-  return c.json({ words: result.data.words }, 200, { 'Cache-Control': 'no-store' })
+  // Review and grammar answers carry their own payload, not a word list —
+  // same envelope shape, different payload key. `'words' in data` narrows
+  // the GeminiResult union.
+  if (!('words' in result.data)) {
+    if ('quiz' in result.data) {
+      return c.json(
+        { grammar: result.data, invalid: result.invalid, slot: result.slot },
+        200,
+        { 'Cache-Control': 'no-store' },
+      )
+    }
+    return c.json(
+      { review: result.data, invalid: result.invalid, slot: result.slot },
+      200,
+      { 'Cache-Control': 'no-store' },
+    )
+  }
+  return c.json(
+    { words: result.data.words, invalid: result.invalid, slot: result.slot },
+    200,
+    { 'Cache-Control': 'no-store' },
+  )
 })
 
 /** Single server log line per AI failure; no keys, headers or prompt text. */
@@ -66,12 +116,13 @@ function logAiFailure(model: string, task: string, error: AiErrorInfo, batchInde
 }
 
 /** Upstream status when Gemini gave one, else the closest gateway status. */
-function aiError(info: AiErrorInfo): HttpError {
+function aiError(info: AiErrorInfo, slot?: { index: number; count: number; tried: number[] }): HttpError {
   const status = info.status ?? (info.kind === 'rate_limited' || info.kind === 'quota' ? 429 : 502)
   return new HttpError(status, info.kind, info.message, undefined, {
     httpStatus: info.httpStatus ?? info.status,
     geminiStatus: info.geminiStatus,
     detail: info.detail,
     retryAfterSeconds: info.retryAfterSeconds,
+    ...(slot ? { slot } : {}),
   })
 }

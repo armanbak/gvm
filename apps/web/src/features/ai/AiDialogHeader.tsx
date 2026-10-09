@@ -1,5 +1,5 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import { X } from '@phosphor-icons/react'
+import { Eraser, X } from '@phosphor-icons/react'
 import type { AiRequest } from '@wortschatz/shared'
 
 export type AiDialogTask = Extract<
@@ -29,7 +29,16 @@ const DESCRIPTIONS: Record<AiDialogTask, string> = {
 }
 
 /** Title, one line of guidance, and the way out of the dialog. */
-export function AiDialogHeader({ task, onClose }: { task: AiDialogTask; onClose: () => void }) {
+export function AiDialogHeader({
+  task,
+  onClose,
+  onClear,
+}: {
+  task: AiDialogTask
+  onClose: () => void
+  /** Shown only when there is generated output to discard. */
+  onClear?: () => void
+}) {
   return (
     <div className="flex items-start justify-between gap-4">
       <div>
@@ -38,14 +47,26 @@ export function AiDialogHeader({ task, onClose }: { task: AiDialogTask; onClose:
           {DESCRIPTIONS[task]}
         </Dialog.Description>
       </div>
-      <button
-        type="button"
-        className="icon-btn h-9 w-9 shrink-0"
-        aria-label="Close"
-        onClick={onClose}
-      >
-        <X size={18} />
-      </button>
+      <div className="flex shrink-0 items-center gap-1">
+        {onClear && (
+          <button
+            type="button"
+            className="icon-btn h-9 w-9"
+            aria-label="Clear results"
+            onClick={onClear}
+          >
+            <Eraser size={18} />
+          </button>
+        )}
+        <button
+          type="button"
+          className="icon-btn h-9 w-9"
+          aria-label="Close"
+          onClick={onClose}
+        >
+          <X size={18} />
+        </button>
+      </div>
     </div>
   )
 }

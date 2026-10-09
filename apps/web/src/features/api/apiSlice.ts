@@ -1,6 +1,13 @@
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
 import type {
+  AiGrammarInvalid,
+  AiGrammarResponse,
+  AiImage,
+  AiInvalidWord,
   AiRequest,
+  AiReviewInvalid,
+  AiReviewResponse,
+  AiSlot,
   AiWord,
   BackupImport,
   Category,
@@ -10,6 +17,8 @@ import type {
   ImportCommit,
   ImportCounts,
   ListQuery,
+  SavedGrammar,
+  SaveGrammarInput,
   Section,
   Settings,
   StoredWord,
@@ -43,7 +52,7 @@ export const apiSlice = createApi({
       return headers
     },
   }),
-  tagTypes: ['Users', 'Session', 'Categories', 'Sections', 'Words'],
+  tagTypes: ['Users', 'Session', 'Categories', 'Sections', 'Words', 'Grammar'],
   endpoints: (builder) => ({
     /* ---------- account ---------- */
     listUsers: builder.query<{ users: User[] }, void>({
@@ -156,8 +165,39 @@ export const apiSlice = createApi({
       query: () => '/import/existing',
       providesTags: ['Words'],
     }),
-    generateWords: builder.mutation<{ words: AiWord[] }, AiRequest>({
+    generateWords: builder.mutation<
+      { words: AiWord[]; invalid?: AiInvalidWord[]; slot?: AiSlot },
+      AiRequest
+    >({
       query: (body) => ({ url: '/ai', method: 'POST', body }),
+    }),
+    reviewText: builder.mutation<
+      { review: AiReviewResponse; invalid?: AiReviewInvalid[]; slot?: AiSlot },
+      { text?: string; image?: AiImage; targetLevel: string; model?: string }
+    >({
+      query: (body) => ({ url: '/ai', method: 'POST', body: { task: 'review_text', ...body } }),
+    }),
+    explainGrammar: builder.mutation<
+      { grammar: AiGrammarResponse; invalid?: AiGrammarInvalid[]; slot?: AiSlot },
+      { grammar: string; targetLevel?: string; model?: string }
+    >({
+      query: (body) => ({ url: '/ai', method: 'POST', body: { task: 'explain_grammar', ...body } }),
+    }),
+    listGrammar: builder.query<{ entries: SavedGrammar[] }, void>({
+      query: () => '/grammar',
+      providesTags: ['Grammar'],
+    }),
+    getGrammar: builder.query<{ entry: SavedGrammar }, string>({
+      query: (id) => `/grammar/${encodeURIComponent(id)}`,
+      providesTags: (_result, _error, id) => [{ type: 'Grammar' as const, id }],
+    }),
+    saveGrammar: builder.mutation<{ entry: SavedGrammar }, SaveGrammarInput>({
+      query: (body) => ({ url: '/grammar', method: 'POST', body }),
+      invalidatesTags: ['Grammar'],
+    }),
+    deleteGrammar: builder.mutation<{ ok: boolean }, string>({
+      query: (id) => ({ url: `/grammar/${encodeURIComponent(id)}`, method: 'DELETE' }),
+      invalidatesTags: ['Grammar'],
     }),
     runWordAction: builder.mutation<WordActionResult, WordAction>({
       query: (body) => ({ url: '/words/actions', method: 'POST', body }),
@@ -190,6 +230,12 @@ export const {
   useDeleteWordMutation,
   useRunWordActionMutation,
   useGenerateWordsMutation,
+  useReviewTextMutation,
+  useExplainGrammarMutation,
+  useListGrammarQuery,
+  useGetGrammarQuery,
+  useSaveGrammarMutation,
+  useDeleteGrammarMutation,
   useImportBackupMutation,
   useExportLibraryQuery,
   useLazyExportLibraryQuery,

@@ -5,7 +5,9 @@ import {
   buildRows,
   entryMetaChips,
   existingCount,
+  mergePlacements,
   mergeReviewRows,
+  movePlacements,
   refreshEntry,
   setChoiceForExisting,
   type ReviewRow,
@@ -84,5 +86,58 @@ describe('refreshEntry', () => {
     expect(next[0]?.entry.lemma).toBe('Baum')
     expect(next[0]?.key).toBe(entryKey(aiEntry({ lemma: 'Baum' })))
     expect(next[0]?.choice).toBe('add')
+  })
+
+  it('parks on skip when the new key collides with a different library word', () => {
+    const other = aiEntry({ lemma: 'Baum', details: { article: 'der', plural: 'Bäume' } })
+    const rows = buildRows([aiEntry()], [{ key: entryKey(other), id: 'w9' }]).map((row) => ({
+      ...row,
+      choice: 'replace' as const,
+      existingId: 'w0',
+    }))
+    const oldKey = rows[0]!.key
+    const next = refreshEntry(rows, oldKey, other, [{ key: entryKey(other), id: 'w9' }])
+    // Must not keep `replace` pointed at a word the user never reviewed.
+    expect(next[0]?.choice).toBe('skip')
+    expect(next[0]?.existingId).toBe('w9')
+  })
+
+  it('keeps the choice when the duplicate did not change', () => {
+    const duplicate = aiEntry()
+    const rows = buildRows([duplicate], [{ key: entryKey(duplicate), id: 'w1' }]).map((row) => ({
+      ...row,
+      choice: 'keepBoth' as const,
+    }))
+    const next = refreshEntry(rows, rows[0]!.key, { ...duplicate }, [
+      { key: entryKey(duplicate), id: 'w1' },
+    ])
+    expect(next[0]?.choice).toBe('keepBoth')
+    expect(next[0]?.existingId).toBe('w1')
+  })
+})
+
+describe('placements', () => {
+  it('movePlacements carries folders to the new key', () => {
+    const from = entryKey(aiEntry())
+    const to = entryKey(aiEntry({ lemma: 'Baum' }))
+    const prev = { [from]: [{ category: 'Travel', color: 'teal', section: 'Station' }] } as Record<
+      string,
+      { category: string; color: 'teal'; section: string }[]
+    >
+    const next = movePlacements(prev, from, to)
+    expect(next[from]).toBeUndefined()
+    expect(next[to]).toMatchObject([{ category: 'Travel', section: 'Station' }])
+  })
+
+  it('mergePlacements folds new file folders into the working copy', () => {
+    const key = entryKey(aiEntry())
+    const prev = { [key]: [{ category: 'Travel', color: 'teal', section: 'Station' }] } as Record<
+      string,
+      { category: string; color: 'teal'; section: string }[]
+    >
+    const next = mergePlacements(prev, {
+      [key]: [{ category: 'Travel', color: 'teal', section: 'Station' }],
+    })
+    expect(next[key]).toHaveLength(1)
   })
 })

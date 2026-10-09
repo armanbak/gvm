@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { parseImportInput, type ImportInput, type ParseIssue } from '@wortschatz/shared'
+import { useAppSelector } from '../../app/hooks'
 import { TextArea } from '../../components/ui/FormField'
 import { CopyPromptButton } from './CopyPromptButton'
 import { ErrorList } from './ErrorList'
@@ -14,13 +15,14 @@ export function AiJsonPanel() {
   const [text, setText] = useState('')
   const [input, setInput] = useState<ImportInput | null>(null)
   const [issues, setIssues] = useState<ParseIssue[]>([])
+  const flexibleFields = useAppSelector((state) => state.settings.flexibleFields)
   const { targetSectionId, setTargetSectionId, target } = useTargetSection()
   // Every successful check replaces the review list (remount via key) so a
   // re-checked paste never merges stale rows from the previous one.
   const [runId, setRunId] = useState(0)
 
   function preview(): void {
-    const result = parseImportInput(text)
+    const result = parseImportInput(text, { flexible: flexibleFields })
     setIssues(result.issues)
     setInput(result.ok ? (result.data ?? null) : null)
     if (result.ok && result.data) setRunId((id) => id + 1)
