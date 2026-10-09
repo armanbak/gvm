@@ -240,6 +240,12 @@ export default function LearnPage({ embedded = false }: { embedded?: boolean }) 
         onChange={setFilters}
         onClear={() => setFilters(EMPTY_FILTERS)}
       />
+      {embedded && (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <p className="muted-label w-full">Practising {scopeLabel}.</p>
+          {headerActions}
+        </div>
+      )}
 
       {deck.length === 0 ? (
         activeFilters > 0 ? (
