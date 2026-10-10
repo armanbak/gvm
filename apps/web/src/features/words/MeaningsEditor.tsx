@@ -1,5 +1,5 @@
 import { Plus, Star, Trash } from '@phosphor-icons/react'
-import { PREPOSITION_CASES, type Example, type Meaning } from '@wortschatz/shared'
+import { PREPOSITION_CASES, type Example, type Meaning, type SimilarWord } from '@wortschatz/shared'
 import { SelectField, TextArea, TextField } from '../../components/ui/FormField'
 import { newMeaning, type FieldErrors } from './editorState'
 
@@ -11,6 +11,7 @@ interface MeaningsEditorProps {
 
 const MAX_MEANINGS = 6
 const MAX_EXAMPLES = 8
+const MAX_SIMILAR = 3
 
 const titleCase = (value: string) => value.charAt(0).toUpperCase() + value.slice(1)
 
@@ -62,6 +63,75 @@ function ExamplesEditor({
               aria-label={`Remove example ${index + 1}`}
               disabled={examples.length <= 2}
               onClick={() => onChange(examples.filter((_, i) => i !== index))}
+            >
+              <Trash size={18} />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/** Confusable close words with their Persian difference ("Don't confuse with"). */
+function SimilarWordsEditor({
+  meaningIndex,
+  similarWords,
+  errors,
+  onChange,
+}: {
+  meaningIndex: number
+  similarWords: SimilarWord[]
+  errors: FieldErrors
+  onChange: (similarWords: SimilarWord[]) => void
+}) {
+  const update = (index: number, patch: Partial<SimilarWord>) =>
+    onChange(similarWords.map((similar, i) => (i === index ? { ...similar, ...patch } : similar)))
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="muted-label">Don’t confuse with</span>
+        <button
+          type="button"
+          className="btn btn-ghost min-h-9 px-2 text-sm"
+          onClick={() => onChange([...similarWords, { word: '', differenceFa: '' }])}
+          disabled={similarWords.length >= MAX_SIMILAR}
+        >
+          <Plus size={16} weight="bold" />
+          Add similar word
+        </button>
+      </div>
+
+      <ul className="space-y-2">
+        {similarWords.map((similar, index) => (
+          <li
+            key={index}
+            className="grid gap-2 rounded-control border border-border bg-surface-2 p-2 sm:grid-cols-[1fr_auto]"
+          >
+            <div className="space-y-2">
+              <TextField
+                label={`Similar German word ${index + 1}`}
+                value={similar.word}
+                maxLength={60}
+                error={errors[`meanings.${meaningIndex}.similarWords.${index}.word`]}
+                onChange={(word) => update(index, { word })}
+              />
+              <TextArea
+                label="Difference in Persian"
+                persian
+                rows={2}
+                maxLength={600}
+                value={similar.differenceFa}
+                error={errors[`meanings.${meaningIndex}.similarWords.${index}.differenceFa`]}
+                onChange={(differenceFa) => update(index, { differenceFa })}
+              />
+            </div>
+            <button
+              type="button"
+              className="icon-btn self-end"
+              aria-label={`Remove similar word ${index + 1}`}
+              onClick={() => onChange(similarWords.filter((_, i) => i !== index))}
             >
               <Trash size={18} />
             </button>
@@ -182,6 +252,13 @@ export function MeaningsEditor({ meanings, errors, onChange }: MeaningsEditorPro
                 examples={meaning.examples}
                 errors={errors}
                 onChange={(examples) => update(index, { examples })}
+              />
+
+              <SimilarWordsEditor
+                meaningIndex={index}
+                similarWords={meaning.similarWords}
+                errors={errors}
+                onChange={(similarWords) => update(index, { similarWords })}
               />
             </li>
           )

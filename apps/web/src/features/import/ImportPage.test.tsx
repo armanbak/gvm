@@ -328,25 +328,25 @@ describe('ImportPage', () => {
       }
       return Promise.resolve(jsonResponse({ words: [], categories: [], sections: [] }))
     })
-    // Ten per request: 12 words go out as 10 + 2.
-    renderPage(undefined, { aiBatchSize: 10 })
+    // Five per request: 12 words go out as 5 + 5 + 2.
+    renderPage(undefined, { aiBatchSize: 5 })
     activateTab('Word list')
 
     const twelve = Array.from({ length: 12 }, (_, i) => `wort${i + 1}`)
     fireEvent.change(screen.getByLabelText('German words'), { target: { value: twelve.join('\n') } })
     fireEvent.click(screen.getByRole('button', { name: 'Fill them in with AI' }))
 
-    expect(await screen.findByText('10 words did not come back.')).toBeInTheDocument()
-    expect(await screen.findByText('2 of 2 words will be imported')).toBeInTheDocument()
+    expect(await screen.findByText('9 words did not come back.')).toBeInTheDocument()
+    expect(await screen.findByText('3 of 3 words will be imported')).toBeInTheDocument()
 
     // Retry appends: earlier words stay, the retried one joins them.
     fireEvent.click(screen.getByRole('button', { name: 'Retry failed words' }))
-    await waitFor(async () => expect((await postsTo('/api/ai')).length).toBe(3))
-    expect(await screen.findByText('3 of 3 words will be imported')).toBeInTheDocument()
+    await waitFor(async () => expect((await postsTo('/api/ai')).length).toBe(5))
+    expect(await screen.findByText('5 of 5 words will be imported')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Import 3 words' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import 5 words' }))
     await waitFor(async () => expect(await postsTo('/api/import/commit')).toHaveLength(1))
     const [commit] = await postsTo('/api/import/commit')
-    expect((commit as { items: unknown[] }).items).toHaveLength(3)
+    expect((commit as { items: unknown[] }).items).toHaveLength(5)
   })
 })

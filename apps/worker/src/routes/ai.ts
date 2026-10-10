@@ -76,6 +76,8 @@ aiRoutes.post('/', requireUser, async (c) => {
       hasImage: input.image !== undefined,
       lemmaForm: userSettings?.lemmaForm ?? 'input',
       flexibleFields: userSettings?.flexibleFields !== false,
+      temperature: userSettings?.temperature ?? 0.2,
+      thinkingLevel: userSettings?.thinkingLevel ?? 'medium',
     },
   })
 

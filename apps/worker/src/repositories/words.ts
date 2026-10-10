@@ -21,6 +21,26 @@ function chunk<T>(values: readonly T[], size: number): T[][] {
   return out
 }
 
+/** Parses the stored `similar_words_json`, tolerating old or corrupt rows. */
+function parseSimilarWords(json: string | null): Word['meanings'][number]['similarWords'] {
+  if (!json) return []
+  try {
+    const parsed = JSON.parse(json) as unknown
+    if (!Array.isArray(parsed)) return []
+    return parsed
+      .filter(
+        (entry): entry is { word: string; differenceFa: string } =>
+          typeof entry === 'object' &&
+          entry !== null &&
+          typeof (entry as { word?: unknown }).word === 'string' &&
+          typeof (entry as { differenceFa?: unknown }).differenceFa === 'string',
+      )
+      .map((entry) => ({ word: entry.word, differenceFa: entry.differenceFa }))
+  } catch {
+    return []
+  }
+}
+
 /** Parses the stored `details_json`, which is written only after wordSchema. */
 function toWord(row: WordRow, meanings: MeaningRow[], examples: ExampleRow[]): Word {
   return {
@@ -38,6 +58,7 @@ function toWord(row: WordRow, meanings: MeaningRow[], examples: ExampleRow[]): W
       preposition: m.preposition,
       prepositionCase: m.prepositionCase as Word['meanings'][number]['prepositionCase'],
       isMain: m.isMain === 1,
+      similarWords: parseSimilarWords(m.similarWordsJson),
       examples: examples
         .filter((e) => e.meaningId === m.id)
         .map((e) => ({ german: e.german })),

@@ -8,6 +8,9 @@ export type ThemeChoice = 'light' | 'dark' | 'system'
 /** How the AI should shape the lemmas it returns. */
 export type LemmaForm = 'input' | 'infinitive' | 'base'
 
+/** How much the model may think before answering word tasks. */
+export type ThinkingLevel = 'low' | 'medium' | 'high'
+
 /** Words the library loads per page. `-1` loads everything at once. */
 export const WORDS_PER_PAGE_OPTIONS = [10, 25, 50, 100, -1] as const
 export type WordsPerPage = (typeof WORDS_PER_PAGE_OPTIONS)[number]
@@ -34,8 +37,12 @@ export interface Settings {
   showQuickPersian: boolean
   /** Show sign out inside the header quick-access menu. */
   showQuickSignOut: boolean
-  /** Words per AI request (1-10). Fewer words per request means fewer cut-off answers. */
+  /** Words per AI request (1-5). Fewer words per request means fewer cut-off answers. */
   aiBatchSize: number
+  /** Sampling temperature for word generation (0-1). Lower is more exact. */
+  temperature: number
+  /** How much the model thinks before answering word tasks. */
+  thinkingLevel: ThinkingLevel
   /** Words the library loads per page; -1 loads everything at once. */
   wordsPerPage: WordsPerPage
 }
@@ -52,6 +59,8 @@ export const DEFAULT_SETTINGS: Settings = {
   showQuickPersian: true,
   showQuickSignOut: true,
   aiBatchSize: 5,
+  temperature: 0.2,
+  thinkingLevel: 'medium',
   wordsPerPage: 10,
 }
 
@@ -74,6 +83,18 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
   const perPage = raw.wordsPerPage
   if (perPage !== 10 && perPage !== 25 && perPage !== 50 && perPage !== 100 && perPage !== -1) {
     merged.wordsPerPage = DEFAULT_SETTINGS.wordsPerPage
+  }
+  // Batches larger than 5 no longer exist: long entries need small batches.
+  if (!Number.isFinite(raw.aiBatchSize) || (raw.aiBatchSize as number) > 5) {
+    merged.aiBatchSize = DEFAULT_SETTINGS.aiBatchSize
+  }
+  const temperature = raw.temperature
+  merged.temperature =
+    typeof temperature === 'number' && Number.isFinite(temperature)
+      ? Math.min(1, Math.max(0, Math.round(temperature * 100) / 100))
+      : DEFAULT_SETTINGS.temperature
+  if (raw.thinkingLevel !== 'low' && raw.thinkingLevel !== 'medium' && raw.thinkingLevel !== 'high') {
+    merged.thinkingLevel = DEFAULT_SETTINGS.thinkingLevel
   }
   return merged
 }

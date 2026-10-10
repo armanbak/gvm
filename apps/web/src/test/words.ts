@@ -28,6 +28,7 @@ export function nounWord(overrides: Partial<StoredWord> = {}, id = 'w1'): Stored
         preposition: null,
         prepositionCase: null,
         isMain: true,
+        similarWords: [],
         examples: [
           { german: 'Ich warte am Bahnhof.' },
           { german: 'Der Bahnhof ist nah.' },
@@ -67,6 +68,7 @@ export function verbWord(overrides: Partial<StoredWord> = {}, id = 'w2'): Stored
         preposition: 'auf',
         prepositionCase: 'akkusativ',
         isMain: true,
+        similarWords: [],
         examples: [
           { german: 'Ich warte auf den Bus.' },
           { german: 'Sie wartet auf mich.' },
@@ -79,6 +81,7 @@ export function verbWord(overrides: Partial<StoredWord> = {}, id = 'w2'): Stored
         preposition: null,
         prepositionCase: null,
         isMain: false,
+        similarWords: [],
         examples: [
           { german: 'Warte hier.' },
           { german: 'Ich warte schon lange.' },

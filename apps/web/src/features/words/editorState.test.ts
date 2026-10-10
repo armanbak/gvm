@@ -19,6 +19,7 @@ function validWord(): Word {
         preposition: null,
         prepositionCase: null,
         isMain: true,
+        similarWords: [],
         examples: [
           { german: 'Ich warte am Bahnhof.' },
           { german: 'Der Bahnhof ist nah.' },
@@ -86,5 +87,6 @@ describe('newMeaning', () => {
   it('can be added as a secondary meaning', () => {
     expect(newMeaning(false).isMain).toBe(false)
     expect(newMeaning().isMain).toBe(true)
+    expect(newMeaning().similarWords).toEqual([])
   })
 })

@@ -35,4 +35,18 @@ describe('normalizeSettings', () => {
     expect(normalizeSettings({ wordsPerPage: 7 as never }).wordsPerPage).toBe(10)
     expect(normalizeSettings({ wordsPerPage: undefined }).wordsPerPage).toBe(10)
   })
+
+  it('caps batches larger than five back to the default', () => {
+    expect(normalizeSettings({ aiBatchSize: 10 }).aiBatchSize).toBe(5)
+    expect(normalizeSettings({ aiBatchSize: 3 }).aiBatchSize).toBe(3)
+  })
+
+  it('clamps the temperature into 0-1 and validates the thinking level', () => {
+    expect(normalizeSettings({ temperature: 0.3 }).temperature).toBe(0.3)
+    expect(normalizeSettings({ temperature: 2 }).temperature).toBe(1)
+    expect(normalizeSettings({ temperature: -1 }).temperature).toBe(0)
+    expect(normalizeSettings({}).temperature).toBe(0.2)
+    expect(normalizeSettings({ thinkingLevel: 'low' }).thinkingLevel).toBe('low')
+    expect(normalizeSettings({ thinkingLevel: 'deep' as never }).thinkingLevel).toBe('medium')
+  })
 })

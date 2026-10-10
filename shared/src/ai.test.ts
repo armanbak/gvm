@@ -74,6 +74,7 @@ describe('flexible validation', () => {
     germanExplanation: 'Ein Testwort.',
     preposition: null,
     prepositionCase: null,
+    similarWords: [],
     examples: [{ de: 'Das ist ein Test.' }, { de: 'Noch ein Test.' }],
   }
   const adjective = {
@@ -138,6 +139,7 @@ describe('aiWordToWord blank details', () => {
     germanExplanation: 'Ein Testwort.',
     preposition: null,
     prepositionCase: null,
+    similarWords: [],
     examples: [{ de: 'Das ist ein Test.' }, { de: 'Noch ein Test.' }],
   }
   const paddedVerb: AiWord = {
@@ -179,8 +181,7 @@ describe('aiWordToWord blank details', () => {
     }
   })
 
-  it('converts a blank noun plural to the dash placeholder', () => {
-    const noun: AiWord = {
+  it('converts a blank noun plural to the dash placeholder', () => {    const noun: AiWord = {
       lemma: 'Wasser',
       type: 'noun',
       cefrLevel: null,
@@ -245,6 +246,44 @@ describe('aiWordToWord blank details', () => {
       expect(word.details.praeteritum).toBe('ging')
       expect(word.details.partizipPerfekt).toBe('gegangen')
     }
+  })
+
+  it('forwards similar words into the stored meaning', () => {
+    const withSimilar: AiWord = {
+      lemma: 'sich ärgern',
+      type: 'verb',
+      cefrLevel: 'A2',
+      details: {
+        article: null,
+        plural: null,
+        genitive: null,
+        mainVerb: 'ärgern',
+        praeteritum: 'ärgerte sich',
+        partizipPerfekt: 'geärgert',
+        auxiliary: 'haben',
+        isReflexive: true,
+        reflexiveCase: 'akkusativ',
+        isSeparable: false,
+        comparative: null,
+        superlative: null,
+        opposite: null,
+        register: null,
+        usageNote: null,
+      },
+      meanings: [
+        {
+          ...meaning,
+          similarWords: [{ word: 'sich aufregen', differenceFa: 'شدیدتر است.' }],
+        },
+      ],
+      needsReview: false,
+      reviewNote: null,
+    }
+    expect(aiWordSchema.safeParse(withSimilar).success).toBe(true)
+    const word = aiWordToWord(withSimilar)
+    expect(word.meanings[0]?.similarWords).toEqual([
+      { word: 'sich aufregen', differenceFa: 'شدیدتر است.' },
+    ])
   })
 })
 

@@ -25,6 +25,7 @@ const word: StoredWord = {
       preposition: null,
       prepositionCase: null,
       isMain: true,
+      similarWords: [],
       examples: [
         { german: 'Ich warte am Bahnhof.' },
         { german: 'Der Bahnhof ist nah.' },

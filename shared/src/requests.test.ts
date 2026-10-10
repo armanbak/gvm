@@ -37,7 +37,9 @@ describe('settings shape', () => {
       'showQuickPersian',
       'showQuickSignOut',
       'showQuickTheme',
+      'temperature',
       'theme',
+      'thinkingLevel',
       'wordsPerPage',
     ])
   })

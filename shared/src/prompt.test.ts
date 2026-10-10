@@ -12,24 +12,30 @@ import {
 } from './prompt'
 
 describe('system prompt', () => {
-  it('caps answers at ten words and forbids truncation', () => {
-    expect(SYSTEM_PROMPT).toContain('at most 10 words')
+  it('caps answers at five words and forbids truncation', () => {
+    expect(SYSTEM_PROMPT).toContain('at most 5 words')
     expect(SYSTEM_PROMPT).toContain('Never truncate the JSON')
   })
 
-  it('shows a full noun example that validates against the word schema', () => {
-    expect(SYSTEM_PROMPT).toContain('FULL EXAMPLE')
+  it('shows full noun and verb examples that validate against the word schema', () => {
+    expect(SYSTEM_PROMPT).toContain('FULL EXAMPLE 1')
+    expect(SYSTEM_PROMPT).toContain('FULL EXAMPLE 2')
     expect(SYSTEM_PROMPT).toContain('REQUIRED FIELDS')
-    const exampleMarker = SYSTEM_PROMPT.indexOf('FULL EXAMPLE')
-    const afterMarker = SYSTEM_PROMPT.slice(exampleMarker)
-    const docStart = afterMarker.indexOf('{')
-    const selfCheck = afterMarker.indexOf('SELF-CHECK BEFORE ANSWERING')
-    const docEnd = afterMarker.slice(0, selfCheck).lastIndexOf('}')
-    const parsed = JSON.parse(afterMarker.slice(docStart, docEnd + 1)) as {
-      words: unknown[]
+    for (const marker of ['FULL EXAMPLE 1', 'FULL EXAMPLE 2']) {
+      const exampleMarker = SYSTEM_PROMPT.indexOf(marker)
+      const afterMarker = SYSTEM_PROMPT.slice(exampleMarker)
+      const docStart = afterMarker.indexOf('{')
+      const selfCheck = afterMarker.indexOf('SELF-CHECK BEFORE ANSWERING')
+      // The next example (or the self-check) ends this document.
+      const nextMarker = afterMarker.indexOf('FULL EXAMPLE', 1)
+      const docLimit = nextMarker === -1 || nextMarker > selfCheck ? selfCheck : nextMarker
+      const docEnd = afterMarker.slice(0, docLimit).lastIndexOf('}')
+      const parsed = JSON.parse(afterMarker.slice(docStart, docEnd + 1)) as {
+        words: unknown[]
+      }
+      expect(parsed.words).toHaveLength(1)
+      expect(aiWordSchema.safeParse(parsed.words[0]).success).toBe(true)
     }
-    expect(parsed.words).toHaveLength(1)
-    expect(aiWordSchema.safeParse(parsed.words[0]).success).toBe(true)
   })
 
   it('forbids text outside the JSON document', () => {

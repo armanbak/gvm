@@ -13,6 +13,7 @@ const TWO_MEANINGS: StoredWord['meanings'] = [
     preposition: null,
     prepositionCase: null,
     isMain: true,
+    similarWords: [],
     examples: [{ german: 'Der Tisch ist neu.' }],
   },
   {
@@ -22,6 +23,7 @@ const TWO_MEANINGS: StoredWord['meanings'] = [
     preposition: null,
     prepositionCase: null,
     isMain: false,
+    similarWords: [],
     examples: [
       { german: 'Der Tisch ist gedeckt.' },
       { german: 'Wir essen am Tisch.' },
@@ -117,6 +119,34 @@ describe('WordCard', () => {
     expect(screen.getByText('wartete')).toBeInTheDocument()
     expect(screen.getByText('Partizip II')).toBeInTheDocument()
     expect(screen.getByText('haben gewartet')).toBeInTheDocument()
+  })
+
+  it('shows similar words as a “Don’t confuse with” section', () => {
+    setup({
+      word: nounWord({
+        lemma: 'Haus',
+        details: { article: 'das', plural: 'Häuser', genitive: null },
+        meanings: [
+          {
+            persian: 'خانه',
+            germanExplanation: 'Ein Gebäude zum Wohnen.',
+            persianNote: null,
+            preposition: null,
+            prepositionCase: null,
+            isMain: true,
+            similarWords: [{ word: 'Heim', differenceFa: 'احساساتی‌تر است.' }],
+            examples: [
+              { german: 'Das Haus ist groß.' },
+              { german: 'Wir kaufen ein Haus.' },
+            ],
+          },
+        ],
+      }),
+    })
+
+    expect(screen.getByText('Don’t confuse with')).toBeInTheDocument()
+    expect(screen.getByText('Heim')).toBeInTheDocument()
+    expect(screen.getByText('احساساتی‌تر است.')).toBeInTheDocument()
   })
 
   it('names the article once, in its own badge and its own colour', () => {

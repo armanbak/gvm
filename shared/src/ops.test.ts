@@ -128,6 +128,7 @@ describe('matchesFilters', () => {
         preposition: null,
         prepositionCase: null,
         isMain: true,
+        similarWords: [],
         examples: [
           { german: 'Ich gebe die Hausaufgabe ab.' },
           { german: 'Er gab gestern den Schlüssel ab.' },

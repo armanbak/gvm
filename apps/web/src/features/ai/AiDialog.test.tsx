@@ -276,43 +276,46 @@ describe('AiDialog', () => {
       }
       return Promise.resolve(json({ word: { id: 'w1' } }))
     })
-    renderDialog({}, { aiBatchSize: 10 })
+    renderDialog({}, { aiBatchSize: 5 })
     fireEvent.change(screen.getByLabelText('German words or phrases'), {
       target: { value: twelve.join('\n') },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
 
-    // Ten per request: 12 words go out as 10 + 2, never as one big call.
-    await waitFor(async () => expect((await callsTo('/api/ai')).length).toBe(2))
+    // Five per request: 12 words go out as 5 + 5 + 2, never as one big call.
+    await waitFor(async () => expect((await callsTo('/api/ai')).length).toBe(3))
     const bodies = (await callsTo('/api/ai')).map(
       (call) => call.body as { words: string[]; batchIndex: number; keyOffset: number },
     )
-    expect(bodies[0]?.words).toHaveLength(10)
-    expect(bodies[1]?.words).toHaveLength(2)
+    expect(bodies[0]?.words).toHaveLength(5)
+    expect(bodies[1]?.words).toHaveLength(5)
+    expect(bodies[2]?.words).toHaveLength(2)
     // Consecutive batches share one run offset, so each pins a separate key slot.
-    expect(bodies[0]).toMatchObject({ batchIndex: 0, batchCount: 2 })
-    expect(bodies[1]).toMatchObject({ batchIndex: 1, batchCount: 2 })
+    expect(bodies[0]).toMatchObject({ batchIndex: 0, batchCount: 3 })
+    expect(bodies[1]).toMatchObject({ batchIndex: 1, batchCount: 3 })
+    expect(bodies[2]).toMatchObject({ batchIndex: 2, batchCount: 3 })
     expect(typeof bodies[0]?.keyOffset).toBe('number')
     expect(bodies[1]?.keyOffset).toBe(bodies[0]?.keyOffset)
+    expect(bodies[2]?.keyOffset).toBe(bodies[0]?.keyOffset)
 
-    // Only the first word of each batch came back, so the other 10 are offered for retry.
-    expect(await screen.findByText('10 words did not come back.')).toBeInTheDocument()
+    // Only the first word of each batch came back, so the other 9 are offered for retry.
+    expect(await screen.findByText('9 words did not come back.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Retry failed words' }))
-    await waitFor(async () => expect((await callsTo('/api/ai')).length).toBe(3))
-    // Retry appends: the 2 fetched words stay visible alongside the retried one.
+    await waitFor(async () => expect((await callsTo('/api/ai')).length).toBe(5))
+    // Retry appends: the 3 fetched words stay visible alongside the retried ones.
     expect(await screen.findByText('wort1')).toBeInTheDocument()
 
-    // Saving writes every fetched word, including the retried one.
-    fireEvent.click(screen.getByRole('button', { name: 'Save 3 words' }))
+    // Saving writes every fetched word, including the retried ones.
+    fireEvent.click(screen.getByRole('button', { name: 'Save 5 words' }))
     await waitFor(async () => {
       const posts = (await callsTo('/api/words')).filter((c) => c.method === 'POST')
-      expect(posts).toHaveLength(3)
+      expect(posts).toHaveLength(5)
     })
     const lemmas = (await callsTo('/api/words'))
       .filter((c) => c.method === 'POST')
       .map((c) => (c.body as { word: { lemma: string } }).word.lemma)
       .sort()
-    expect(lemmas).toEqual(['wort1', 'wort11', 'wort2'])
+    expect(lemmas).toEqual(['wort1', 'wort11', 'wort2', 'wort6', 'wort8'])
   })
 
   it('saves retried words even when their forms are padded, and says so', async () => {
@@ -349,17 +352,19 @@ describe('AiDialog', () => {
       }
       return Promise.resolve(json({ word: { id: 'w1' } }))
     })
-    renderDialog({}, { aiBatchSize: 10 })
+    renderDialog({}, { aiBatchSize: 5 })
     fireEvent.change(screen.getByLabelText('German words or phrases'), {
       target: { value: twelve.join('\n') },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
 
-    expect(await screen.findByText('10 words did not come back.')).toBeInTheDocument()
+    expect(await screen.findByText('8 words did not come back.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Retry failed words' }))
 
     // The retry announces itself…
-    expect(await screen.findByRole('status')).toHaveTextContent('Added 10 words.')
+    await waitFor(async () => {
+      expect(await screen.findByRole('status')).toHaveTextContent('Added 8 words.')
+    })
 
     // …and every card, retried ones included, reaches the server on save.
     fireEvent.click(await screen.findByRole('button', { name: 'Save 12 words' }))

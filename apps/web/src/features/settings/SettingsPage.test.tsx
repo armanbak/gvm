@@ -188,6 +188,25 @@ describe('SettingsPage', () => {
     expect((saves[0]?.body as Settings).wordsPerPage).toBe(-1)
   })
 
+  it('pushes the temperature and thinking choices to the account', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Settings' })
+
+    fireEvent.change(screen.getByLabelText('AI temperature'), {
+      target: { value: '0.5' },
+    })
+    fireEvent.click(screen.getByRole('radio', { name: 'High' }))
+
+    await waitFor(async () => {
+      const saves = (await mutations()).filter((call) => call.method === 'PUT')
+      expect(saves.length).toBeGreaterThanOrEqual(1)
+    })
+    const saves = (await mutations()).filter((call) => call.method === 'PUT')
+    const last = saves[saves.length - 1]?.body as Settings
+    expect(last.temperature).toBe(0.5)
+    expect(last.thinkingLevel).toBe('high')
+  })
+
   it('hides delete behind the exact profile name', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })

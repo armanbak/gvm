@@ -110,10 +110,16 @@ describe('runGemini', () => {
     expect(new Headers(init.headers).get('x-goog-api-key')).toBe('k-one')
     const body = JSON.parse(String(init.body)) as {
       systemInstruction: { parts: { text: string }[] }
+      generationConfig: {
+        temperature?: number
+        thinkingConfig?: { thinkingLevel?: string }
+      }
     }
     expect(body.systemInstruction.parts[0]?.text).toBe(SYSTEM_PROMPT)
     expect(JSON.stringify(body)).toContain('Create entries for these German words')
     expect(JSON.stringify(body)).toContain('responseSchema')
+    expect(body.generationConfig.temperature).toBe(0.2)
+    expect(body.generationConfig.thinkingConfig).toMatchObject({ thinkingLevel: 'medium' })
   })
 
   it('sends the review prompt with the photo inline and validates the review', async () => {
@@ -156,12 +162,19 @@ describe('runGemini', () => {
     const body = JSON.parse(String(init.body)) as {
       systemInstruction: { parts: { text: string }[] }
       contents: { parts: Record<string, unknown>[] }[]
+      generationConfig: {
+        temperature?: number
+        thinkingConfig?: { thinkingLevel?: string }
+      }
     }
     expect(body.systemInstruction.parts[0]?.text).toBe(REVIEW_SYSTEM_PROMPT)
     expect(body.contents[0]?.parts).toHaveLength(2)
     expect(body.contents[0]?.parts[1]).toMatchObject({
       inlineData: { mimeType: 'image/jpeg', data: 'aGVsbG8=' },
     })
+    // Examiner behaviour never shifts under a word-generation setting.
+    expect(body.generationConfig.temperature).toBeUndefined()
+    expect(body.generationConfig.thinkingConfig).toBeUndefined()
   })
 
   it('sends a text-only review without an image part', async () => {

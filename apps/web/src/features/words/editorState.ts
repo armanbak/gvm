@@ -14,6 +14,7 @@ export function newMeaning(isMain = true): Meaning {
     preposition: null,
     prepositionCase: null,
     isMain,
+    similarWords: [],
     examples: [newExample(), newExample()],
   }
 }

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FileArrowUp, FileCsv } from '@phosphor-icons/react'
-import type { LemmaForm, ThemeChoice, WordsPerPage } from '@wortschatz/shared'
+import type { LemmaForm, ThemeChoice, ThinkingLevel, WordsPerPage } from '@wortschatz/shared'
 import { GEMINI_MODELS } from '@wortschatz/shared'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
 import { PageHeader } from '../../components/ui/PageHeader'
@@ -11,7 +11,7 @@ import { Toggle } from '../../components/ui/Toggle'
 import { ExportDialog } from '../export/ExportDialog'
 import type { ExportFormat } from '../export/exportDownload'
 import { AccountSection } from './AccountSection'
-import { setAiBatchSize, setAskForProofread, setDefaultModel, setFabLocked, setFlexibleFields, setLemmaForm, setShowPersian, setShowQuickPersian, setShowQuickSignOut, setShowQuickTheme, setTheme, setWordsPerPage } from './settingsSlice'
+import { setAiBatchSize, setAskForProofread, setDefaultModel, setFabLocked, setFlexibleFields, setLemmaForm, setShowPersian, setShowQuickPersian, setShowQuickSignOut, setShowQuickTheme, setTemperature, setTheme, setThinkingLevel, setWordsPerPage } from './settingsSlice'
 
 const THEME_OPTIONS: { value: ThemeChoice; label: string }[] = [
   { value: 'light', label: 'Light' },
@@ -28,7 +28,22 @@ const LEMMA_FORM_OPTIONS: { value: LemmaForm; label: string }[] = [
 const BATCH_SIZE_OPTIONS = [
   { value: '3', label: '3 words (safest)' },
   { value: '5', label: '5 words' },
-  { value: '10', label: '10 words (fastest)' },
+]
+
+const TEMPERATURE_OPTIONS = [
+  { value: '0', label: '0 (exact)' },
+  { value: '0.1', label: '0.1' },
+  { value: '0.2', label: '0.2 (precise)' },
+  { value: '0.3', label: '0.3' },
+  { value: '0.5', label: '0.5 (balanced)' },
+  { value: '0.7', label: '0.7' },
+  { value: '1', label: '1 (creative)' },
+]
+
+const THINKING_OPTIONS: { value: ThinkingLevel; label: string }[] = [
+  { value: 'low', label: 'Low' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'high', label: 'High' },
 ]
 
 const WORDS_PER_PAGE_OPTIONS = [
@@ -130,6 +145,34 @@ export default function SettingsPage() {
             <p className="mt-1 text-sm text-muted">
               Fewer words per request means fewer cut-off answers. Invalid retries always
               go one by one.
+            </p>
+          </div>
+          <div className="mt-3">
+            <SelectField
+              label="AI temperature"
+              value={String(settings.temperature)}
+              options={TEMPERATURE_OPTIONS}
+              onChange={(value) => dispatch(setTemperature(Number(value)))}
+            />
+            <p className="mt-1 text-sm text-muted">
+              Lower is more exact — best for Persian meanings. Higher is more creative.
+              Applies to word generation.
+            </p>
+          </div>
+          <div className="mt-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="text-md">AI thinking</span>
+              <SegmentedControl
+                name="thinking-level"
+                label="AI thinking"
+                options={THINKING_OPTIONS}
+                value={settings.thinkingLevel}
+                onChange={(value) => dispatch(setThinkingLevel(value))}
+              />
+            </div>
+            <p className="mt-1 text-sm text-muted">
+              How hard the model thinks before writing entries. Higher is better for
+              Persian nuance but slower. Applies to word generation.
             </p>
           </div>
           <div className="mt-3">
