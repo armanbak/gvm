@@ -14,6 +14,9 @@ export type ThinkingLevel = 'low' | 'medium' | 'high'
 /** Which word-generation prompt to use: the detailed one or the classic one. */
 export type PromptVersion = 'classic' | 'detailed'
 
+/** How long examples should be: short (~8-12 words), medium (~10-20), long (~15-30). */
+export type ExampleLength = 'short' | 'medium' | 'long'
+
 /** Words the library loads per page. `-1` loads everything at once. */
 export const WORDS_PER_PAGE_OPTIONS = [10, 25, 50, 100, -1] as const
 export type WordsPerPage = (typeof WORDS_PER_PAGE_OPTIONS)[number]
@@ -48,6 +51,12 @@ export interface Settings {
   thinkingLevel: ThinkingLevel
   /** Which word-generation prompt to use: the detailed one or the classic one. */
   promptVersion: PromptVersion
+  /** Examples written per meaning (2-4). */
+  examplesPerMeaning: 2 | 3 | 4
+  /** How long each example should be. */
+  exampleLength: ExampleLength
+  /** Sentences written per German explanation (1-3). */
+  explanationSentences: 1 | 2 | 3
   /** Words the library loads per page; -1 loads everything at once. */
   wordsPerPage: WordsPerPage
 }
@@ -67,6 +76,9 @@ export const DEFAULT_SETTINGS: Settings = {
   temperature: 0.2,
   thinkingLevel: 'medium',
   promptVersion: 'detailed',
+  examplesPerMeaning: 3,
+  exampleLength: 'medium',
+  explanationSentences: 2,
   wordsPerPage: 10,
 }
 
@@ -104,6 +116,19 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
   }
   if (raw.promptVersion !== 'classic' && raw.promptVersion !== 'detailed') {
     merged.promptVersion = DEFAULT_SETTINGS.promptVersion
+  }
+  if (raw.examplesPerMeaning !== 2 && raw.examplesPerMeaning !== 3 && raw.examplesPerMeaning !== 4) {
+    merged.examplesPerMeaning = DEFAULT_SETTINGS.examplesPerMeaning
+  }
+  if (raw.exampleLength !== 'short' && raw.exampleLength !== 'medium' && raw.exampleLength !== 'long') {
+    merged.exampleLength = DEFAULT_SETTINGS.exampleLength
+  }
+  if (
+    raw.explanationSentences !== 1 &&
+    raw.explanationSentences !== 2 &&
+    raw.explanationSentences !== 3
+  ) {
+    merged.explanationSentences = DEFAULT_SETTINGS.explanationSentences
   }
   return merged
 }

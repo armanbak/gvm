@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { FileArrowUp, FileCsv } from '@phosphor-icons/react'
-import type { LemmaForm, PromptVersion, ThemeChoice, ThinkingLevel, WordsPerPage } from '@wortschatz/shared'
+import type { ExampleLength, LemmaForm, PromptVersion, ThemeChoice, ThinkingLevel, WordsPerPage } from '@wortschatz/shared'
 import { GEMINI_MODELS } from '@wortschatz/shared'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
 import { FieldHelp } from '../../components/ui/FieldHelp'
@@ -12,7 +12,7 @@ import { Toggle } from '../../components/ui/Toggle'
 import { ExportDialog } from '../export/ExportDialog'
 import type { ExportFormat } from '../export/exportDownload'
 import { AccountSection } from './AccountSection'
-import { setAiBatchSize, setAskForProofread, setDefaultModel, setFabLocked, setFlexibleFields, setLemmaForm, setPromptVersion, setShowPersian, setShowQuickPersian, setShowQuickSignOut, setShowQuickTheme, setTemperature, setTheme, setThinkingLevel, setWordsPerPage } from './settingsSlice'
+import { setAiBatchSize, setAskForProofread, setDefaultModel, setExampleLength, setExamplesPerMeaning, setExplanationSentences, setFabLocked, setFlexibleFields, setLemmaForm, setPromptVersion, setShowPersian, setShowQuickPersian, setShowQuickSignOut, setShowQuickTheme, setTemperature, setTheme, setThinkingLevel, setWordsPerPage } from './settingsSlice'
 
 const THEME_OPTIONS: { value: ThemeChoice; label: string }[] = [
   { value: 'light', label: 'Light' },
@@ -29,6 +29,24 @@ const LEMMA_FORM_OPTIONS: { value: LemmaForm; label: string }[] = [
 const BATCH_SIZE_OPTIONS = [
   { value: '3', label: '3 words (safest)' },
   { value: '5', label: '5 words' },
+]
+
+const EXAMPLE_COUNT_OPTIONS = [
+  { value: '2', label: '2 examples' },
+  { value: '3', label: '3 examples' },
+  { value: '4', label: '4 examples' },
+]
+
+const EXAMPLE_LENGTH_OPTIONS = [
+  { value: 'short', label: 'Short (8–12 words)' },
+  { value: 'medium', label: 'Medium (10–20 words)' },
+  { value: 'long', label: 'Long (15–30 words)' },
+]
+
+const EXPLANATION_OPTIONS = [
+  { value: '1', label: '1 sentence' },
+  { value: '2', label: '2 sentences' },
+  { value: '3', label: '3 sentences' },
 ]
 
 const TEMPERATURE_OPTIONS = [
@@ -208,6 +226,60 @@ export default function SettingsPage() {
                   <p>
                     Fewer words per request means fewer cut-off answers. Invalid retries
                     always go one by one.
+                  </p>
+                </FieldHelp>
+              }
+            />
+          </div>
+          <div className="mt-3">
+            <SelectField
+              label="Examples per meaning"
+              value={String(settings.examplesPerMeaning)}
+              options={EXAMPLE_COUNT_OPTIONS}
+              onChange={(value) =>
+                dispatch(setExamplesPerMeaning(Number(value) as 2 | 3 | 4))
+              }
+              help={
+                <FieldHelp label="Examples per meaning">
+                  <p>
+                    How many example sentences the AI writes for each meaning. More
+                    examples teach better but use more words per request.
+                  </p>
+                </FieldHelp>
+              }
+            />
+          </div>
+          <div className="mt-3">
+            <SelectField
+              label="Example length"
+              value={settings.exampleLength}
+              options={EXAMPLE_LENGTH_OPTIONS}
+              onChange={(value) =>
+                dispatch(setExampleLength(value as ExampleLength))
+              }
+              help={
+                <FieldHelp label="Example length">
+                  <p>
+                    How long each example sentence should be. Longer examples carry more
+                    context but use more words per request.
+                  </p>
+                </FieldHelp>
+              }
+            />
+          </div>
+          <div className="mt-3">
+            <SelectField
+              label="Explanation length"
+              value={String(settings.explanationSentences)}
+              options={EXPLANATION_OPTIONS}
+              onChange={(value) =>
+                dispatch(setExplanationSentences(Number(value) as 1 | 2 | 3))
+              }
+              help={
+                <FieldHelp label="Explanation length">
+                  <p>
+                    How many sentences the AI writes to explain each meaning in German.
+                    Applies to the detailed prompt.
                   </p>
                 </FieldHelp>
               }

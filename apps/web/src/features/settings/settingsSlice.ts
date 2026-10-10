@@ -2,6 +2,7 @@ import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
 import {
   DEFAULT_SETTINGS,
   normalizeSettings,
+  type ExampleLength,
   type LemmaForm,
   type PromptVersion,
   type Settings,
@@ -77,6 +78,15 @@ const settingsSlice = createSlice({
     setPromptVersion(state, action: PayloadAction<PromptVersion>) {
       state.promptVersion = action.payload
     },
+    setExamplesPerMeaning(state, action: PayloadAction<2 | 3 | 4>) {
+      state.examplesPerMeaning = action.payload
+    },
+    setExampleLength(state, action: PayloadAction<ExampleLength>) {
+      state.exampleLength = action.payload
+    },
+    setExplanationSentences(state, action: PayloadAction<1 | 2 | 3>) {
+      state.explanationSentences = action.payload
+    },
     setWordsPerPage(state, action: PayloadAction<WordsPerPage>) {
       state.wordsPerPage = action.payload
     },
@@ -90,7 +100,7 @@ const settingsSlice = createSlice({
   },
 })
 
-export const { setTheme, setShowPersian, setDefaultModel, setAskForProofread, setLemmaForm, setFlexibleFields, setFabLocked, setShowQuickTheme, setShowQuickPersian, setShowQuickSignOut, setAiBatchSize, setTemperature, setThinkingLevel, setPromptVersion, setWordsPerPage, replaceSettings } =
+export const { setTheme, setShowPersian, setDefaultModel, setAskForProofread, setLemmaForm, setFlexibleFields, setFabLocked, setShowQuickTheme, setShowQuickPersian, setShowQuickSignOut, setAiBatchSize, setTemperature, setThinkingLevel, setPromptVersion, setExamplesPerMeaning, setExampleLength, setExplanationSentences, setWordsPerPage, replaceSettings } =
   settingsSlice.actions
 export const settingsReducer = settingsSlice.reducer
 

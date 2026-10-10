@@ -61,6 +61,41 @@ describe('system prompt', () => {
       'at most 10 words',
     )
   })
+
+  it('leaves lengths at their defaults unless the reader changes them', () => {
+    expect(taskBlock('generate', { words: ['Haus'] })).not.toContain('LENGTH OVERRIDES')
+    expect(
+      taskBlock('generate', {
+        words: ['Haus'],
+        examplesPerMeaning: 3,
+        exampleLength: 'medium',
+        explanationSentences: 2,
+      }),
+    ).not.toContain('LENGTH OVERRIDES')
+  })
+
+  it('overrides entry lengths for word tasks only', () => {
+    const block = taskBlock('generate', {
+      words: ['Haus'],
+      examplesPerMeaning: 2,
+      exampleLength: 'short',
+      explanationSentences: 1,
+    })
+    expect(block).toContain('LENGTH OVERRIDES')
+    expect(block).toContain('exactly 2 examples per meaning')
+    expect(block).toContain('8-12 words')
+    expect(block).toContain('1 short sentence')
+    expect(
+      taskBlock('generate', {
+        words: ['Haus'],
+        promptVersion: 'classic',
+        examplesPerMeaning: 2,
+      }),
+    ).not.toContain('LENGTH OVERRIDES')
+    expect(
+      taskBlock('review_text', { text: 'Hallo', examplesPerMeaning: 2 }),
+    ).not.toContain('LENGTH OVERRIDES')
+  })
 })
 
 describe('adjective derivations', () => {

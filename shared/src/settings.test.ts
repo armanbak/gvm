@@ -55,4 +55,16 @@ describe('normalizeSettings', () => {
     expect(normalizeSettings({ promptVersion: 'classic' }).promptVersion).toBe('classic')
     expect(normalizeSettings({ promptVersion: 'v3' as never }).promptVersion).toBe('detailed')
   })
+
+  it('defaults entry lengths and falls back for unknown values', () => {
+    expect(normalizeSettings({}).examplesPerMeaning).toBe(3)
+    expect(normalizeSettings({}).exampleLength).toBe('medium')
+    expect(normalizeSettings({}).explanationSentences).toBe(2)
+    expect(normalizeSettings({ examplesPerMeaning: 4 }).examplesPerMeaning).toBe(4)
+    expect(normalizeSettings({ exampleLength: 'long' }).exampleLength).toBe('long')
+    expect(normalizeSettings({ explanationSentences: 1 }).explanationSentences).toBe(1)
+    expect(normalizeSettings({ examplesPerMeaning: 7 as never }).examplesPerMeaning).toBe(3)
+    expect(normalizeSettings({ exampleLength: 'huge' as never }).exampleLength).toBe('medium')
+    expect(normalizeSettings({ explanationSentences: 0 as never }).explanationSentences).toBe(2)
+  })
 })

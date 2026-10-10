@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, ClipboardText } from '@phosphor-icons/react'
-import { fullPrompt, type LemmaForm, type PromptVersion } from '@wortschatz/shared'
+import { fullPrompt, type ExampleLength, type LemmaForm, type PromptVersion } from '@wortschatz/shared'
 import { useAppSelector } from '../../app/hooks'
 import { Toast } from '../../components/ui/Toast'
 import { copyText } from './copyText'
@@ -14,12 +14,14 @@ export function aiPromptText(
   lemmaForm: LemmaForm,
   flexibleFields: boolean,
   promptVersion: PromptVersion = 'detailed',
+  lengths: { examplesPerMeaning?: number; exampleLength?: ExampleLength; explanationSentences?: number } = {},
 ): string {
   return fullPrompt('generate', {
     words: [PROMPT_PLACEHOLDER],
     lemmaForm,
     flexibleFields,
     promptVersion,
+    ...lengths,
   })
 }
 
@@ -30,7 +32,14 @@ export function CopyPromptButton() {
   const lemmaForm = useAppSelector((state) => state.settings.lemmaForm)
   const flexibleFields = useAppSelector((state) => state.settings.flexibleFields)
   const promptVersion = useAppSelector((state) => state.settings.promptVersion)
-  const promptText = aiPromptText(lemmaForm, flexibleFields, promptVersion)
+  const examplesPerMeaning = useAppSelector((state) => state.settings.examplesPerMeaning)
+  const exampleLength = useAppSelector((state) => state.settings.exampleLength)
+  const explanationSentences = useAppSelector((state) => state.settings.explanationSentences)
+  const promptText = aiPromptText(lemmaForm, flexibleFields, promptVersion, {
+    examplesPerMeaning,
+    exampleLength,
+    explanationSentences,
+  })
   const [copied, setCopied] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const [preview, setPreview] = useState(false)

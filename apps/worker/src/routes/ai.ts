@@ -79,6 +79,9 @@ aiRoutes.post('/', requireUser, async (c) => {
       temperature: userSettings?.temperature ?? 0.2,
       thinkingLevel: userSettings?.thinkingLevel ?? 'medium',
       promptVersion: userSettings?.promptVersion ?? 'detailed',
+      examplesPerMeaning: userSettings?.examplesPerMeaning ?? 3,
+      exampleLength: userSettings?.exampleLength ?? 'medium',
+      explanationSentences: userSettings?.explanationSentences ?? 2,
     },
   })
 

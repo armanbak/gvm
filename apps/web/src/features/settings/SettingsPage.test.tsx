@@ -221,6 +221,27 @@ describe('SettingsPage', () => {
     expect((saves[0]?.body as Settings).promptVersion).toBe('classic')
   })
 
+  it('pushes the entry length choices to the account', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Settings' })
+
+    fireEvent.change(screen.getByLabelText('Example length'), {
+      target: { value: 'short' },
+    })
+    fireEvent.change(screen.getByLabelText('Examples per meaning'), {
+      target: { value: '2' },
+    })
+
+    await waitFor(async () => {
+      const saves = (await mutations()).filter((call) => call.method === 'PUT')
+      expect(saves.length).toBeGreaterThanOrEqual(1)
+    })
+    const saves = (await mutations()).filter((call) => call.method === 'PUT')
+    const last = saves[saves.length - 1]?.body as Settings
+    expect(last.exampleLength).toBe('short')
+    expect(last.examplesPerMeaning).toBe(2)
+  })
+
   it('explains options in help dialogs instead of inline text', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })

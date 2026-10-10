@@ -238,6 +238,9 @@ export const settingsSchema = z.object({
   temperature: z.number().min(0).max(1).default(0.2),
   thinkingLevel: z.enum(['low', 'medium', 'high']).default('medium'),
   promptVersion: z.enum(['classic', 'detailed']).default('detailed'),
+  examplesPerMeaning: z.union([z.literal(2), z.literal(3), z.literal(4)]).default(3),
+  exampleLength: z.enum(['short', 'medium', 'long']).default('medium'),
+  explanationSentences: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(2),
   wordsPerPage: z.union([
     z.literal(10),
     z.literal(25),

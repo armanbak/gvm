@@ -5,7 +5,7 @@
  * paste the identical text into any other model.
  */
 import type { AiImage } from './aiReview'
-import type { LemmaForm, PromptVersion, ThinkingLevel } from './settings'
+import type { ExampleLength, LemmaForm, PromptVersion, ThinkingLevel } from './settings'
 
 /**
  * The generation prompt before the detail overhaul (perspective: shorter
@@ -462,6 +462,12 @@ export interface TaskParams {
   temperature?: number
   /** Which generation prompt to use: the detailed one or the classic one. */
   promptVersion?: PromptVersion
+  /** Examples written per meaning (2-4). Read from user settings. */
+  examplesPerMeaning?: number
+  /** How long each example should be. Read from user settings. */
+  exampleLength?: ExampleLength
+  /** Sentences written per German explanation (1-3). Read from user settings. */
+  explanationSentences?: number
   /** How much the model thinks before answering word tasks. */
   thinkingLevel?: ThinkingLevel
 }
@@ -496,6 +502,36 @@ export const STRICT_INPUT_RULE = `STRICT INPUT RULE: Use each input word exactly
  */
 export const FLEXIBILITY_RULE = `FLEXIBILITY RULE: Optional detail fields may be left null when the form genuinely does not exist: "comparative" and "superlative" for uncomparable adjectives, and "plural" for nouns without a plural (mass nouns). Never leave "article", verb forms, or "register" empty.`
 
+/** Word counts per example length choice: short, medium, long. */
+export const EXAMPLE_WORD_RANGES = {
+  short: { min: 8, max: 12 },
+  medium: { min: 10, max: 20 },
+  long: { min: 15, max: 30 },
+} as const
+
+/**
+ * Length overrides for the detailed prompt, honouring the reader's Settings.
+ * Returns null when everything is default so the prompt stays exactly as is.
+ * Never applied to the classic prompt, which stays byte-identical.
+ */
+export function lengthOverrides(params: TaskParams): string | null {
+  const count = params.examplesPerMeaning ?? 3
+  const length = params.exampleLength ?? 'medium'
+  const sentences = params.explanationSentences ?? 2
+  if (count === 3 && length === 'medium' && sentences === 2) return null
+  const range = EXAMPLE_WORD_RANGES[length] ?? EXAMPLE_WORD_RANGES.medium
+  const exampleWord = count === 1 ? 'example' : 'examples'
+  const sentenceWord = sentences === 1 ? 'sentence' : 'sentences'
+  return (
+    `LENGTH OVERRIDES (take precedence over the numbers in GERMAN EXPLANATION RULES and EXAMPLE RULES above): ` +
+    `Write exactly ${count} ${exampleWord} per meaning. ` +
+    `Each example is ${range.min}-${range.max} words, never shorter than ${range.min} words. ` +
+    `Write ${sentences} short ${sentenceWord} for each German explanation: ` +
+    `sentence 1 says what the word means, and where more sentences are wanted each further sentence says ` +
+    `when or with what it is used.`
+  )
+}
+
 /** Builds the `contents` part of a Gemini request for one of the tasks. */
 export function taskBlock(task: AiTask, params: TaskParams = {}): string {
   let text = baseTaskBlock(task, params)
@@ -504,6 +540,16 @@ export function taskBlock(task: AiTask, params: TaskParams = {}): string {
   else if (lemmaForm === 'base') text += `\n\n${BASE_FORM_RULE}`
   else if (lemmaForm === 'input') text += `\n\n${STRICT_INPUT_RULE}`
   if (params.flexibleFields === true) text += `\n\n${FLEXIBILITY_RULE}`
+  // Lengths only make sense for word entries: the examiner and tutor prompts
+  // have no examples-per-meaning. The classic prompt stays byte-identical.
+  if (
+    task !== 'review_text' &&
+    task !== 'explain_grammar' &&
+    params.promptVersion !== 'classic'
+  ) {
+    const lengths = lengthOverrides(params)
+    if (lengths) text += `\n\n${lengths}`
+  }
   return text
 }
 
