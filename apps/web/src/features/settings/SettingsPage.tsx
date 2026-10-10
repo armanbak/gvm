@@ -231,60 +231,64 @@ export default function SettingsPage() {
               }
             />
           </div>
-          <div className="mt-3">
-            <SelectField
-              label="Examples per meaning"
-              value={String(settings.examplesPerMeaning)}
-              options={EXAMPLE_COUNT_OPTIONS}
-              onChange={(value) =>
-                dispatch(setExamplesPerMeaning(Number(value) as 2 | 3 | 4))
-              }
-              help={
-                <FieldHelp label="Examples per meaning">
-                  <p>
-                    How many example sentences the AI writes for each meaning. More
-                    examples teach better but use more words per request.
-                  </p>
-                </FieldHelp>
-              }
-            />
-          </div>
-          <div className="mt-3">
-            <SelectField
-              label="Example length"
-              value={settings.exampleLength}
-              options={EXAMPLE_LENGTH_OPTIONS}
-              onChange={(value) =>
-                dispatch(setExampleLength(value as ExampleLength))
-              }
-              help={
-                <FieldHelp label="Example length">
-                  <p>
-                    How long each example sentence should be. Longer examples carry more
-                    context but use more words per request.
-                  </p>
-                </FieldHelp>
-              }
-            />
-          </div>
-          <div className="mt-3">
-            <SelectField
-              label="Explanation length"
-              value={String(settings.explanationSentences)}
-              options={EXPLANATION_OPTIONS}
-              onChange={(value) =>
-                dispatch(setExplanationSentences(Number(value) as 1 | 2 | 3))
-              }
-              help={
-                <FieldHelp label="Explanation length">
-                  <p>
-                    How many sentences the AI writes to explain each meaning in German.
-                    Applies to the detailed prompt.
-                  </p>
-                </FieldHelp>
-              }
-            />
-          </div>
+          {settings.promptVersion === 'detailed' && (
+            <>
+              <div className="mt-3">
+                <SelectField
+                  label="Examples per meaning"
+                  value={String(settings.examplesPerMeaning)}
+                  options={EXAMPLE_COUNT_OPTIONS}
+                  onChange={(value) =>
+                    dispatch(setExamplesPerMeaning(Number(value) as 2 | 3 | 4))
+                  }
+                  help={
+                    <FieldHelp label="Examples per meaning">
+                      <p>
+                        How many example sentences the AI writes for each meaning. More
+                        examples teach better but use more words per request.
+                      </p>
+                    </FieldHelp>
+                  }
+                />
+              </div>
+              <div className="mt-3">
+                <SelectField
+                  label="Example length"
+                  value={settings.exampleLength}
+                  options={EXAMPLE_LENGTH_OPTIONS}
+                  onChange={(value) =>
+                    dispatch(setExampleLength(value as ExampleLength))
+                  }
+                  help={
+                    <FieldHelp label="Example length">
+                      <p>
+                        How long each example sentence should be. Longer examples carry more
+                        context but use more words per request.
+                      </p>
+                    </FieldHelp>
+                  }
+                />
+              </div>
+              <div className="mt-3">
+                <SelectField
+                  label="Explanation length"
+                  value={String(settings.explanationSentences)}
+                  options={EXPLANATION_OPTIONS}
+                  onChange={(value) =>
+                    dispatch(setExplanationSentences(Number(value) as 1 | 2 | 3))
+                  }
+                  help={
+                    <FieldHelp label="Explanation length">
+                      <p>
+                        How many sentences the AI writes to explain each meaning in German.
+                        Applies to the detailed prompt.
+                      </p>
+                    </FieldHelp>
+                  }
+                />
+              </div>
+            </>
+          )}
           <div className="mt-3">
             <SelectField
               label="AI temperature"

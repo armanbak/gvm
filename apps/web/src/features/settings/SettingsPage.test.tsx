@@ -242,6 +242,25 @@ describe('SettingsPage', () => {
     expect(last.examplesPerMeaning).toBe(2)
   })
 
+  it('hides the length options while the classic prompt is active', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Settings' })
+
+    expect(screen.getByLabelText('Examples per meaning')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: 'Classic' }))
+
+    await waitFor(() => {
+      expect(screen.queryByLabelText('Examples per meaning')).toBeNull()
+    })
+    expect(screen.queryByLabelText('Example length')).toBeNull()
+    expect(screen.queryByLabelText('Explanation length')).toBeNull()
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Detailed' }))
+    expect(await screen.findByLabelText('Examples per meaning')).toBeInTheDocument()
+    expect(screen.getByLabelText('Example length')).toBeInTheDocument()
+    expect(screen.getByLabelText('Explanation length')).toBeInTheDocument()
+  })
+
   it('explains options in help dialogs instead of inline text', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })
