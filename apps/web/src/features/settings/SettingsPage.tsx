@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { FileArrowUp, FileCsv } from '@phosphor-icons/react'
 import type { LemmaForm, PromptVersion, ThemeChoice, ThinkingLevel, WordsPerPage } from '@wortschatz/shared'
 import { GEMINI_MODELS } from '@wortschatz/shared'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
+import { FieldHelp } from '../../components/ui/FieldHelp'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { SegmentedControl } from '../../components/ui/SegmentedControl'
 import { SelectField } from '../../components/ui/FormField'
@@ -64,6 +65,42 @@ const MODEL_OPTIONS = GEMINI_MODELS.map((model) => ({
   label: model.label,
 }))
 
+/**
+ * A switch with a "?" help dialog beside it. The help lives outside the
+ * switch button itself — a button inside a button is invalid HTML and would
+ * toggle the setting when the help is tapped.
+ */
+function ToggleRow({
+  label,
+  checked,
+  onChange,
+  children,
+}: {
+  label: string
+  checked: boolean
+  onChange: (checked: boolean) => void
+  children: ReactNode
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <div className="min-w-0 flex-1">
+        <Toggle label={label} checked={checked} onChange={onChange} />
+      </div>
+      <FieldHelp label={label}>{children}</FieldHelp>
+    </div>
+  )
+}
+
+/** A segmented row label with its "?" help dialog inline. */
+function RowLabel({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <span className="text-md">{label}</span>
+      <FieldHelp label={label}>{children}</FieldHelp>
+    </span>
+  )
+}
+
 /** User preferences: appearance, Persian visibility, AI defaults and account. */
 export default function SettingsPage() {
   const dispatch = useAppDispatch()
@@ -83,7 +120,9 @@ export default function SettingsPage() {
             Appearance
           </h2>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="text-md">Theme</span>
+            <RowLabel label="Theme">
+              <p>System follows your device’s light/dark mode. Light and Dark force it.</p>
+            </RowLabel>
             <SegmentedControl
               name="theme"
               label="Theme"
@@ -93,22 +132,28 @@ export default function SettingsPage() {
             />
           </div>
           <div className="mt-3">
-            <Toggle
+            <ToggleRow
               label="Show Persian text"
               checked={settings.showPersian}
               onChange={(checked) => dispatch(setShowPersian(checked))}
-            />
+            >
+              <p>
+                Hides Persian text on word cards and meanings. Reveal it per meaning with
+                the eye button.
+              </p>
+            </ToggleRow>
           </div>
           <div className="mt-3">
-            <Toggle
+            <ToggleRow
               label="Lock action button to bottom-right"
               checked={settings.fabLocked}
               onChange={(checked) => dispatch(setFabLocked(checked))}
-            />
-            <p className="mt-1 text-sm text-muted">
-              When off, the library + button can be dragged anywhere like an accessibility
-              shortcut.
-            </p>
+            >
+              <p>
+                When off, the library + button can be dragged anywhere like an
+                accessibility shortcut.
+              </p>
+            </ToggleRow>
           </div>
         </section>
 
@@ -123,11 +168,15 @@ export default function SettingsPage() {
             onChange={(value) =>
               dispatch(setWordsPerPage(value === 'all' ? -1 : (Number(value) as WordsPerPage)))
             }
+            help={
+              <FieldHelp label="Words per page">
+                <p>
+                  How many words load at once in the library. All words loads everything,
+                  which can be slow for big libraries.
+                </p>
+              </FieldHelp>
+            }
           />
-          <p className="mt-1 text-sm text-muted">
-            How many words load at once in the library. All words loads everything, which
-            can be slow for big libraries.
-          </p>
         </section>
 
         <section className="card" aria-labelledby="settings-ai">
@@ -139,6 +188,14 @@ export default function SettingsPage() {
             value={settings.defaultModel}
             options={MODEL_OPTIONS}
             onChange={(value) => dispatch(setDefaultModel(value))}
+            help={
+              <FieldHelp label="Default model">
+                <p>
+                  The model used for every AI request: adding words, regenerating,
+                  derivations and proofreading.
+                </p>
+              </FieldHelp>
+            }
           />
           <div className="mt-3">
             <SelectField
@@ -146,11 +203,15 @@ export default function SettingsPage() {
               value={String(settings.aiBatchSize)}
               options={BATCH_SIZE_OPTIONS}
               onChange={(value) => dispatch(setAiBatchSize(Number(value)))}
+              help={
+                <FieldHelp label="Words per AI request">
+                  <p>
+                    Fewer words per request means fewer cut-off answers. Invalid retries
+                    always go one by one.
+                  </p>
+                </FieldHelp>
+              }
             />
-            <p className="mt-1 text-sm text-muted">
-              Fewer words per request means fewer cut-off answers. Invalid retries always
-              go one by one.
-            </p>
           </div>
           <div className="mt-3">
             <SelectField
@@ -158,15 +219,24 @@ export default function SettingsPage() {
               value={String(settings.temperature)}
               options={TEMPERATURE_OPTIONS}
               onChange={(value) => dispatch(setTemperature(Number(value)))}
+              help={
+                <FieldHelp label="AI temperature">
+                  <p>
+                    Lower is more exact — best for Persian meanings. Higher is more
+                    creative. Applies to word generation.
+                  </p>
+                </FieldHelp>
+              }
             />
-            <p className="mt-1 text-sm text-muted">
-              Lower is more exact — best for Persian meanings. Higher is more creative.
-              Applies to word generation.
-            </p>
           </div>
           <div className="mt-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="text-md">AI thinking</span>
+              <RowLabel label="AI thinking">
+                <p>
+                  How hard the model thinks before writing entries. Higher is better for
+                  Persian nuance but slower. Applies to word generation.
+                </p>
+              </RowLabel>
               <SegmentedControl
                 name="thinking-level"
                 label="AI thinking"
@@ -175,14 +245,15 @@ export default function SettingsPage() {
                 onChange={(value) => dispatch(setThinkingLevel(value))}
               />
             </div>
-            <p className="mt-1 text-sm text-muted">
-              How hard the model thinks before writing entries. Higher is better for
-              Persian nuance but slower. Applies to word generation.
-            </p>
           </div>
           <div className="mt-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="text-md">Prompt version</span>
+              <RowLabel label="Prompt version">
+                <p>
+                  Detailed writes longer entries with “Don’t confuse with” notes. Classic
+                  is the shorter previous prompt.
+                </p>
+              </RowLabel>
               <SegmentedControl
                 name="prompt-version"
                 label="Prompt version"
@@ -191,21 +262,25 @@ export default function SettingsPage() {
                 onChange={(value) => dispatch(setPromptVersion(value))}
               />
             </div>
-            <p className="mt-1 text-sm text-muted">
-              Detailed writes longer entries with “Don’t confuse with” notes. Classic is
-              the shorter previous prompt.
-            </p>
           </div>
           <div className="mt-3">
-            <Toggle
+            <ToggleRow
               label="Ask Gemini to proofread what I write"
               checked={settings.askForProofread}
               onChange={(checked) => dispatch(setAskForProofread(checked))}
-            />
+            >
+              <p>Asks Gemini to proofread what you write.</p>
+            </ToggleRow>
           </div>
           <div className="mt-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="text-md">Word form from AI</span>
+              <RowLabel label="Word form from AI">
+                <p>
+                  As typed keeps “ging” as “ging”; infinitive turns conjugated verbs into
+                  “gehen”; base form also strips nouns and adjectives down to their base
+                  form.
+                </p>
+              </RowLabel>
               <SegmentedControl
                 name="lemma-form"
                 label="Word form from AI"
@@ -214,21 +289,18 @@ export default function SettingsPage() {
                 onChange={(value) => dispatch(setLemmaForm(value))}
               />
             </div>
-            <p className="mt-1 text-sm text-muted">
-              As typed keeps “ging” as “ging”; infinitive turns conjugated verbs into “gehen”;
-              base form also strips nouns and adjectives down to their base form.
-            </p>
           </div>
           <div className="mt-3">
-            <Toggle
+            <ToggleRow
               label="Accept empty fields from AI"
               checked={settings.flexibleFields}
               onChange={(checked) => dispatch(setFlexibleFields(checked))}
-            />
-            <p className="mt-1 text-sm text-muted">
-              When on, words with fields that do not exist — like an adjective without
-              a superlative — are kept instead of rejected.
-            </p>
+            >
+              <p>
+                When on, words with fields that do not exist — like an adjective without
+                a superlative — are kept instead of rejected.
+              </p>
+            </ToggleRow>
           </div>
         </section>
 
@@ -236,25 +308,28 @@ export default function SettingsPage() {
           <h2 id="settings-quick" className="muted-label mb-3">
             Quick access
           </h2>
-          <p className="mb-3 text-sm text-muted">
-            Choose what the gear menu in each page header shows.
-          </p>
           <div className="space-y-3">
-            <Toggle
+            <ToggleRow
               label="Theme switch in quick menu"
               checked={settings.showQuickTheme}
               onChange={(checked) => dispatch(setShowQuickTheme(checked))}
-            />
-            <Toggle
+            >
+              <p>Shows a theme switch in the gear menu in each page header.</p>
+            </ToggleRow>
+            <ToggleRow
               label="Persian toggle in quick menu"
               checked={settings.showQuickPersian}
               onChange={(checked) => dispatch(setShowQuickPersian(checked))}
-            />
-            <Toggle
+            >
+              <p>Shows a Persian-text toggle in the gear menu in each page header.</p>
+            </ToggleRow>
+            <ToggleRow
               label="Sign out in quick menu"
               checked={settings.showQuickSignOut}
               onChange={(checked) => dispatch(setShowQuickSignOut(checked))}
-            />
+            >
+              <p>Shows sign out in the gear menu in each page header.</p>
+            </ToggleRow>
           </div>
         </section>
 

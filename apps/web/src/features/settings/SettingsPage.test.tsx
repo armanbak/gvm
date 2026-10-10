@@ -221,6 +221,25 @@ describe('SettingsPage', () => {
     expect((saves[0]?.body as Settings).promptVersion).toBe('classic')
   })
 
+  it('explains options in help dialogs instead of inline text', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Settings' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Help: AI temperature' }))
+    expect(await screen.findByText(/Lower is more exact/)).toBeInTheDocument()
+  })
+
+  it('opens toggle help without flipping the switch', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Settings' })
+
+    const toggle = screen.getByRole('switch', { name: 'Show Persian text' })
+    expect(toggle).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'Help: Show Persian text' }))
+    expect(await screen.findByText(/Reveal it per meaning/)).toBeInTheDocument()
+    expect(toggle).toHaveAttribute('aria-checked', 'true')
+  })
+
   it('hides delete behind the exact profile name', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })

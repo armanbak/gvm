@@ -2,6 +2,8 @@ import { useId, type ReactNode } from 'react'
 
 interface FieldWrapperProps {
   label: string
+  /** Optional "?" help dialog shown next to the label. */
+  help?: ReactNode
   error?: string
   children: (props: { id: string; describedBy?: string }) => ReactNode
 }
@@ -10,14 +12,17 @@ interface FieldWrapperProps {
  * Label + control + error, wired up with `aria-describedby` so screen readers
  * announce validation messages with the field they belong to.
  */
-function FieldWrapper({ label, error, children }: FieldWrapperProps) {
+function FieldWrapper({ label, help, error, children }: FieldWrapperProps) {
   const id = useId()
   const errorId = `${id}-error`
   return (
     <div>
-      <label className="muted-label mb-1.5 block" htmlFor={id}>
-        {label}
-      </label>
+      <div className="mb-1.5 flex items-center gap-1.5">
+        <label className="muted-label block" htmlFor={id}>
+          {label}
+        </label>
+        {help}
+      </div>
       {children({ id, describedBy: error ? errorId : undefined })}
       {error && (
         <p id={errorId} className="mt-1 text-base text-danger" role="alert">
@@ -37,6 +42,7 @@ interface TextFieldProps {
   maxLength?: number
   type?: string
   inputMode?: 'text' | 'numeric'
+  help?: ReactNode
 }
 
 export function TextField({
@@ -48,9 +54,10 @@ export function TextField({
   maxLength,
   type = 'text',
   inputMode,
+  help,
 }: TextFieldProps) {
   return (
-    <FieldWrapper label={label} error={error}>
+    <FieldWrapper label={label} help={help} error={error}>
       {({ id, describedBy }) => (
         <input
           id={id}
@@ -78,6 +85,7 @@ interface TextAreaProps {
   maxLength?: number
   rows?: number
   persian?: boolean
+  help?: ReactNode
 }
 
 export function TextArea({
@@ -89,9 +97,10 @@ export function TextArea({
   maxLength,
   rows = 3,
   persian,
+  help,
 }: TextAreaProps) {
   return (
-    <FieldWrapper label={label} error={error}>
+    <FieldWrapper label={label} help={help} error={error}>
       {({ id, describedBy }) => (
         <textarea
           id={id}
@@ -115,11 +124,12 @@ interface SelectFieldProps {
   onChange: (value: string) => void
   options: { value: string; label: string }[]
   error?: string
+  help?: ReactNode
 }
 
-export function SelectField({ label, value, onChange, options, error }: SelectFieldProps) {
+export function SelectField({ label, value, onChange, options, error, help }: SelectFieldProps) {
   return (
-    <FieldWrapper label={label} error={error}>
+    <FieldWrapper label={label} help={help} error={error}>
       {({ id, describedBy }) => (
         <select
           id={id}
