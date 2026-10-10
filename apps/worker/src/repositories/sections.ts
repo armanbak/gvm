@@ -99,6 +99,38 @@ export async function deleteSection(db: Db, userId: string, id: string): Promise
   return true
 }
 
+/**
+ * Rewrites the front-to-back order of every section in one category.
+ * Returns null when the category is not yours or the id list is not exactly
+ * the category's sections (no more, no fewer, same category).
+ */
+export async function reorderSections(
+  db: Db,
+  userId: string,
+  categoryId: string,
+  sectionIds: string[],
+): Promise<Section[] | null> {
+  const rows = await db
+    .select()
+    .from(t.sections)
+    .where(and(eq(t.sections.userId, userId), eq(t.sections.categoryId, categoryId)))
+  if (!rows.length) return null
+  const owned = new Set(rows.map((row) => row.id))
+  if (sectionIds.length !== owned.size || !sectionIds.every((id) => owned.has(id))) return null
+  const now = nowIso()
+  await runBatch(
+    db,
+    sectionIds.map((id, index) =>
+      db.update(t.sections).set({ sortOrder: index, updatedAt: now }).where(eq(t.sections.id, id)),
+    ),
+  )
+  const order = new Map(sectionIds.map((id, index) => [id, index] as const))
+  return rows
+    .map(toSection)
+    .map((section) => ({ ...section, sortOrder: order.get(section.id)!, updatedAt: now }))
+    .sort((a, b) => a.sortOrder - b.sortOrder)
+}
+
 /** Sections referenced by an id list, scoped to the user (for bulk validation). */
 export async function ownedSectionIds(db: Db, userId: string, ids: string[]): Promise<string[]> {
   if (!ids.length) return []

@@ -38,6 +38,7 @@ describe('settings shape', () => {
       'showQuickSignOut',
       'showQuickTheme',
       'theme',
+      'wordsPerPage',
     ])
   })
 })

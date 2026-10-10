@@ -123,6 +123,13 @@ export const apiSlice = createApi({
       query: (id) => ({ url: `/sections/${id}`, method: 'DELETE' }),
       invalidatesTags: ['Sections', 'Words'],
     }),
+    reorderSections: builder.mutation<
+      { sections: Section[] },
+      { categoryId: string; sectionIds: string[] }
+    >({
+      query: (body) => ({ url: '/sections/reorder', method: 'POST', body }),
+      invalidatesTags: ['Sections'],
+    }),
 
     /* ---------- words ---------- */
     listWords: builder.query<WordPage, ListQuery>({
@@ -222,6 +229,7 @@ export const {
   useCreateSectionMutation,
   useUpdateSectionMutation,
   useDeleteSectionMutation,
+  useReorderSectionsMutation,
   useListWordsQuery,
   useLazyListWordsQuery,
   useGetWordQuery,

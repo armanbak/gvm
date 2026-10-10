@@ -5,9 +5,7 @@ import { useLazyListWordsQuery, useListWordsQuery } from '../api/apiSlice'
 const DEFAULT_PAGE_SIZE = 50
 /** Select-all pages big so a whole scope loads in few requests. */
 const LOAD_ALL_PAGE_SIZE = 200
-/** Matches the server's per-request word cap for bulk actions. */
-const MAX_BULK_IDS = 500
-/** Absolute safety net: 50 full pages is far beyond any real library. */
+/** Absolute safety net: 50 full pages (10k words) is far beyond any real library. */
 const MAX_LOAD_ALL_PAGES = 50
 
 interface PageState {
@@ -29,7 +27,10 @@ function dedupe(words: StoredWord[]): StoredWord[] {
 export interface LoadAllResult {
   /** True when filters changed or the page unmounted mid-load: use nothing. */
   cancelled: boolean
-  /** True when the 500-id bulk-action cap stopped the load early. */
+  /**
+   * True when the 10k-word safety net stopped the drain early. Bulk actions
+   * themselves run chunked, so this only fires for unrealistically huge scopes.
+   */
   truncated: boolean
   /**
    * Every word drained, deduped. The caller selects from this — never from a
@@ -59,6 +60,16 @@ export interface WordPages {
   /** Back to page one — used after a bulk action reshapes the list. */
   reset: () => void
   refetch: () => void
+  /**
+   * Patch loaded words in place (star, known, edit): the page and the scroll
+   * position stay exactly where they are.
+   */
+  patchWords: (wordIds: string[], patch: (word: StoredWord) => StoredWord) => void
+  /**
+   * Drop words from the loaded list in place (remove, move away, delete):
+   * everything else keeps its page and position.
+   */
+  removeWords: (wordIds: string[]) => void
 }
 
 /**
@@ -119,6 +130,21 @@ export function useWordPages(base: ListQuery, pageSize = DEFAULT_PAGE_SIZE): Wor
     setPage({ key, cursor: data.nextCursor })
   }, [data, key])
 
+  const patchWords = useCallback(
+    (wordIds: string[], patch: (word: StoredWord) => StoredWord) => {
+      if (wordIds.length === 0) return
+      const ids = new Set(wordIds)
+      setWords((prev) => prev.map((word) => (ids.has(word.id) ? patch(word) : word)))
+    },
+    [],
+  )
+
+  const removeWords = useCallback((wordIds: string[]) => {
+    if (wordIds.length === 0) return
+    const ids = new Set(wordIds)
+    setWords((prev) => prev.filter((word) => !ids.has(word.id)))
+  }, [])
+
   const loadAll = useCallback(async (): Promise<LoadAllResult> => {
     if (loadingAllRef.current) return { cancelled: true, truncated: false, words: [] }
     const generation = generationRef.current + 1
@@ -139,14 +165,11 @@ export function useWordPages(base: ListQuery, pageSize = DEFAULT_PAGE_SIZE): Wor
         if (generationRef.current !== generation)
           return { cancelled: true, truncated: false, words: [] }
         acc.push(...fetched.words)
-        if (acc.length >= MAX_BULK_IDS) {
-          truncated = true
-          break
-        }
         // A cursor that never advances (or an empty page that claims more)
         // would loop forever on a confused server or a stale mock.
         if (!fetched.nextCursor || fetched.nextCursor === next || fetched.words.length === 0) break
         next = fetched.nextCursor
+        if (round === MAX_LOAD_ALL_PAGES - 1) truncated = true
       }
       if (generationRef.current !== generation)
         return { cancelled: true, truncated: false, words: [] }
@@ -173,5 +196,7 @@ export function useWordPages(base: ListQuery, pageSize = DEFAULT_PAGE_SIZE): Wor
     isLoadingAll: loadingAll,
     reset,
     refetch,
+    patchWords,
+    removeWords,
   }
 }

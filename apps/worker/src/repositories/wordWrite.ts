@@ -201,27 +201,46 @@ export async function updateWord(
 /** Removes a set of words, their links and their search rows in one batch. */
 export async function deleteWords(db: Db, userId: string, wordIds: string[]): Promise<number> {
   if (!wordIds.length) return 0
-  const owned = await db
-    .select({ id: t.words.id })
-    .from(t.words)
-    .where(and(eq(t.words.userId, userId), inArray(t.words.id, wordIds)))
-  const ids = owned.map((row) => row.id)
-  if (!ids.length) return 0
-  const meaningRows = await db
-    .select({ id: t.meanings.id })
-    .from(t.meanings)
-    .where(inArray(t.meanings.wordId, ids))
-  const meaningIds = meaningRows.map((row) => row.id)
-  await runBatch(db, [
-    db.delete(t.wordsFts).where(inArray(t.wordsFts.wordId, ids)),
-    meaningIds.length
-      ? db.delete(t.examples).where(inArray(t.examples.meaningId, meaningIds))
-      : db.delete(t.examples).where(eq(t.examples.meaningId, '__none__')),
-    db.delete(t.meanings).where(inArray(t.meanings.wordId, ids)),
-    db.delete(t.sectionWords).where(inArray(t.sectionWords.wordId, ids)),
-    db.delete(t.words).where(inArray(t.words.id, ids)),
-  ])
-  return ids.length
+  let deleted = 0
+  for (let i = 0; i < wordIds.length; i += 50) {
+    const ids = [...new Set(wordIds.slice(i, i + 50))]
+    const owned = await db
+      .select({ id: t.words.id })
+      .from(t.words)
+      .where(and(eq(t.words.userId, userId), inArray(t.words.id, ids)))
+    const ownedIds = owned.map((row) => row.id)
+    if (!ownedIds.length) continue
+    const meaningRows: { id: string }[] = []
+    for (let j = 0; j < ownedIds.length; j += 50) {
+      const rows = await db
+        .select({ id: t.meanings.id })
+        .from(t.meanings)
+        .where(inArray(t.meanings.wordId, ownedIds.slice(j, j + 50)))
+      meaningRows.push(...rows)
+    }
+    const meaningIds = meaningRows.map((row) => row.id)
+    const statements: BatchStatement[] = []
+    for (let j = 0; j < ownedIds.length; j += 50) {
+      const chunkIds = ownedIds.slice(j, j + 50)
+      statements.push(
+        db.delete(t.wordsFts).where(inArray(t.wordsFts.wordId, chunkIds)),
+        db.delete(t.meanings).where(inArray(t.meanings.wordId, chunkIds)),
+        db.delete(t.sectionWords).where(inArray(t.sectionWords.wordId, chunkIds)),
+        db.delete(t.words).where(inArray(t.words.id, chunkIds)),
+      )
+    }
+    for (let j = 0; j < meaningIds.length; j += 50) {
+      statements.push(
+        db.delete(t.examples).where(inArray(t.examples.meaningId, meaningIds.slice(j, j + 50))),
+      )
+    }
+    if (!meaningIds.length) {
+      statements.push(db.delete(t.examples).where(eq(t.examples.meaningId, '__none__')))
+    }
+    await runBatch(db, statements)
+    deleted += ownedIds.length
+  }
+  return deleted
 }
 
 /** Removes one word. Returns false when it does not exist or is not yours. */

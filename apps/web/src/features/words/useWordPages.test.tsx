@@ -98,6 +98,44 @@ describe('useWordPages', () => {
     expect(result.current.words.map((word) => word.id)).toEqual(ALL.slice(0, 20).map((w) => w.id))
   })
 
+  it('patches words in place without losing the loaded pages', async () => {
+    const { result } = renderHook(() => useWordPages({}, 10), { wrapper: wrapper(setupStore()) })
+
+    await waitFor(() => expect(result.current.words).toHaveLength(10))
+    result.current.loadMore()
+    await waitFor(() => expect(result.current.words).toHaveLength(20))
+
+    act(() => {
+      result.current.patchWords(['w15'], (word) => ({ ...word, isImportant: true }))
+    })
+    // Still on page two: same twenty words, the starred one patched.
+    expect(result.current.words).toHaveLength(20)
+    expect(result.current.words.map((word) => word.id)).toEqual(ALL.slice(0, 20).map((w) => w.id))
+    expect(result.current.words.find((word) => word.id === 'w15')?.isImportant).toBe(true)
+    expect(result.current.hasMore).toBe(true)
+  })
+
+  it('removes words in place without going back to the first page', async () => {
+    const { result } = renderHook(() => useWordPages({}, 10), { wrapper: wrapper(setupStore()) })
+
+    await waitFor(() => expect(result.current.words).toHaveLength(10))
+    result.current.loadMore()
+    await waitFor(() => expect(result.current.words).toHaveLength(20))
+
+    act(() => {
+      result.current.removeWords(['w5'])
+    })
+    expect(result.current.words).toHaveLength(19)
+    expect(result.current.words.some((word) => word.id === 'w5')).toBe(false)
+    expect(result.current.hasMore).toBe(true)
+
+    // Loading more still continues from the kept cursor, without duplicates.
+    result.current.loadMore()
+    await waitFor(() => expect(result.current.words).toHaveLength(24))
+    expect(result.current.words.some((word) => word.id === 'w5')).toBe(false)
+    expect(new Set(result.current.words.map((word) => word.id)).size).toBe(24)
+  })
+
   it('drains every page on loadAll and ends the pager', async () => {
     const { result } = renderHook(() => useWordPages({}, 10), { wrapper: wrapper(setupStore()) })
 

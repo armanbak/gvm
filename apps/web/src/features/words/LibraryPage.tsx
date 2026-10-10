@@ -43,7 +43,9 @@ export default function LibraryPage() {
   }, [scopeType, scopeId, dispatch])
 
   const listQuery = useMemo(() => ({ ...toListQuery(state), ...scope }), [state, scope])
-  const pages = useWordPages(listQuery, 10)
+  const wordsPerPage = useAppSelector((state) => state.settings.wordsPerPage)
+  const showAll = wordsPerPage === -1
+  const pages = useWordPages(listQuery, showAll ? 200 : wordsPerPage)
   const words = pages.words
   // The browsed query, serialised: any change (search, filters, sort, scope)
   // is a new list, so checked words from the old one must not leak across.
@@ -66,6 +68,17 @@ export default function LibraryPage() {
   useEffect(() => {
     setSelected(new Set())
   }, [queryKey])
+
+  // "All words" drains the whole list as soon as the first page arrives, so
+  // the reader never has to tap Load more. Guarded so it fires exactly once
+  // per list: the drain itself flips isLoadingAll, then clears hasMore.
+  const { isLoading: pagesLoading, isLoadingAll, hasMore, loadAll } = pages
+  useEffect(() => {
+    if (!showAll || pagesLoading || isLoadingAll || !hasMore) return
+    void loadAll().catch(() => {
+      setStatus('Could not load all words. Check your connection and try again.')
+    })
+  }, [showAll, pagesLoading, isLoadingAll, hasMore, loadAll])
 
   const category = scopeType === 'category' ? categories.find((c) => c.id === scopeId) : undefined
   const section = scopeType === 'section' ? sections.find((s) => s.id === scopeId) : undefined
@@ -102,6 +115,9 @@ export default function LibraryPage() {
     sectionId: inSection,
     categoryId: inCategory,
     onListChanged: reset,
+    onRefresh: pages.refetch,
+    onPatch: pages.patchWords,
+    onRemove: pages.removeWords,
     notify: setStatus,
   })
 
@@ -141,6 +157,7 @@ export default function LibraryPage() {
    * load first, then every id is checked at once. The ids come from the
    * loadAll result itself — never from a render-time ref, which can still
    * hold the pre-load page when the await resolves (the "10 of 25" bug).
+   * Bulk actions run chunked, so selections of any size work.
    */
   const selectAll = useCallback(async () => {
     if (allSelected) {
@@ -151,7 +168,7 @@ export default function LibraryPage() {
       const result = await pages.loadAll()
       if (result.cancelled) return
       if (result.truncated) {
-        setStatus('Selected the first 500 words — the most bulk actions take at once.')
+        setStatus('Selected the first 10,000 words — that is all select-all loads at once.')
       }
       setSelected(new Set(result.words.map((word) => word.id)))
     } catch {

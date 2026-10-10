@@ -31,10 +31,12 @@ interface WordEditorFormProps {
   embedded?: boolean
   /** Called with `replace` semantics for save and delete, not for cancel. */
   onLeave: (replace: boolean) => void
+  /** Fired after a delete so the list can drop the word without starting over. */
+  onDeleted?: (wordId: string) => void
 }
 
 /** The whole editor body, shared by the route and the desktop edit drawer. */
-export function WordEditorForm({ wordId, from, embedded = false, onLeave }: WordEditorFormProps) {
+export function WordEditorForm({ wordId, from, embedded = false, onLeave, onDeleted }: WordEditorFormProps) {
   const isNew = wordId === null
   const { data } = useGetWordQuery(wordId ?? '', { skip: isNew })
   const [createWord, createState] = useCreateWordMutation()
@@ -189,7 +191,10 @@ export function WordEditorForm({ wordId, from, embedded = false, onLeave }: Word
           if (!wordId) return
           void deleteWord(wordId)
             .unwrap()
-            .then(() => onLeave(true))
+            .then(() => {
+              onDeleted?.(wordId)
+              onLeave(true)
+            })
             .catch(() => setConfirmDelete(false))
         }}
       />

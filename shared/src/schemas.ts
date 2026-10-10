@@ -200,6 +200,13 @@ export const sectionPatchSchema = z.object({
   sortOrder: z.number().int().min(0).max(9999).optional(),
 })
 
+/** New front-to-back order of every section in one category. */
+export const sectionReorderSchema = z.object({
+  categoryId: idSchema,
+  sectionIds: z.array(idSchema).min(1).max(100),
+})
+export type SectionReorder = z.infer<typeof sectionReorderSchema>
+
 /* ---------- users and settings ---------- */
 
 export const userNameSchema = text(30, 2)
@@ -220,6 +227,13 @@ export const settingsSchema = z.object({
   showQuickPersian: z.boolean().default(true),
   showQuickSignOut: z.boolean().default(true),
   aiBatchSize: z.number().int().min(1).max(10).default(5),
+  wordsPerPage: z.union([
+    z.literal(10),
+    z.literal(25),
+    z.literal(50),
+    z.literal(100),
+    z.literal(-1),
+  ]).default(10),
 })
 
 export const createUserSchema = z.object({ name: userNameSchema })

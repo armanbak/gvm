@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FileArrowUp, FileCsv } from '@phosphor-icons/react'
-import type { LemmaForm, ThemeChoice } from '@wortschatz/shared'
+import type { LemmaForm, ThemeChoice, WordsPerPage } from '@wortschatz/shared'
 import { GEMINI_MODELS } from '@wortschatz/shared'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
 import { PageHeader } from '../../components/ui/PageHeader'
@@ -11,7 +11,7 @@ import { Toggle } from '../../components/ui/Toggle'
 import { ExportDialog } from '../export/ExportDialog'
 import type { ExportFormat } from '../export/exportDownload'
 import { AccountSection } from './AccountSection'
-import { setAiBatchSize, setAskForProofread, setDefaultModel, setFabLocked, setFlexibleFields, setLemmaForm, setShowPersian, setShowQuickPersian, setShowQuickSignOut, setShowQuickTheme, setTheme } from './settingsSlice'
+import { setAiBatchSize, setAskForProofread, setDefaultModel, setFabLocked, setFlexibleFields, setLemmaForm, setShowPersian, setShowQuickPersian, setShowQuickSignOut, setShowQuickTheme, setTheme, setWordsPerPage } from './settingsSlice'
 
 const THEME_OPTIONS: { value: ThemeChoice; label: string }[] = [
   { value: 'light', label: 'Light' },
@@ -29,6 +29,14 @@ const BATCH_SIZE_OPTIONS = [
   { value: '3', label: '3 words (safest)' },
   { value: '5', label: '5 words' },
   { value: '10', label: '10 words (fastest)' },
+]
+
+const WORDS_PER_PAGE_OPTIONS = [
+  { value: '10', label: '10 words' },
+  { value: '25', label: '25 words' },
+  { value: '50', label: '50 words' },
+  { value: '100', label: '100 words' },
+  { value: 'all', label: 'All words' },
 ]
 
 const MODEL_OPTIONS = GEMINI_MODELS.map((model) => ({
@@ -82,6 +90,24 @@ export default function SettingsPage() {
               shortcut.
             </p>
           </div>
+        </section>
+
+        <section className="card" aria-labelledby="settings-library">
+          <h2 id="settings-library" className="muted-label mb-3">
+            Library
+          </h2>
+          <SelectField
+            label="Words per page"
+            value={settings.wordsPerPage === -1 ? 'all' : String(settings.wordsPerPage)}
+            options={WORDS_PER_PAGE_OPTIONS}
+            onChange={(value) =>
+              dispatch(setWordsPerPage(value === 'all' ? -1 : (Number(value) as WordsPerPage)))
+            }
+          />
+          <p className="mt-1 text-sm text-muted">
+            How many words load at once in the library. All words loads everything, which
+            can be slow for big libraries.
+          </p>
         </section>
 
         <section className="card" aria-labelledby="settings-ai">

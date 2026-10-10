@@ -129,4 +129,64 @@ describe('sections', () => {
     const still = await json<List<Section>>(await get('/api/sections', owner))
     expect(still.sections?.[0]?.name).toBe('Geheim')
   })
+
+  it('reorders every section of a category at once', async () => {
+    const cookie = await signUp('Organizer')
+    const category = await createCategory(cookie, 'Reise')
+    const a = await createSection(cookie, category.id, 'Alpha')
+    const b = await createSection(cookie, category.id, 'Beta')
+    const c = await createSection(cookie, category.id, 'Gamma')
+
+    const res = await post(
+      '/api/sections/reorder',
+      { categoryId: category.id, sectionIds: [c.id, a.id, b.id] },
+      { cookie },
+    )
+    expect(res.status).toBe(200)
+
+    const listed = await json<List<Section & { sortOrder: number }>>(
+      await get('/api/sections', cookie),
+    )
+    expect(listed.sections?.map((s) => s.name)).toEqual(['Gamma', 'Alpha', 'Beta'])
+    expect(listed.sections?.map((s) => s.sortOrder)).toEqual([0, 1, 2])
+  })
+
+  it('rejects partial, foreign and cross-user reorder lists', async () => {
+    const cookie = await signUp('Picky')
+    const stranger = await signUp('PickyStranger')
+    const category = await createCategory(cookie, 'Sport')
+    const other = await createCategory(cookie, 'Musik')
+    const a = await createSection(cookie, category.id, 'Alpha')
+    const b = await createSection(cookie, category.id, 'Beta')
+    const elsewhere = await createSection(cookie, other.id, 'Fremd')
+
+    // Missing one section.
+    expect(
+      (await post('/api/sections/reorder', { categoryId: category.id, sectionIds: [a.id] }, { cookie }))
+        .status,
+    ).toBe(404)
+    // A section from another category.
+    expect(
+      (
+        await post(
+          '/api/sections/reorder',
+          { categoryId: category.id, sectionIds: [a.id, elsewhere.id] },
+          { cookie },
+        )
+      ).status,
+    ).toBe(404)
+    // Another account's category.
+    expect(
+      (
+        await post(
+          '/api/sections/reorder',
+          { categoryId: category.id, sectionIds: [a.id, b.id] },
+          { cookie: stranger },
+        )
+      ).status,
+    ).toBe(404)
+
+    const listed = await json<List<Section>>(await get('/api/sections', cookie))
+    expect(listed.sections?.map((s) => s.name)).toEqual(['Alpha', 'Beta', 'Fremd'])
+  })
 })

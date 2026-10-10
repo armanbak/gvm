@@ -1,11 +1,17 @@
 import { Hono } from 'hono'
-import { sectionInputSchema, sectionPatchSchema } from '@wortschatz/shared'
+import { sectionInputSchema, sectionPatchSchema, sectionReorderSchema } from '@wortschatz/shared'
 import { notFound } from '../lib/http'
 import { readJson } from '../lib/parse'
 import { requireUser } from '../middleware/guards'
 import { getCategory } from '../repositories/categories'
 import { getDb } from '../repositories/db'
-import { createSection, deleteSection, listSections, updateSection } from '../repositories/sections'
+import {
+  createSection,
+  deleteSection,
+  listSections,
+  reorderSections,
+  updateSection,
+} from '../repositories/sections'
 import type { AppEnv } from '../types'
 
 /** Section CRUD. A section only holds links, so deleting it never loses words. */
@@ -38,6 +44,18 @@ sectionsRoutes.put('/:id', requireUser, async (c) => {
   const section = await updateSection(db, userId, c.req.param('id'), patch)
   if (!section) throw notFound('That section no longer exists.')
   return c.json({ section }, 200, { 'Cache-Control': 'no-store' })
+})
+
+sectionsRoutes.post('/reorder', requireUser, async (c) => {
+  const input = await readJson(c.req.raw, sectionReorderSchema)
+  const sections = await reorderSections(
+    getDb(c.env),
+    c.get('userId')!,
+    input.categoryId,
+    input.sectionIds,
+  )
+  if (!sections) throw notFound('Those sections no longer exist.')
+  return c.json({ sections }, 200, { 'Cache-Control': 'no-store' })
 })
 
 sectionsRoutes.delete('/:id', requireUser, async (c) => {

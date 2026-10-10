@@ -172,6 +172,22 @@ describe('SettingsPage', () => {
     expect((saves[0]?.body as Settings).aiBatchSize).toBe(3)
   })
 
+  it('pushes the words-per-page choice to the account', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Settings' })
+
+    fireEvent.change(screen.getByLabelText('Words per page'), {
+      target: { value: 'all' },
+    })
+
+    await waitFor(async () => {
+      const saves = (await mutations()).filter((call) => call.method === 'PUT')
+      expect(saves).toHaveLength(1)
+    })
+    const saves = (await mutations()).filter((call) => call.method === 'PUT')
+    expect((saves[0]?.body as Settings).wordsPerPage).toBe(-1)
+  })
+
   it('hides delete behind the exact profile name', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })

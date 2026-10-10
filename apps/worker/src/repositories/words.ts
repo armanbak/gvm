@@ -8,6 +8,19 @@ type WordRow = typeof t.words.$inferSelect
 type MeaningRow = typeof t.meanings.$inferSelect
 type ExampleRow = typeof t.examples.$inferSelect
 
+/**
+ * D1/SQLite bound-parameter ceiling: a single `IN (...)` with 200 ids (plus
+ * the meanings/examples fan-out) fails, so every id-list query is chunked.
+ * 50 stays well under the limit while keeping the query count small.
+ */
+const IN_CHUNK = 50
+
+function chunk<T>(values: readonly T[], size: number): T[][] {
+  const out: T[][] = []
+  for (let i = 0; i < values.length; i += size) out.push(values.slice(i, i + size))
+  return out
+}
+
 /** Parses the stored `details_json`, which is written only after wordSchema. */
 function toWord(row: WordRow, meanings: MeaningRow[], examples: ExampleRow[]): Word {
   return {
@@ -36,23 +49,34 @@ function toWord(row: WordRow, meanings: MeaningRow[], examples: ExampleRow[]): W
 async function hydrate(db: Db, userId: string, rows: WordRow[]): Promise<StoredWord[]> {
   if (!rows.length) return []
   const wordIds = rows.map((row) => row.id)
-  const meaningRows = await db
-    .select()
-    .from(t.meanings)
-    .where(and(eq(t.meanings.userId, userId), inArray(t.meanings.wordId, wordIds)))
-    .orderBy(asc(t.meanings.wordId), asc(t.meanings.sortOrder))
+  const meaningRows: MeaningRow[] = []
+  for (const ids of chunk(wordIds, IN_CHUNK)) {
+    const page = await db
+      .select()
+      .from(t.meanings)
+      .where(and(eq(t.meanings.userId, userId), inArray(t.meanings.wordId, ids)))
+      .orderBy(asc(t.meanings.wordId), asc(t.meanings.sortOrder))
+    meaningRows.push(...page)
+  }
   const meaningIds = meaningRows.map((row) => row.id)
-  const exampleRows = meaningIds.length
-    ? await db
-        .select()
-        .from(t.examples)
-        .where(and(eq(t.examples.userId, userId), inArray(t.examples.meaningId, meaningIds)))
-        .orderBy(asc(t.examples.meaningId), asc(t.examples.sortOrder))
-    : []
-  const linkRows = await db
-    .select({ wordId: t.sectionWords.wordId, sectionId: t.sectionWords.sectionId })
-    .from(t.sectionWords)
-    .where(and(eq(t.sectionWords.userId, userId), inArray(t.sectionWords.wordId, wordIds)))
+  const exampleRows: ExampleRow[] = []
+  for (const ids of chunk(meaningIds, IN_CHUNK)) {
+    if (!ids.length) break
+    const page = await db
+      .select()
+      .from(t.examples)
+      .where(and(eq(t.examples.userId, userId), inArray(t.examples.meaningId, ids)))
+      .orderBy(asc(t.examples.meaningId), asc(t.examples.sortOrder))
+    exampleRows.push(...page)
+  }
+  const linkRows: { wordId: string; sectionId: string }[] = []
+  for (const ids of chunk(wordIds, IN_CHUNK)) {
+    const page = await db
+      .select({ wordId: t.sectionWords.wordId, sectionId: t.sectionWords.sectionId })
+      .from(t.sectionWords)
+      .where(and(eq(t.sectionWords.userId, userId), inArray(t.sectionWords.wordId, ids)))
+    linkRows.push(...page)
+  }
 
   return rows.map((row) => {
     const word = toWord(
@@ -139,12 +163,12 @@ export async function getWord(db: Db, userId: string, id: string): Promise<Store
 export async function getWordsByIds(db: Db, userId: string, ids: string[]): Promise<StoredWord[]> {
   const unique = [...new Set(ids)]
   const out: StoredWord[] = []
-  for (let i = 0; i < unique.length; i += 400) {
-    const chunk = unique.slice(i, i + 400)
+  for (let i = 0; i < unique.length; i += IN_CHUNK) {
+    const chunkIds = unique.slice(i, i + IN_CHUNK)
     const rows = await db
       .select()
       .from(t.words)
-      .where(and(eq(t.words.userId, userId), inArray(t.words.id, chunk)))
+      .where(and(eq(t.words.userId, userId), inArray(t.words.id, chunkIds)))
       .orderBy(asc(t.words.lemma), asc(t.words.id))
     out.push(...(await hydrate(db, userId, rows)))
   }
@@ -154,11 +178,15 @@ export async function getWordsByIds(db: Db, userId: string, ids: string[]): Prom
 /** The subset of `wordIds` the user actually owns; foreign ids are dropped. */
 export async function ownedWordIds(db: Db, userId: string, wordIds: string[]): Promise<string[]> {
   if (!wordIds.length) return []
-  const rows = await db
-    .select({ id: t.words.id })
-    .from(t.words)
-    .where(and(eq(t.words.userId, userId), inArray(t.words.id, wordIds)))
-  return rows.map((row) => row.id)
+  const out: string[] = []
+  for (const ids of chunk([...new Set(wordIds)], IN_CHUNK)) {
+    const rows = await db
+      .select({ id: t.words.id })
+      .from(t.words)
+      .where(and(eq(t.words.userId, userId), inArray(t.words.id, ids)))
+    out.push(...rows.map((row) => row.id))
+  }
+  return out
 }
 
 /** Section ids of a set of words, used to decide smart-delete outcomes. */
@@ -169,14 +197,16 @@ export async function wordSectionMap(
 ): Promise<Map<string, string[]>> {
   const map = new Map<string, string[]>()
   if (!wordIds.length) return map
-  const rows = await db
-    .select({ wordId: t.sectionWords.wordId, sectionId: t.sectionWords.sectionId })
-    .from(t.sectionWords)
-    .where(and(eq(t.sectionWords.userId, userId), inArray(t.sectionWords.wordId, wordIds)))
-  for (const row of rows) {
-    const list = map.get(row.wordId) ?? []
-    list.push(row.sectionId)
-    map.set(row.wordId, list)
+  for (const ids of chunk([...new Set(wordIds)], IN_CHUNK)) {
+    const rows = await db
+      .select({ wordId: t.sectionWords.wordId, sectionId: t.sectionWords.sectionId })
+      .from(t.sectionWords)
+      .where(and(eq(t.sectionWords.userId, userId), inArray(t.sectionWords.wordId, ids)))
+    for (const row of rows) {
+      const list = map.get(row.wordId) ?? []
+      list.push(row.sectionId)
+      map.set(row.wordId, list)
+    }
   }
   return map
 }

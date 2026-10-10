@@ -35,8 +35,10 @@ interface WordCardDialogsProps {
     wordIds: string[],
     extra?: Record<string, unknown>,
   ) => Promise<boolean>
-  /** The drawer saved or deleted: the list starts over. */
+  /** The drawer saved: the list refreshes where it is. */
   onEditChanged: () => void
+  /** The drawer deleted a word: the list drops it in place. */
+  onDeletedWord: (wordId: string) => void
   /** Regenerate wrote an answer over an existing record. */
   onReplace: (source: StoredWord, next: Word) => void
   /** A derived entry was created. */
@@ -54,6 +56,7 @@ export function WordCardDialogs({
   busy,
   run,
   onEditChanged,
+  onDeletedWord,
   onReplace,
   onCreate,
 }: WordCardDialogsProps) {
@@ -67,6 +70,7 @@ export function WordCardDialogs({
           if (!open) close('editId')
         }}
         onChanged={onEditChanged}
+        onDeleted={onDeletedWord}
       />
 
       {picker && (

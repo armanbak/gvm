@@ -208,4 +208,34 @@ describe('word updates and deletion', () => {
     expect((await listAt('/api/words?q=loffel', cookie)).words).toHaveLength(0)
     expect((await del(`/api/words/${created.id}`, undefined, { cookie })).status).toBe(404)
   })
+
+  it('hydrates a full 200-limit page in one section', async () => {
+    const cookie = await signUp('BulkReader')
+    const category = await createCategory(cookie, 'Viel')
+    const section = await createSection(cookie, category.id, 'Alles')
+    const count = 60
+    const ids: string[] = []
+    for (let i = 0; i < count; i += 1) {
+      const created = await createWord(cookie, sampleWord(`Wort${i}Lang`), [section.id])
+      ids.push(created.id)
+    }
+
+    // A Learn/Quiz-style first page (limit 200) must hydrate every word with
+    // its meanings, examples and links — chunked so no single IN (...) query
+    // exceeds the D1 bound-parameter ceiling.
+    const full = await listAt(`/api/words?limit=200&sectionId=${section.id}`, cookie)
+    expect(full.words).toHaveLength(count)
+    expect(full.nextCursor).toBeNull()
+    expect(full.words[0]!.meanings[0]!.examples).toHaveLength(2)
+
+    // Bulk flag over the same id set must work chunked too.
+    const flagged = await post(
+      '/api/words/actions',
+      { action: 'markKnown', wordIds: ids },
+      { cookie },
+    )
+    expect(flagged.status).toBe(200)
+    const known = await listAt(`/api/words?limit=200&sectionId=${section.id}&known=known`, cookie)
+    expect(known.words).toHaveLength(count)
+  }, 60000)
 })

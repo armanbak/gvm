@@ -8,6 +8,10 @@ export type ThemeChoice = 'light' | 'dark' | 'system'
 /** How the AI should shape the lemmas it returns. */
 export type LemmaForm = 'input' | 'infinitive' | 'base'
 
+/** Words the library loads per page. `-1` loads everything at once. */
+export const WORDS_PER_PAGE_OPTIONS = [10, 25, 50, 100, -1] as const
+export type WordsPerPage = (typeof WORDS_PER_PAGE_OPTIONS)[number]
+
 export interface Settings {
   theme: ThemeChoice
   showPersian: boolean
@@ -32,6 +36,8 @@ export interface Settings {
   showQuickSignOut: boolean
   /** Words per AI request (1-10). Fewer words per request means fewer cut-off answers. */
   aiBatchSize: number
+  /** Words the library loads per page; -1 loads everything at once. */
+  wordsPerPage: WordsPerPage
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -46,6 +52,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showQuickPersian: true,
   showQuickSignOut: true,
   aiBatchSize: 5,
+  wordsPerPage: 10,
 }
 
 /**
@@ -62,6 +69,11 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
     raw.verbsToInfinitive === true
   ) {
     merged.lemmaForm = 'infinitive'
+  }
+  // Old browsers and DB rows that never heard of the page size keep working.
+  const perPage = raw.wordsPerPage
+  if (perPage !== 10 && perPage !== 25 && perPage !== 50 && perPage !== 100 && perPage !== -1) {
+    merged.wordsPerPage = DEFAULT_SETTINGS.wordsPerPage
   }
   return merged
 }

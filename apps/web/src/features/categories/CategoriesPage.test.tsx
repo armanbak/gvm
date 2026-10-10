@@ -83,6 +83,7 @@ describe('CategoriesPage', () => {
     renderPage()
 
     expect(await screen.findByLabelText('Category name')).toHaveValue('Travel')
+    fireEvent.click(screen.getByRole('button', { name: 'Show sections of Travel' }))
     expect(screen.getByLabelText('Rename At the station')).toBeInTheDocument()
   })
 
@@ -102,6 +103,7 @@ describe('CategoriesPage', () => {
   it('adds a section under the category', async () => {
     renderPage()
     await screen.findByLabelText('Category name')
+    fireEvent.click(screen.getByRole('button', { name: 'Show sections of Travel' }))
 
     fireEvent.change(screen.getByLabelText('New section'), { target: { value: 'Tickets' } })
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
@@ -111,7 +113,7 @@ describe('CategoriesPage', () => {
     expect(body).toMatchObject({ categoryId: 'c1', name: 'Tickets' })
   })
 
-  it('shows per-section known and still-learning progress', async () => {
+  it('shows per-section known progress', async () => {
     fetchMock.mockImplementation((input) => {
       const request = input instanceof Request ? input : new Request(String(input))
       if (request.url.includes('/categories'))
@@ -131,9 +133,73 @@ describe('CategoriesPage', () => {
     })
     renderPage()
 
-    expect(await screen.findByText('1/2 known · 1 learning')).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'Show sections of Travel' }))
+    expect(await screen.findAllByText('1/2 known')).toHaveLength(2)
     expect(
       screen.getByRole('progressbar', { name: 'At the station learning progress' }),
     ).toHaveAttribute('aria-valuenow', '50')
+    expect(screen.getByRole('progressbar', { name: 'Travel learning progress' })).toHaveAttribute(
+      'aria-valuenow',
+      '50',
+    )
+  })
+
+  it('always shows progress, even for empty sections and collapsed categories', async () => {
+    renderPage()
+
+    // Categories start collapsed: only the category summary shows.
+    expect(
+      await screen.findByRole('progressbar', { name: 'Travel learning progress' }),
+    ).toHaveAttribute('aria-valuenow', '0')
+    expect(
+      screen.queryByRole('progressbar', { name: 'At the station learning progress' }),
+    ).toBeNull()
+
+    // Expanding reveals the empty section with its 0% bar.
+    fireEvent.click(screen.getByRole('button', { name: 'Show sections of Travel' }))
+    const sectionBar = await screen.findByRole('progressbar', {
+      name: 'At the station learning progress',
+    })
+    expect(sectionBar).toHaveAttribute('aria-valuenow', '0')
+    expect(screen.getAllByText('No words yet')).toHaveLength(2)
+
+    // Collapsing hides the section list but the category summary stays.
+    fireEvent.click(screen.getByRole('button', { name: 'Hide sections of Travel' }))
+    expect(
+      screen.queryByRole('progressbar', { name: 'At the station learning progress' }),
+    ).toBeNull()
+    expect(screen.getByRole('progressbar', { name: 'Travel learning progress' })).toHaveAttribute(
+      'aria-valuenow',
+      '0',
+    )
+  })
+
+  it('offers a drag grip on every section for reordering', async () => {
+    const alpha = { id: 's1', categoryId: 'c1', name: 'Alpha', sortOrder: 0 }
+    const beta = { id: 's2', categoryId: 'c1', name: 'Beta', sortOrder: 1 }
+    fetchMock.mockImplementation((input) => {
+      const request = input instanceof Request ? input : new Request(String(input))
+      if (request.url.includes('/categories'))
+        return Promise.resolve(json({ categories: [CATEGORY] }))
+      if (request.url.includes('/sections'))
+        return Promise.resolve(json({ sections: [alpha, beta] }))
+      if (request.url.includes('/words')) return Promise.resolve(json({ words: [], nextCursor: null }))
+      if (request.url.includes('/users')) return Promise.resolve(json({ users: [] }))
+      if (request.url.includes('/me')) {
+        return Promise.resolve(
+          json({ user: { id: 'u1', name: 'Arman', settings: DEFAULT_SETTINGS } }),
+        )
+      }
+      return Promise.resolve(json({}))
+    })
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Show sections of Travel' }))
+    await screen.findByLabelText('Rename Alpha')
+
+    // Drag grips are labelled per section; reordering is drag-only.
+    expect(screen.getByRole('button', { name: 'Drag to reorder Alpha' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Drag to reorder Beta' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Move Beta up' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Move Alpha down' })).toBeNull()
   })
 })

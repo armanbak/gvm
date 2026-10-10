@@ -5,6 +5,7 @@ import {
   type LemmaForm,
   type Settings,
   type ThemeChoice,
+  type WordsPerPage,
 } from '@wortschatz/shared/settings'
 
 const STORAGE_KEY = 'wortschatz.settings.v1'
@@ -62,6 +63,9 @@ const settingsSlice = createSlice({
       const size = Math.round(action.payload)
       if (Number.isFinite(size)) state.aiBatchSize = Math.min(10, Math.max(1, size))
     },
+    setWordsPerPage(state, action: PayloadAction<WordsPerPage>) {
+      state.wordsPerPage = action.payload
+    },
     replaceSettings(_state, action: PayloadAction<Settings>) {
       // Server payloads from older versions may miss newer keys.
       const merged = normalizeSettings(action.payload)
@@ -72,7 +76,7 @@ const settingsSlice = createSlice({
   },
 })
 
-export const { setTheme, setShowPersian, setDefaultModel, setAskForProofread, setLemmaForm, setFlexibleFields, setFabLocked, setShowQuickTheme, setShowQuickPersian, setShowQuickSignOut, setAiBatchSize, replaceSettings } =
+export const { setTheme, setShowPersian, setDefaultModel, setAskForProofread, setLemmaForm, setFlexibleFields, setFabLocked, setShowQuickTheme, setShowQuickPersian, setShowQuickSignOut, setAiBatchSize, setWordsPerPage, replaceSettings } =
   settingsSlice.actions
 export const settingsReducer = settingsSlice.reducer
 

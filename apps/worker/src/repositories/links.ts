@@ -10,13 +10,17 @@ export async function linkOrders(
   sectionIds: string[],
 ): Promise<Map<string, number>> {
   const orders = new Map<string, number>()
-  if (!sectionIds.length) return orders
-  const rows = await db
-    .select({ sectionId: t.sectionWords.sectionId, value: max(t.sectionWords.sortOrder) })
-    .from(t.sectionWords)
-    .where(and(eq(t.sectionWords.userId, userId), inArray(t.sectionWords.sectionId, sectionIds)))
-    .groupBy(t.sectionWords.sectionId)
-  for (const row of rows) orders.set(row.sectionId, (row.value ?? -1) + 1)
+  const unique = [...new Set(sectionIds)]
+  if (!unique.length) return orders
+  for (let i = 0; i < unique.length; i += 50) {
+    const ids = unique.slice(i, i + 50)
+    const rows = await db
+      .select({ sectionId: t.sectionWords.sectionId, value: max(t.sectionWords.sortOrder) })
+      .from(t.sectionWords)
+      .where(and(eq(t.sectionWords.userId, userId), inArray(t.sectionWords.sectionId, ids)))
+      .groupBy(t.sectionWords.sectionId)
+    for (const row of rows) orders.set(row.sectionId, (row.value ?? -1) + 1)
+  }
   return orders
 }
 
@@ -28,11 +32,14 @@ async function currentLinks(
 ): Promise<Map<string, string[]>> {
   const map = new Map<string, string[]>()
   if (!wordIds.length) return map
-  const rows = await db
-    .select({ wordId: t.sectionWords.wordId, sectionId: t.sectionWords.sectionId })
-    .from(t.sectionWords)
-    .where(and(eq(t.sectionWords.userId, userId), inArray(t.sectionWords.wordId, wordIds)))
-  for (const row of rows) map.set(row.wordId, [...(map.get(row.wordId) ?? []), row.sectionId])
+  for (let i = 0; i < wordIds.length; i += 50) {
+    const ids = wordIds.slice(i, i + 50)
+    const rows = await db
+      .select({ wordId: t.sectionWords.wordId, sectionId: t.sectionWords.sectionId })
+      .from(t.sectionWords)
+      .where(and(eq(t.sectionWords.userId, userId), inArray(t.sectionWords.wordId, ids)))
+    for (const row of rows) map.set(row.wordId, [...(map.get(row.wordId) ?? []), row.sectionId])
+  }
   return map
 }
 
@@ -96,15 +103,17 @@ export async function moveWords(
   if (!wordIds.length) return 0
   const added = await copyWords(db, userId, wordIds, targetSectionId)
   if (!leaveSectionIds) {
-    await db
-      .delete(t.sectionWords)
-      .where(
-        and(
-          eq(t.sectionWords.userId, userId),
-          inArray(t.sectionWords.wordId, wordIds),
-          ne(t.sectionWords.sectionId, targetSectionId),
-        ),
-      )
+    for (let i = 0; i < wordIds.length; i += 50) {
+      await db
+        .delete(t.sectionWords)
+        .where(
+          and(
+            eq(t.sectionWords.userId, userId),
+            inArray(t.sectionWords.wordId, wordIds.slice(i, i + 50)),
+            ne(t.sectionWords.sectionId, targetSectionId),
+          ),
+        )
+    }
     return added
   }
   const leave = [...new Set(leaveSectionIds)].filter((id) => id !== targetSectionId)
@@ -135,15 +144,21 @@ export async function unlinkWordsFromSections(
     (before.get(id) ?? []).some((sectionId) => sectionIds.includes(sectionId)),
   )
   if (!linked.length) return 0
-  await db
-    .delete(t.sectionWords)
-    .where(
-      and(
-        eq(t.sectionWords.userId, userId),
-        inArray(t.sectionWords.wordId, linked),
-        inArray(t.sectionWords.sectionId, sectionIds),
-      ),
-    )
+  for (let i = 0; i < linked.length; i += 50) {
+    const wordChunk = linked.slice(i, i + 50)
+    for (let j = 0; j < sectionIds.length; j += 50) {
+      const sectionChunk = sectionIds.slice(j, j + 50)
+      await db
+        .delete(t.sectionWords)
+        .where(
+          and(
+            eq(t.sectionWords.userId, userId),
+            inArray(t.sectionWords.wordId, wordChunk),
+            inArray(t.sectionWords.sectionId, sectionChunk),
+          ),
+        )
+    }
+  }
   return linked.length
 }
 
@@ -155,23 +170,26 @@ export async function setWordFlags(
   patch: { isImportant?: boolean; knownStatus?: 'unknown' | 'known' },
 ): Promise<number> {
   if (!wordIds.length) return 0
-  const owned = await db
-    .select({ id: t.words.id })
-    .from(t.words)
-    .where(and(eq(t.words.userId, userId), inArray(t.words.id, wordIds)))
+  const owned: string[] = []
+  for (let i = 0; i < wordIds.length; i += 50) {
+    const ids = wordIds.slice(i, i + 50)
+    const rows = await db
+      .select({ id: t.words.id })
+      .from(t.words)
+      .where(and(eq(t.words.userId, userId), inArray(t.words.id, ids)))
+    owned.push(...rows.map((row) => row.id))
+  }
   if (!owned.length) return 0
-  await db
-    .update(t.words)
-    .set({
-      ...(patch.isImportant === undefined ? {} : { isImportant: patch.isImportant ? 1 : 0 }),
-      ...(patch.knownStatus === undefined ? {} : { knownStatus: patch.knownStatus }),
-      updatedAt: nowIso(),
-    })
-    .where(
-      inArray(
-        t.words.id,
-        owned.map((row) => row.id),
-      ),
-    )
+  for (let i = 0; i < owned.length; i += 50) {
+    const ids = owned.slice(i, i + 50)
+    await db
+      .update(t.words)
+      .set({
+        ...(patch.isImportant === undefined ? {} : { isImportant: patch.isImportant ? 1 : 0 }),
+        ...(patch.knownStatus === undefined ? {} : { knownStatus: patch.knownStatus }),
+        updatedAt: nowIso(),
+      })
+      .where(inArray(t.words.id, ids))
+  }
   return owned.length
 }

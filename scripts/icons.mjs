@@ -49,16 +49,16 @@ function artwork(size, style) {
   const plate =
     style === 'maskable'
       ? `<rect width="64" height="64" fill="${COLORS.accent}"/>`
-      : `<rect x="2" y="2" width="60" height="60" rx="16" fill="${COLORS.accent}"/>`
+      : `<rect width="64" height="64" rx="14" fill="${COLORS.accent}"/>`
   const mark =
     style === 'maskable'
-      ? `<g transform="translate(32 32) scale(0.74) translate(-32 -32)">${BOOK}</g>`
+      ? `<g transform="translate(32 32) scale(0.86) translate(-32 -32)">${BOOK}</g>`
       : BOOK
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 64 64">${plate}${mark}</svg>`
 }
 
 const MANIFEST = {
-  name: 'Wortschatz — German vocabulary for Persian speakers',
+  name: 'Wortschatz',
   short_name: 'Wortschatz',
   description: 'German vocabulary manager for Persian-speaking learners.',
   icons: [

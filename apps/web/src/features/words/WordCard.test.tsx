@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import type { StoredWord } from '@wortschatz/shared'
-import { nounWord } from '../../test/words'
+import { nounWord, verbWord } from '../../test/words'
 import { WordCard } from './WordCard'
 
 const TWO_MEANINGS: StoredWord['meanings'] = [
@@ -86,6 +86,39 @@ function card(): HTMLElement {
 }
 
 describe('WordCard', () => {
+  it('keeps badges and actions on the top row with the lemma below', () => {
+    setup()
+
+    const lemma = screen.getByRole('heading', { name: 'Tasche' })
+    const star = screen.getByRole('button', { name: 'Star Tasche' })
+    const badge = screen.getByText('die')
+    // Both the badge and the actions come before the lemma in reading order.
+    expect(badge.compareDocumentPosition(lemma) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(star.compareDocumentPosition(lemma) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // The lemma is a full-width row of its own, not squeezed beside buttons.
+    expect(lemma.parentElement?.className).not.toContain('flex-row')
+  })
+
+  it('shows the level badge on the top row, before the lemma', () => {
+    setup()
+
+    const level = screen.getByLabelText('Level A1')
+    expect(level).toHaveTextContent('A1')
+    const lemma = screen.getByRole('heading', { name: 'Tasche' })
+    expect(level.compareDocumentPosition(lemma) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('renders verb forms as labelled grammar blocks', () => {
+    setup({ word: verbWord({}) })
+
+    const praeteritum = screen.getByText('Präteritum')
+    expect(praeteritum.tagName).toBe('DT')
+    expect(praeteritum.className).toContain('uppercase')
+    expect(screen.getByText('wartete')).toBeInTheDocument()
+    expect(screen.getByText('Partizip II')).toBeInTheDocument()
+    expect(screen.getByText('haben gewartet')).toBeInTheDocument()
+  })
+
   it('names the article once, in its own badge and its own colour', () => {
     setup()
     const badges = screen.getAllByText('die')
@@ -97,6 +130,33 @@ describe('WordCard', () => {
     const lemma = screen.getByRole('heading', { name: 'Tasche' })
     expect(lemma).toHaveTextContent('Tasche')
     expect(lemma.textContent).not.toMatch(/\b(die|der|das)\b/i)
+  })
+
+  it('wraps a long lemma onto two lines instead of cutting it off', () => {
+    setup({
+      word: nounWord({
+        lemma: 'Donaudampfschifffahrtsgesellschaftskapitän',
+        details: { article: 'der', plural: 'Donaudampfschifffahrtsgesellschaftskapitäne', genitive: null },
+      }),
+    })
+
+    const lemma = screen.getByRole('heading', { name: 'Donaudampfschifffahrtsgesellschaftskapitän' })
+    expect(lemma).toHaveClass('line-clamp-2')
+    expect(lemma.className).not.toContain('truncate')
+  })
+
+  it('renders meta facts as stacked label-value rows', () => {
+    setup({
+      word: nounWord({
+        lemma: 'Haus',
+        details: { article: 'das', plural: 'Häuser', genitive: 'des Hauses' },
+      }),
+    })
+
+    expect(screen.getByText('Plural')).toBeInTheDocument()
+    expect(screen.getByText('Häuser')).toBeInTheDocument()
+    expect(screen.getByText('Genitive')).toBeInTheDocument()
+    expect(screen.getByText('des Hauses')).toBeInTheDocument()
   })
 
   it('paints every noun with its article colour', () => {

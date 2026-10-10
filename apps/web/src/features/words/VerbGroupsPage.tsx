@@ -40,6 +40,9 @@ export default function VerbGroupsPage({ embedded = false }: { embedded?: boolea
     categories,
     sections,
     onListChanged: pages.reset,
+    onRefresh: pages.refetch,
+    onPatch: pages.patchWords,
+    onRemove: pages.removeWords,
     notify: setStatus,
   })
 

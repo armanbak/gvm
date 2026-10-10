@@ -33,8 +33,23 @@ interface UseWordCardActionsOptions {
   sectionId?: string
   /** Present when the list is scoped to one category. */
   categoryId?: string
-  /** Called whenever the list should start over. */
+  /** Called whenever the list should start over (create, filter change). */
   onListChanged: () => void
+  /**
+   * Refresh the list in place after an edit save: keeps the page. Falls back
+   * to onListChanged when the page cannot refresh.
+   */
+  onRefresh?: () => void
+  /**
+   * Patch loaded words in place so star/known keep the page. Falls back to
+   * onListChanged when the page cannot patch.
+   */
+  onPatch?: (wordIds: string[], patch: (word: StoredWord) => StoredWord) => void
+  /**
+   * Drop words from the loaded list in place so remove/move/delete keep the
+   * page. Falls back to onListChanged when the page cannot remove.
+   */
+  onRemove?: (wordIds: string[]) => void
   notify: (message: string) => void
 }
 
@@ -69,6 +84,9 @@ export function useWordCardActions({
   sectionId,
   categoryId,
   onListChanged,
+  onRefresh,
+  onPatch,
+  onRemove,
   notify,
 }: UseWordCardActionsOptions): WordCardActions {
   const [runAction, actionState] = useRunWordActionMutation()
@@ -94,17 +112,63 @@ export function useWordCardActions({
     ) => {
       if (wordIds.length === 0) return false
       try {
-        const result = await runAction({ action, wordIds, ...extra }).unwrap()
-        const count = result.affected || wordIds.length
+        // The API caps one request at 500 ids: larger selections run chunked
+        // so "select all" works for libraries of any size.
+        let affected = 0
+        for (let i = 0; i < wordIds.length; i += 500) {
+          const result = await runAction({ action, wordIds: wordIds.slice(i, i + 500), ...extra }).unwrap()
+          affected += result.affected || 0
+        }
+        const count = affected || wordIds.length
         notify(`${count} ${count === 1 ? 'word' : 'words'} ${ACTION_LABEL[action] ?? 'updated'}`)
-        onListChanged()
+        // Keep the reader where they are: only structural changes start the
+        // list over. Star/known patch in place, removals drop out in place,
+        // and copies change no membership at all.
+        switch (action) {
+          case 'markImportant':
+            if (onPatch) onPatch(wordIds, (word) => ({ ...word, isImportant: true }))
+            else onListChanged()
+            break
+          case 'unmarkImportant':
+            if (onPatch) onPatch(wordIds, (word) => ({ ...word, isImportant: false }))
+            else onListChanged()
+            break
+          case 'markKnown':
+            if (onPatch) onPatch(wordIds, (word) => ({ ...word, knownStatus: 'known' }))
+            else onListChanged()
+            break
+          case 'markUnknown':
+            if (onPatch) onPatch(wordIds, (word) => ({ ...word, knownStatus: 'unknown' }))
+            else onListChanged()
+            break
+          case 'removeFromSection':
+          case 'smartDelete':
+          case 'deleteAll':
+            if (onRemove) onRemove(wordIds)
+            else onListChanged()
+            break
+          case 'move': {
+            const scoped =
+              Boolean(sectionId ?? categoryId) ||
+              Boolean(extra?.['currentSectionId'] ?? extra?.['currentCategoryId'])
+            if (!scoped) break
+            if (onRemove) onRemove(wordIds)
+            else onListChanged()
+            break
+          }
+          case 'copy':
+            break
+          default:
+            onListChanged()
+            break
+        }
         return true
       } catch {
         notify('That did not work. Please try again.')
         return false
       }
     },
-    [runAction, onListChanged, notify],
+    [runAction, onListChanged, onPatch, onRemove, sectionId, categoryId, notify],
   )
 
   const onAction = useCallback(
@@ -155,9 +219,10 @@ export function useWordCardActions({
   const onSetMain = useCallback(
     (word: StoredWord, index: number) => {
       const meanings = word.meanings.map((meaning, i) => ({ ...meaning, isMain: i === index }))
+      onPatch?.([word.id], (current) => ({ ...current, meanings }))
       void updateWord({ id: word.id, word: { ...word, meanings } as Word }).unwrap()
     },
-    [updateWord],
+    [updateWord, onPatch],
   )
 
   const onReplace = useCallback(
@@ -174,12 +239,13 @@ export function useWordCardActions({
         .unwrap()
         .then(() => {
           close('ai')
-          onListChanged()
+          if (onPatch) onPatch([source.id], () => ({ ...source, ...merged }) as StoredWord)
+          else onListChanged()
           notify('Regenerated')
         })
         .catch(() => notify('That did not work. Please try again.'))
     },
-    [updateWord, close, onListChanged, notify],
+    [updateWord, close, onPatch, onListChanged, notify],
   )
 
   const onCreate = useCallback(() => {
@@ -198,7 +264,11 @@ export function useWordCardActions({
       categoryId={categoryId}
       busy={actionState.isLoading}
       run={run}
-      onEditChanged={onListChanged}
+      onEditChanged={onRefresh ?? onListChanged}
+      onDeletedWord={(id) => {
+        if (onRemove) onRemove([id])
+        else onListChanged()
+      }}
       onReplace={onReplace}
       onCreate={onCreate}
     />

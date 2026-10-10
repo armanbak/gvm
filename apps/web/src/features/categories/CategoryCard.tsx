@@ -3,6 +3,7 @@ import { motion } from 'framer-motion'
 import { CaretRight, PencilSimple, Trash } from '@phosphor-icons/react'
 import type { Category, Section } from '@wortschatz/shared'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
+import { AnimatedBar } from '../dashboard/AnimatedBar'
 import type { CategoryProgress } from '../dashboard/dashboardStats'
 import { useDeleteCategoryMutation, useUpdateCategoryMutation } from '../api/apiSlice'
 import { ColorPicker } from './ColorPicker'
@@ -20,7 +21,7 @@ export function CategoryCard({ category, sections, progress }: CategoryCardProps
   const [deleteCategory, deleteState] = useDeleteCategoryMutation()
   const [name, setName] = useState(category.name)
   const [color, setColor] = useState(category.color)
-  const [expanded, setExpanded] = useState(true)
+  const [expanded, setExpanded] = useState(false)
   const [colorOpen, setColorOpen] = useState(false)
   const [pendingDelete, setPendingDelete] = useState(false)
 
@@ -101,6 +102,17 @@ export function CategoryCard({ category, sections, progress }: CategoryCardProps
           <ColorPicker value={color} onChange={commitColor} label={`Colour of ${category.name}`} />
         </div>
       )}
+
+      <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1">
+        <div className="min-w-24 flex-1">
+          <AnimatedBar value={progress?.pct ?? 0} label={`${category.name} learning progress`} />
+        </div>
+        <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted">
+          {progress && progress.total > 0
+            ? `${progress.known}/${progress.total} known`
+            : 'No words yet'}
+        </span>
+      </div>
 
       {expanded && (
         <div className="mt-4 border-t border-border pt-4">

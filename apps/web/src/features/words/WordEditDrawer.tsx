@@ -7,12 +7,14 @@ interface WordEditDrawerProps {
   /** Null opens a new word. */
   wordId: string | null
   onOpenChange: (open: boolean) => void
-  /** Fired after a save or a delete, so the list can start over. */
+  /** Fired after a save so the list can refresh without starting over. */
   onChanged: () => void
+  /** Fired after a delete so the list can drop the word in place. */
+  onDeleted: (wordId: string) => void
 }
 
 /** Desktop edit surface: the full editor in a right-hand drawer. */
-export function WordEditDrawer({ open, wordId, onOpenChange, onChanged }: WordEditDrawerProps) {
+export function WordEditDrawer({ open, wordId, onOpenChange, onChanged, onDeleted }: WordEditDrawerProps) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
@@ -40,6 +42,9 @@ export function WordEditDrawer({ open, wordId, onOpenChange, onChanged }: WordEd
               onLeave={() => {
                 onChanged()
                 onOpenChange(false)
+              }}
+              onDeleted={(id) => {
+                onDeleted(id)
               }}
             />
           </div>
