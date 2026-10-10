@@ -83,10 +83,10 @@ function ToggleRow({
 }) {
   return (
     <div className="flex items-center gap-2">
+      <FieldHelp label={label}>{children}</FieldHelp>
       <div className="min-w-0 flex-1">
         <Toggle label={label} checked={checked} onChange={onChange} />
       </div>
-      <FieldHelp label={label}>{children}</FieldHelp>
     </div>
   )
 }
@@ -95,8 +95,8 @@ function ToggleRow({
 function RowLabel({ label, children }: { label: string; children: ReactNode }) {
   return (
     <span className="flex min-w-0 items-center gap-1.5">
-      <span className="text-md">{label}</span>
       <FieldHelp label={label}>{children}</FieldHelp>
+      <span className="text-md">{label}</span>
     </span>
   )
 }

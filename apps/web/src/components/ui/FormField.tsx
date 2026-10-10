@@ -18,10 +18,10 @@ function FieldWrapper({ label, help, error, children }: FieldWrapperProps) {
   return (
     <div>
       <div className="mb-1.5 flex items-center gap-1.5">
+        {help}
         <label className="muted-label block" htmlFor={id}>
           {label}
         </label>
-        {help}
       </div>
       {children({ id, describedBy: error ? errorId : undefined })}
       {error && (
