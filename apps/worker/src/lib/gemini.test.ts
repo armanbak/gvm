@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { REVIEW_SYSTEM_PROMPT, SYSTEM_PROMPT, taskBlock } from '@wortschatz/shared'
+import {
+  CLASSIC_SYSTEM_PROMPT,
+  REVIEW_SYSTEM_PROMPT,
+  SYSTEM_PROMPT,
+  taskBlock,
+} from '@wortschatz/shared'
 import { pickKey, pickKeyForSlot, runGemini, splitKeys, type GeminiOptions } from './gemini'
 
 const NOUN_ANSWER = {
@@ -120,6 +125,27 @@ describe('runGemini', () => {
     expect(JSON.stringify(body)).toContain('responseSchema')
     expect(body.generationConfig.temperature).toBe(0.2)
     expect(body.generationConfig.thinkingConfig).toMatchObject({ thinkingLevel: 'medium' })
+  })
+
+  it('sends the classic prompt when the settings ask for it', async () => {
+    const fetchImpl = responder(
+      () =>
+        new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: JSON.stringify(NOUN_ANSWER) }] } }],
+          }),
+        ),
+    )
+    const result = await runGemini(
+      options({ params: { words: ['Bahnhof'], promptVersion: 'classic' }, fetchImpl }),
+    )
+
+    expect(result.ok).toBe(true)
+    const [, init] = fetchImpl.mock.calls[0]!
+    const body = JSON.parse(String(init.body)) as {
+      systemInstruction: { parts: { text: string }[] }
+    }
+    expect(body.systemInstruction.parts[0]?.text).toBe(CLASSIC_SYSTEM_PROMPT)
   })
 
   it('sends the review prompt with the photo inline and validates the review', async () => {

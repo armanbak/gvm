@@ -237,6 +237,7 @@ export const settingsSchema = z.object({
   aiBatchSize: z.number().int().min(1).max(5).default(5),
   temperature: z.number().min(0).max(1).default(0.2),
   thinkingLevel: z.enum(['low', 'medium', 'high']).default('medium'),
+  promptVersion: z.enum(['classic', 'detailed']).default('detailed'),
   wordsPerPage: z.union([
     z.literal(10),
     z.literal(25),

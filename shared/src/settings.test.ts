@@ -49,4 +49,10 @@ describe('normalizeSettings', () => {
     expect(normalizeSettings({ thinkingLevel: 'low' }).thinkingLevel).toBe('low')
     expect(normalizeSettings({ thinkingLevel: 'deep' as never }).thinkingLevel).toBe('medium')
   })
+
+  it('defaults to the detailed prompt and keeps the classic choice', () => {
+    expect(normalizeSettings({}).promptVersion).toBe('detailed')
+    expect(normalizeSettings({ promptVersion: 'classic' }).promptVersion).toBe('classic')
+    expect(normalizeSettings({ promptVersion: 'v3' as never }).promptVersion).toBe('detailed')
+  })
 })

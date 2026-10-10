@@ -78,6 +78,7 @@ aiRoutes.post('/', requireUser, async (c) => {
       flexibleFields: userSettings?.flexibleFields !== false,
       temperature: userSettings?.temperature ?? 0.2,
       thinkingLevel: userSettings?.thinkingLevel ?? 'medium',
+      promptVersion: userSettings?.promptVersion ?? 'detailed',
     },
   })
 

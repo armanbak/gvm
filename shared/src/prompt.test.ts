@@ -3,11 +3,14 @@ import { aiRequestSchema, aiWordSchema } from './ai'
 import { aiReviewResponseSchema } from './aiReview'
 import {
   BASE_FORM_RULE,
+  CLASSIC_SYSTEM_PROMPT,
   FLEXIBILITY_RULE,
   INFINITIVE_RULE,
   REVIEW_SYSTEM_PROMPT,
   STRICT_INPUT_RULE,
   SYSTEM_PROMPT,
+  fullPrompt,
+  systemPromptFor,
   taskBlock,
 } from './prompt'
 
@@ -44,6 +47,19 @@ describe('system prompt', () => {
       SYSTEM_PROMPT.includes('never emit words outside JSON') ||
         SYSTEM_PROMPT.includes('Never write the remaining words'),
     ).toBe(true)
+  })
+
+  it('switches between the detailed and classic prompts', () => {
+    expect(CLASSIC_SYSTEM_PROMPT).toContain('at most 10 words')
+    expect(CLASSIC_SYSTEM_PROMPT).not.toContain('similarWords')
+    expect(systemPromptFor('generate')).toBe(SYSTEM_PROMPT)
+    expect(systemPromptFor('generate', 'detailed')).toBe(SYSTEM_PROMPT)
+    expect(systemPromptFor('generate', 'classic')).toBe(CLASSIC_SYSTEM_PROMPT)
+    expect(systemPromptFor('review_text', 'classic')).toBe(REVIEW_SYSTEM_PROMPT)
+    expect(fullPrompt('generate', { words: ['Haus'] })).toContain('at most 5 words')
+    expect(fullPrompt('generate', { words: ['Haus'], promptVersion: 'classic' })).toContain(
+      'at most 10 words',
+    )
   })
 })
 

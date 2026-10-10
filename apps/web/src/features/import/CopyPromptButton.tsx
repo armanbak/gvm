@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, ClipboardText } from '@phosphor-icons/react'
-import { fullPrompt, type LemmaForm } from '@wortschatz/shared'
+import { fullPrompt, type LemmaForm, type PromptVersion } from '@wortschatz/shared'
 import { useAppSelector } from '../../app/hooks'
 import { Toast } from '../../components/ui/Toast'
 import { copyText } from './copyText'
@@ -9,12 +9,17 @@ import { PromptPreviewDialog } from './PromptPreviewDialog'
 /** The words slot every model understands; the reader swaps in their own list. */
 export const PROMPT_PLACEHOLDER = '{{PASTE YOUR WORDS HERE}}'
 
-/** Manual prompt text; follows the reader's lemma-form and flexibility preferences. */
-export function aiPromptText(lemmaForm: LemmaForm, flexibleFields: boolean): string {
+/** Manual prompt text; follows the reader's AI preferences. */
+export function aiPromptText(
+  lemmaForm: LemmaForm,
+  flexibleFields: boolean,
+  promptVersion: PromptVersion = 'detailed',
+): string {
   return fullPrompt('generate', {
     words: [PROMPT_PLACEHOLDER],
     lemmaForm,
     flexibleFields,
+    promptVersion,
   })
 }
 
@@ -24,7 +29,8 @@ export const AI_PROMPT = aiPromptText('input', false)
 export function CopyPromptButton() {
   const lemmaForm = useAppSelector((state) => state.settings.lemmaForm)
   const flexibleFields = useAppSelector((state) => state.settings.flexibleFields)
-  const promptText = aiPromptText(lemmaForm, flexibleFields)
+  const promptVersion = useAppSelector((state) => state.settings.promptVersion)
+  const promptText = aiPromptText(lemmaForm, flexibleFields, promptVersion)
   const [copied, setCopied] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const [preview, setPreview] = useState(false)

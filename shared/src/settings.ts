@@ -11,6 +11,9 @@ export type LemmaForm = 'input' | 'infinitive' | 'base'
 /** How much the model may think before answering word tasks. */
 export type ThinkingLevel = 'low' | 'medium' | 'high'
 
+/** Which word-generation prompt to use: the detailed one or the classic one. */
+export type PromptVersion = 'classic' | 'detailed'
+
 /** Words the library loads per page. `-1` loads everything at once. */
 export const WORDS_PER_PAGE_OPTIONS = [10, 25, 50, 100, -1] as const
 export type WordsPerPage = (typeof WORDS_PER_PAGE_OPTIONS)[number]
@@ -43,6 +46,8 @@ export interface Settings {
   temperature: number
   /** How much the model thinks before answering word tasks. */
   thinkingLevel: ThinkingLevel
+  /** Which word-generation prompt to use: the detailed one or the classic one. */
+  promptVersion: PromptVersion
   /** Words the library loads per page; -1 loads everything at once. */
   wordsPerPage: WordsPerPage
 }
@@ -61,6 +66,7 @@ export const DEFAULT_SETTINGS: Settings = {
   aiBatchSize: 5,
   temperature: 0.2,
   thinkingLevel: 'medium',
+  promptVersion: 'detailed',
   wordsPerPage: 10,
 }
 
@@ -95,6 +101,9 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
       : DEFAULT_SETTINGS.temperature
   if (raw.thinkingLevel !== 'low' && raw.thinkingLevel !== 'medium' && raw.thinkingLevel !== 'high') {
     merged.thinkingLevel = DEFAULT_SETTINGS.thinkingLevel
+  }
+  if (raw.promptVersion !== 'classic' && raw.promptVersion !== 'detailed') {
+    merged.promptVersion = DEFAULT_SETTINGS.promptVersion
   }
   return merged
 }

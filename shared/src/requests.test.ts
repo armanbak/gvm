@@ -33,6 +33,7 @@ describe('settings shape', () => {
       'fabLocked',
       'flexibleFields',
       'lemmaForm',
+      'promptVersion',
       'showPersian',
       'showQuickPersian',
       'showQuickSignOut',

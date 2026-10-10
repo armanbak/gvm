@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FileArrowUp, FileCsv } from '@phosphor-icons/react'
-import type { LemmaForm, ThemeChoice, ThinkingLevel, WordsPerPage } from '@wortschatz/shared'
+import type { LemmaForm, PromptVersion, ThemeChoice, ThinkingLevel, WordsPerPage } from '@wortschatz/shared'
 import { GEMINI_MODELS } from '@wortschatz/shared'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
 import { PageHeader } from '../../components/ui/PageHeader'
@@ -11,7 +11,7 @@ import { Toggle } from '../../components/ui/Toggle'
 import { ExportDialog } from '../export/ExportDialog'
 import type { ExportFormat } from '../export/exportDownload'
 import { AccountSection } from './AccountSection'
-import { setAiBatchSize, setAskForProofread, setDefaultModel, setFabLocked, setFlexibleFields, setLemmaForm, setShowPersian, setShowQuickPersian, setShowQuickSignOut, setShowQuickTheme, setTemperature, setTheme, setThinkingLevel, setWordsPerPage } from './settingsSlice'
+import { setAiBatchSize, setAskForProofread, setDefaultModel, setFabLocked, setFlexibleFields, setLemmaForm, setPromptVersion, setShowPersian, setShowQuickPersian, setShowQuickSignOut, setShowQuickTheme, setTemperature, setTheme, setThinkingLevel, setWordsPerPage } from './settingsSlice'
 
 const THEME_OPTIONS: { value: ThemeChoice; label: string }[] = [
   { value: 'light', label: 'Light' },
@@ -44,6 +44,11 @@ const THINKING_OPTIONS: { value: ThinkingLevel; label: string }[] = [
   { value: 'low', label: 'Low' },
   { value: 'medium', label: 'Medium' },
   { value: 'high', label: 'High' },
+]
+
+const PROMPT_OPTIONS: { value: PromptVersion; label: string }[] = [
+  { value: 'detailed', label: 'Detailed' },
+  { value: 'classic', label: 'Classic' },
 ]
 
 const WORDS_PER_PAGE_OPTIONS = [
@@ -173,6 +178,22 @@ export default function SettingsPage() {
             <p className="mt-1 text-sm text-muted">
               How hard the model thinks before writing entries. Higher is better for
               Persian nuance but slower. Applies to word generation.
+            </p>
+          </div>
+          <div className="mt-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="text-md">Prompt version</span>
+              <SegmentedControl
+                name="prompt-version"
+                label="Prompt version"
+                options={PROMPT_OPTIONS}
+                value={settings.promptVersion}
+                onChange={(value) => dispatch(setPromptVersion(value))}
+              />
+            </div>
+            <p className="mt-1 text-sm text-muted">
+              Detailed writes longer entries with “Don’t confuse with” notes. Classic is
+              the shorter previous prompt.
             </p>
           </div>
           <div className="mt-3">

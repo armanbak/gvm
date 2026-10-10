@@ -3,6 +3,7 @@ import {
   DEFAULT_SETTINGS,
   normalizeSettings,
   type LemmaForm,
+  type PromptVersion,
   type Settings,
   type ThemeChoice,
   type ThinkingLevel,
@@ -73,6 +74,9 @@ const settingsSlice = createSlice({
     setThinkingLevel(state, action: PayloadAction<ThinkingLevel>) {
       state.thinkingLevel = action.payload
     },
+    setPromptVersion(state, action: PayloadAction<PromptVersion>) {
+      state.promptVersion = action.payload
+    },
     setWordsPerPage(state, action: PayloadAction<WordsPerPage>) {
       state.wordsPerPage = action.payload
     },
@@ -86,7 +90,7 @@ const settingsSlice = createSlice({
   },
 })
 
-export const { setTheme, setShowPersian, setDefaultModel, setAskForProofread, setLemmaForm, setFlexibleFields, setFabLocked, setShowQuickTheme, setShowQuickPersian, setShowQuickSignOut, setAiBatchSize, setTemperature, setThinkingLevel, setWordsPerPage, replaceSettings } =
+export const { setTheme, setShowPersian, setDefaultModel, setAskForProofread, setLemmaForm, setFlexibleFields, setFabLocked, setShowQuickTheme, setShowQuickPersian, setShowQuickSignOut, setAiBatchSize, setTemperature, setThinkingLevel, setPromptVersion, setWordsPerPage, replaceSettings } =
   settingsSlice.actions
 export const settingsReducer = settingsSlice.reducer
 

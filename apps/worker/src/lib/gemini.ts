@@ -180,7 +180,9 @@ async function attemptGemini(
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: systemPromptFor(options.task) }] },
+        systemInstruction: {
+          parts: [{ text: systemPromptFor(options.task, options.params.promptVersion ?? 'detailed') }],
+        },
         contents: buildContents(options.task, options.params),
         generationConfig: {
           responseMimeType: 'application/json',
