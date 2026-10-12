@@ -17,6 +17,7 @@ import type {
   ExportWrapper,
   ImportCommit,
   ImportCounts,
+  LibraryVideo,
   ListQuery,
   PlaylistVideo,
   SavedGrammar,
@@ -25,6 +26,7 @@ import type {
   Settings,
   StoredWord,
   User,
+  VideoGroup,
   Word,
   WordAction,
   WordActionResult,
@@ -54,7 +56,7 @@ export const apiSlice = createApi({
       return headers
     },
   }),
-  tagTypes: ['Users', 'Session', 'Categories', 'Sections', 'Words', 'Grammar'],
+  tagTypes: ['Users', 'Session', 'Categories', 'Sections', 'Words', 'Grammar', 'VideoLibrary'],
   endpoints: (builder) => ({
     /* ---------- account ---------- */
     listUsers: builder.query<{ users: User[] }, void>({
@@ -192,6 +194,44 @@ export const apiSlice = createApi({
     >({
       query: (playlistId) => `/captions/playlist/${encodeURIComponent(playlistId)}`,
     }),
+    listLibrary: builder.query<{ groups: (VideoGroup & { videos: LibraryVideo[] })[] }, void>({
+      query: () => '/videos/library',
+      providesTags: ['VideoLibrary'],
+    }),
+    createVideoGroup: builder.mutation<{ group: VideoGroup }, { name: string }>({
+      query: (body) => ({ url: '/videos/groups', method: 'POST', body }),
+      invalidatesTags: ['VideoLibrary', 'Categories'],
+    }),
+    renameVideoGroup: builder.mutation<{ group: VideoGroup }, { id: string; name: string }>({
+      query: ({ id, name }) => ({ url: `/videos/groups/${encodeURIComponent(id)}`, method: 'PUT', body: { name } }),
+      invalidatesTags: ['VideoLibrary', 'Categories'],
+    }),
+    deleteVideoGroup: builder.mutation<{ ok: boolean }, string>({
+      query: (id) => ({ url: `/videos/groups/${encodeURIComponent(id)}`, method: 'DELETE' }),
+      invalidatesTags: ['VideoLibrary', 'Categories', 'Sections'],
+    }),
+    createLibraryVideo: builder.mutation<
+      { video: LibraryVideo },
+      { groupId: string; videoId: string; title: string }
+    >({
+      query: (body) => ({ url: '/videos/videos', method: 'POST', body }),
+      invalidatesTags: ['VideoLibrary'],
+    }),
+    updateLibraryVideo: builder.mutation<
+      { video: LibraryVideo },
+      { id: string; title?: string; groupId?: string }
+    >({
+      query: ({ id, ...patch }) => ({
+        url: `/videos/videos/${encodeURIComponent(id)}`,
+        method: 'PUT',
+        body: patch,
+      }),
+      invalidatesTags: ['VideoLibrary'],
+    }),
+    deleteLibraryVideo: builder.mutation<{ ok: boolean }, string>({
+      query: (id) => ({ url: `/videos/videos/${encodeURIComponent(id)}`, method: 'DELETE' }),
+      invalidatesTags: ['VideoLibrary'],
+    }),
     reviewText: builder.mutation<
       { review: AiReviewResponse; invalid?: AiReviewInvalid[]; slot?: AiSlot },
       { text?: string; image?: AiImage; targetLevel: string; model?: string }
@@ -256,6 +296,13 @@ export const {
   useLazyGetCaptionsQuery,
   useGetPlaylistQuery,
   useLazyGetPlaylistQuery,
+  useListLibraryQuery,
+  useCreateVideoGroupMutation,
+  useRenameVideoGroupMutation,
+  useDeleteVideoGroupMutation,
+  useCreateLibraryVideoMutation,
+  useUpdateLibraryVideoMutation,
+  useDeleteLibraryVideoMutation,
   useReviewTextMutation,
   useExplainGrammarMutation,
   useListGrammarQuery,

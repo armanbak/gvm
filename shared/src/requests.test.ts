@@ -43,6 +43,7 @@ describe('settings shape', () => {
       'showQuickTheme',
       'subtitleLines',
       'subtitleMode',
+      'subtitleTap',
       'temperature',
       'theme',
       'thinkingLevel',

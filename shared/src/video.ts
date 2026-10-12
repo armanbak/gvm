@@ -46,6 +46,46 @@ export const playlistSchema = z.object({
 })
 export type VideoPlaylist = z.infer<typeof playlistSchema>
 
+/** A named video group, backed by a real library category. */
+export const videoGroupSchema = z.object({
+  id: z.string().min(1).max(64),
+  name: z.string().min(1).max(60),
+  categoryId: z.string().min(1).max(64),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+})
+export type VideoGroup = z.infer<typeof videoGroupSchema>
+
+export const createVideoGroupSchema = z.object({
+  name: z.string().trim().min(1).max(60),
+})
+export type CreateVideoGroup = z.infer<typeof createVideoGroupSchema>
+
+/** One saved video: a YouTube link with a user-chosen name. */
+export const libraryVideoSchema = z.object({
+  id: z.string().min(1).max(64),
+  groupId: z.string().min(1).max(64),
+  kind: z.literal('youtube'),
+  videoId: z.string().regex(/^[A-Za-z0-9_-]{11}$/),
+  title: z.string().min(1).max(120),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+})
+export type LibraryVideo = z.infer<typeof libraryVideoSchema>
+
+export const createLibraryVideoSchema = z.object({
+  groupId: z.string().min(1).max(64),
+  videoId: z.string().regex(/^[A-Za-z0-9_-]{11}$/),
+  title: z.string().trim().min(1).max(120),
+})
+export type CreateLibraryVideo = z.infer<typeof createLibraryVideoSchema>
+
+export const updateLibraryVideoSchema = z.object({
+  title: z.string().trim().min(1).max(120).optional(),
+  groupId: z.string().min(1).max(64).optional(),
+})
+export type UpdateLibraryVideo = z.infer<typeof updateLibraryVideoSchema>
+
 /**
  * German separable verb particles that are (almost) never anything else. When
  * one of these ends the clause after a verb stem ("fange … an"), the lookup

@@ -20,6 +20,9 @@ export type ExampleLength = 'short' | 'medium' | 'long'
 /** How video subtitles render: overlaid on the video or as lines below it. */
 export type SubtitleMode = 'overlay' | 'lines'
 
+/** What tapping a subtitle word does: instant Persian, queue only, or ask. */
+export type SubtitleTap = 'persian' | 'queue' | 'ask'
+
 /** Words the library loads per page. `-1` loads everything at once. */
 export const WORDS_PER_PAGE_OPTIONS = [10, 25, 50, 100, -1] as const
 export type WordsPerPage = (typeof WORDS_PER_PAGE_OPTIONS)[number]
@@ -64,6 +67,8 @@ export interface Settings {
   subtitleMode: SubtitleMode
   /** Subtitle lines shown below the video in lines mode (1-5). */
   subtitleLines: 1 | 2 | 3 | 4 | 5
+  /** What tapping a subtitle word does. */
+  subtitleTap: SubtitleTap
   /** Words the library loads per page; -1 loads everything at once. */
   wordsPerPage: WordsPerPage
 }
@@ -88,6 +93,7 @@ export const DEFAULT_SETTINGS: Settings = {
   explanationSentences: 2,
   subtitleMode: 'overlay',
   subtitleLines: 3,
+  subtitleTap: 'ask',
   wordsPerPage: 10,
 }
 
@@ -141,6 +147,9 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
   }
   if (raw.subtitleMode !== 'overlay' && raw.subtitleMode !== 'lines') {
     merged.subtitleMode = DEFAULT_SETTINGS.subtitleMode
+  }
+  if (raw.subtitleTap !== 'persian' && raw.subtitleTap !== 'queue' && raw.subtitleTap !== 'ask') {
+    merged.subtitleTap = DEFAULT_SETTINGS.subtitleTap
   }
   if (
     raw.subtitleLines !== 1 &&

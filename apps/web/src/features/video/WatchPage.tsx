@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import * as Tabs from '@radix-ui/react-tabs'
 import { ClockCounterClockwise, Link as LinkIcon, UploadSimple } from '@phosphor-icons/react'
-import type { CaptionCue } from '@wortschatz/shared'
+import type { CaptionCue, LibraryVideo } from '@wortschatz/shared'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { TextField } from '../../components/ui/FormField'
@@ -8,10 +9,12 @@ import { Spinner } from '../../components/ui/Spinner'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { parseSubtitleFile, parseVideoLink } from '../../lib/captions'
 import { AiDialog } from '../ai/AiDialog'
-import { useGetCaptionsQuery, useGetPlaylistQuery } from '../api/apiSlice'
+import { useGenerateWordsMutation, useGetCaptionsQuery, useGetPlaylistQuery } from '../api/apiSlice'
 import { QueuePanel } from './QueuePanel'
 import { SubtitleView } from './SubtitleView'
 import { UploadPlayer } from './UploadPlayer'
+import { useVideoSection } from './useVideoSection'
+import { VideoLibrary } from './VideoLibrary'
 import { YouTubePlayer } from './YouTubePlayer'
 import { enqueue } from './queueSlice'
 
@@ -60,6 +63,8 @@ export default function WatchPage() {
   const dispatch = useAppDispatch()
   const subtitleMode = useAppSelector((state) => state.settings.subtitleMode)
   const subtitleLines = useAppSelector((state) => state.settings.subtitleLines)
+  const subtitleTap = useAppSelector((state) => state.settings.subtitleTap)
+  const [generatePersian] = useGenerateWordsMutation()
 
   const [link, setLink] = useState('')
   const [source, setSource] = useState<Source>({ kind: 'none' })
@@ -71,8 +76,16 @@ export default function WatchPage() {
   const [problem, setProblem] = useState<string | null>(null)
   const [time, setTime] = useState(0)
   const [seekSignal, setSeekSignal] = useState<{ time: number; nonce: number } | null>(null)
-  const [lookup, setLookup] = useState<{ selection: string; sentence: string } | null>(null)
+  const [lookup, setLookup] = useState<{
+    selection: string
+    sentence: string
+    sectionIds: string[]
+    sectionName?: string
+  } | null>(null)
+  const [tab, setTab] = useState<'player' | 'videos'>('player')
   const [recents, setRecents] = useState<RecentVideo[]>(loadRecents)
+  /** Library shelf of the playing video; null means ad-hoc (My Videos at save). */
+  const [playing, setPlaying] = useState<{ groupId: string; categoryId: string } | null>(null)
 
   const youtubeId = source.kind === 'youtube' ? source.videoId : activeVideoId
   const captionsQuery = useGetCaptionsQuery(youtubeId ?? '', { skip: !youtubeId })
@@ -116,11 +129,21 @@ export default function WatchPage() {
     })
   }, [captionsQuery.data])
 
-  function loadLink(): void {
-    const parsed = parseVideoLink(link)
+  /** Play a library video: its group decides where learned words are filed. */
+  function playLibraryVideo(video: LibraryVideo, categoryId: string): void {
     setProblem(null)
     setPlaylistId(null)
     setActiveVideoId(null)
+    setPlaying({ groupId: video.groupId, categoryId })
+    setSource({ kind: 'youtube', videoId: video.videoId })
+    setTab('player')
+  }
+
+  function loadLink(): void {    const parsed = parseVideoLink(link)
+    setProblem(null)
+    setPlaylistId(null)
+    setActiveVideoId(null)
+    setPlaying(null)
     if (parsed.kind === 'video') {
       setSource({ kind: 'youtube', videoId: parsed.videoId })
     } else if (parsed.kind === 'playlist') {
@@ -144,6 +167,7 @@ export default function WatchPage() {
     setProblem(null)
     setPlaylistId(null)
     setActiveVideoId(null)
+    setPlaying(null)
     const video = pendingVideo
     void readUploadText(subtitleFile)
       .then((text) => {
@@ -160,9 +184,51 @@ export default function WatchPage() {
       })
   }
 
-  const handleLookup = useCallback((selection: string, sentence: string) => {
-    setLookup({ selection, sentence })
-  }, [])
+  const { resolveVideoSection } = useVideoSection()
+
+  const handleLookup = useCallback(
+    (selection: string, sentence: string) => {
+      // The section resolves first so the word files under the video's name.
+      void (async () => {
+        const title =
+          source.kind === 'youtube'
+            ? (captionsQuery.data?.title ?? 'Video words')
+            : source.kind === 'upload'
+              ? source.name
+              : 'Video words'
+        const dest = await resolveVideoSection({
+          groupId: playing?.groupId ?? null,
+          categoryId: playing?.categoryId ?? null,
+          title,
+        })
+        setLookup({
+          selection,
+          sentence,
+          sectionIds: dest ? [dest.sectionId] : [],
+          sectionName: dest?.sectionName,
+        })
+      })()
+    },
+    [resolveVideoSection, playing, source, captionsQuery.data],
+  )
+
+  const handleExplainPersian = useCallback(
+    async (surface: string, sentence: string): Promise<string | null> => {
+      try {
+        const answer = await generatePersian({
+          task: 'meaning_for_selection',
+          selection: surface,
+          context: sentence,
+        }).unwrap()
+        const meanings = answer.words[0]?.meanings ?? []
+        const main = meanings.find((meaning) => meaning.isMain) ?? meanings[0]
+        return main?.persian ?? null
+      } catch {
+        return null
+      }
+    },
+    [generatePersian],
+  )
 
   const handleQueue = useCallback(
     (surface: string, sentence: string) => {
@@ -179,10 +245,12 @@ export default function WatchPage() {
           videoId: youtubeId,
           videoTitle: title,
           time,
+          groupId: playing?.groupId ?? null,
+          categoryId: playing?.categoryId ?? null,
         }),
       )
     },
-    [dispatch, source, captionsQuery.data, youtubeId, time],
+    [dispatch, source, captionsQuery.data, youtubeId, time, playing],
   )
 
   const cues: CaptionCue[] | null =
@@ -201,7 +269,27 @@ export default function WatchPage() {
         description="Learn German from videos with tappable subtitles."
       />
 
-      <section className="card" aria-label="Video source">
+      <Tabs.Root value={tab} onValueChange={(value) => setTab(value === 'videos' ? 'videos' : 'player')}>
+        <Tabs.List
+          aria-label="Watch sections"
+          className="flex flex-wrap gap-1 rounded-control border border-border bg-surface-2 p-1"
+        >
+          <Tabs.Trigger
+            value="player"
+            className="rounded-control px-3 py-2 text-sm font-semibold data-[state=active]:bg-surface data-[state=active]:shadow-card"
+          >
+            Player
+          </Tabs.Trigger>
+          <Tabs.Trigger
+            value="videos"
+            className="rounded-control px-3 py-2 text-sm font-semibold data-[state=active]:bg-surface data-[state=active]:shadow-card"
+          >
+            My videos
+          </Tabs.Trigger>
+        </Tabs.List>
+
+        <Tabs.Content value="player" className="focus:outline-none">
+      <section className="card mt-3" aria-label="Video source">
         <div className="flex flex-col gap-2">
           <TextField
             label="YouTube link"
@@ -316,6 +404,7 @@ export default function WatchPage() {
                   className="flex w-full items-center gap-2 rounded-control border border-border px-3 py-2 text-left text-md hover:border-accent"
                   onClick={() => {
                     setProblem(null)
+                    setPlaying(null)
                     setSource({ kind: 'youtube', videoId: recent.videoId })
                   }}
                 >
@@ -356,8 +445,10 @@ export default function WatchPage() {
                     time={time}
                     mode="overlay"
                     lines={subtitleLines}
+                    tap={subtitleTap}
                     onLookup={handleLookup}
                     onQueue={handleQueue}
+                    onExplainPersian={handleExplainPersian}
                     onSeek={(next) => setSeekSignal({ time: next, nonce: Date.now() })}
                   />
                 )}
@@ -369,8 +460,10 @@ export default function WatchPage() {
                   time={time}
                   mode="lines"
                   lines={subtitleLines}
+                  tap={subtitleTap}
                   onLookup={handleLookup}
                   onQueue={handleQueue}
+                  onExplainPersian={handleExplainPersian}
                   onSeek={(next) => setSeekSignal({ time: next, nonce: Date.now() })}
                 />
               )}
@@ -390,8 +483,10 @@ export default function WatchPage() {
                     time={time}
                     mode="overlay"
                     lines={subtitleLines}
+                    tap={subtitleTap}
                     onLookup={handleLookup}
                     onQueue={handleQueue}
+                    onExplainPersian={handleExplainPersian}
                     onSeek={(next) => setSeekSignal({ time: next, nonce: Date.now() })}
                   />
                 )}
@@ -403,8 +498,10 @@ export default function WatchPage() {
                   time={time}
                   mode="lines"
                   lines={subtitleLines}
+                  tap={subtitleTap}
                   onLookup={handleLookup}
                   onQueue={handleQueue}
+                  onExplainPersian={handleExplainPersian}
                   onSeek={(next) => setSeekSignal({ time: next, nonce: Date.now() })}
                 />
               )}
@@ -426,6 +523,12 @@ export default function WatchPage() {
       )}
 
       <QueuePanel />
+        </Tabs.Content>
+
+        <Tabs.Content value="videos" className="focus:outline-none">
+          <VideoLibrary onPlay={playLibraryVideo} />
+        </Tabs.Content>
+      </Tabs.Root>
 
       {lookup && (
         <AiDialog
@@ -437,6 +540,8 @@ export default function WatchPage() {
           task="meaning_for_selection"
           initial={lookup.selection}
           context={lookup.sentence}
+          sectionIds={lookup.sectionIds}
+          sectionName={lookup.sectionName}
           saveLabel="Save to library"
           onSaved={() => setLookup(null)}
         />

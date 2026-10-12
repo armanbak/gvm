@@ -193,6 +193,50 @@ export const videoCaptions = sqliteTable('video_captions', {
 })
 
 /**
+ * Watch-library groups. Each group is backed by a real category (created
+ * together with it) so learned words file into normal sections; deleting
+ * either side cascades to the group and its videos, never to the words.
+ */
+export const videoGroups = sqliteTable(
+  'video_groups',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    categoryId: text('category_id')
+      .notNull()
+      .references(() => categories.id, { onDelete: 'cascade' }),
+    ...timestamps,
+  },
+  (table) => [index('video_groups_user_idx').on(table.userId, table.createdAt)],
+)
+
+/** Videos saved into a group: YouTube links with a user-chosen name. */
+export const videos = sqliteTable(
+  'videos',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    groupId: text('group_id')
+      .notNull()
+      .references(() => videoGroups.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    videoId: text('video_id').notNull(),
+    title: text('title').notNull(),
+    ...timestamps,
+  },
+  (table) => [
+    index('videos_user_idx').on(table.userId, table.createdAt),
+    index('videos_group_idx').on(table.groupId, table.createdAt),
+    uniqueIndex('videos_user_group_video_idx').on(table.userId, table.groupId, table.videoId),
+  ],
+)
+
+/**
  * FTS5 shadow of the words table. The words repository keeps it in sync on every
  * insert/update/delete; `word_id` is unindexed so it never participates in
  * token matching.

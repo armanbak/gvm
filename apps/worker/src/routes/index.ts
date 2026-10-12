@@ -11,6 +11,7 @@ import { categoriesRoutes } from './categories'
 import { meRoutes } from './me'
 import { sectionsRoutes } from './sections'
 import { usersRoutes } from './users'
+import { videosRoutes } from './videos'
 import { wordsRoutes } from './words'
 import type { AppEnv } from '../types'
 
@@ -31,6 +32,7 @@ api.route('/sections', sectionsRoutes)
 api.route('/words', wordsRoutes)
 api.route('/ai', aiRoutes)
 api.route('/captions', captionsRoutes)
+api.route('/videos', videosRoutes)
 api.route('/grammar', grammarRoutes)
 api.route('/backup', backupRoutes)
 api.route('/export', exportRoutes)

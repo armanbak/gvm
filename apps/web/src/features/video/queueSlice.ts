@@ -8,6 +8,9 @@ export interface QueueItem {
   videoId: string | null
   videoTitle: string | null
   time: number | null
+  /** Library shelf; nulls resolve through My Videos at save time. */
+  groupId: string | null
+  categoryId: string | null
 }
 
 const STORAGE_KEY = 'wortschatz.videoQueue.v1'
@@ -29,6 +32,14 @@ function load(): QueueItem[] {
           typeof (item as QueueItem).surface === 'string' &&
           typeof (item as QueueItem).sentence === 'string',
       )
+      .map((item) => ({
+        ...item,
+        videoId: item.videoId ?? null,
+        videoTitle: item.videoTitle ?? null,
+        time: item.time ?? null,
+        groupId: item.groupId ?? null,
+        categoryId: item.categoryId ?? null,
+      }))
       .slice(0, MAX_QUEUE_ITEMS)
   } catch {
     return []

@@ -65,6 +65,13 @@ describe('normalizeSettings', () => {
     expect(normalizeSettings({ subtitleLines: 9 as never }).subtitleLines).toBe(3)
   })
 
+  it('defaults subtitle taps and falls back for unknown values', () => {
+    expect(normalizeSettings({}).subtitleTap).toBe('ask')
+    expect(normalizeSettings({ subtitleTap: 'persian' }).subtitleTap).toBe('persian')
+    expect(normalizeSettings({ subtitleTap: 'queue' }).subtitleTap).toBe('queue')
+    expect(normalizeSettings({ subtitleTap: 'tap' as never }).subtitleTap).toBe('ask')
+  })
+
   it('defaults entry lengths and falls back for unknown values', () => {
     expect(normalizeSettings({}).examplesPerMeaning).toBe(3)
     expect(normalizeSettings({}).exampleLength).toBe('medium')

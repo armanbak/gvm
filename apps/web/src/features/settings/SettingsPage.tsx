@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { FileArrowUp, FileCsv } from '@phosphor-icons/react'
-import type { ExampleLength, LemmaForm, PromptVersion, SubtitleMode, ThemeChoice, ThinkingLevel, WordsPerPage } from '@wortschatz/shared'
+import type { ExampleLength, LemmaForm, PromptVersion, SubtitleMode, SubtitleTap, ThemeChoice, ThinkingLevel, WordsPerPage } from '@wortschatz/shared'
 import { GEMINI_MODELS } from '@wortschatz/shared'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
 import { FieldHelp } from '../../components/ui/FieldHelp'
@@ -12,7 +12,7 @@ import { Toggle } from '../../components/ui/Toggle'
 import { ExportDialog } from '../export/ExportDialog'
 import type { ExportFormat } from '../export/exportDownload'
 import { AccountSection } from './AccountSection'
-import { setAiBatchSize, setAskForProofread, setDefaultModel, setExampleLength, setExamplesPerMeaning, setExplanationSentences, setFabLocked, setFlexibleFields, setLemmaForm, setPromptVersion, setShowPersian, setShowQuickPersian, setShowQuickSignOut, setShowQuickTheme, setSubtitleLines, setSubtitleMode, setTemperature, setTheme, setThinkingLevel, setWordsPerPage } from './settingsSlice'
+import { setAiBatchSize, setAskForProofread, setDefaultModel, setExampleLength, setExamplesPerMeaning, setExplanationSentences, setFabLocked, setFlexibleFields, setLemmaForm, setPromptVersion, setShowPersian, setShowQuickPersian, setShowQuickSignOut, setShowQuickTheme, setSubtitleLines, setSubtitleMode, setSubtitleTap, setTemperature, setTheme, setThinkingLevel, setWordsPerPage } from './settingsSlice'
 
 const THEME_OPTIONS: { value: ThemeChoice; label: string }[] = [
   { value: 'light', label: 'Light' },
@@ -94,6 +94,12 @@ const SUBTITLE_LINES_OPTIONS = [
   { value: '3', label: '3 lines' },
   { value: '4', label: '4 lines' },
   { value: '5', label: '5 lines' },
+]
+
+const SUBTITLE_TAP_OPTIONS: { value: SubtitleTap; label: string }[] = [
+  { value: 'persian', label: 'Instant Persian' },
+  { value: 'queue', label: 'Queue only' },
+  { value: 'ask', label: 'Ask me' },
 ]
 
 /**
@@ -231,6 +237,24 @@ export default function SettingsPage() {
                 </FieldHelp>
               }
             />
+          </div>
+          <div className="mt-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <RowLabel label="Word tap">
+                <p>
+                  Instant Persian shows just the Persian meaning over the word and
+                  queues it. Queue only collects words silently. Ask me shows a menu
+                  with both choices.
+                </p>
+              </RowLabel>
+              <SegmentedControl
+                name="subtitle-tap"
+                label="Word tap"
+                options={SUBTITLE_TAP_OPTIONS}
+                value={settings.subtitleTap}
+                onChange={(value) => dispatch(setSubtitleTap(value))}
+              />
+            </div>
           </div>
         </section>
 

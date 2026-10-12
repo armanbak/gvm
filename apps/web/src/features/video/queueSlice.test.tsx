@@ -3,7 +3,15 @@ import { configureStore } from '@reduxjs/toolkit'
 import { clearQueue, dequeue, enqueue, persistQueue, queueReducer, QUEUE_STORAGE_KEY } from './queueSlice'
 
 function item(surface: string) {
-  return { surface, sentence: 'Ein Satz.', videoId: 'dQw4w9WgXcQ', videoTitle: 'T', time: 1 }
+  return {
+    surface,
+    sentence: 'Ein Satz.',
+    videoId: 'dQw4w9WgXcQ',
+    videoTitle: 'T',
+    time: 1,
+    groupId: null,
+    categoryId: null,
+  }
 }
 
 describe('videoQueue', () => {

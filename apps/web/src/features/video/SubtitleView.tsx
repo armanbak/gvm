@@ -1,5 +1,5 @@
 import { useEffect, useRef, type MouseEvent } from 'react'
-import type { CaptionCue } from '@wortschatz/shared'
+import type { CaptionCue, SubtitleTap } from '@wortschatz/shared'
 import { cueAtTime, cueContext, cueWindow } from '../../lib/captions'
 import { SubtitleText } from './SubtitleText'
 
@@ -10,8 +10,10 @@ interface SubtitleViewProps {
   mode: 'overlay' | 'lines'
   /** Lines shown below the video in lines mode. */
   lines: number
+  tap: SubtitleTap
   onLookup: (selection: string, sentence: string) => void
   onQueue: (surface: string, sentence: string) => void
+  onExplainPersian: (surface: string, sentence: string) => Promise<string | null>
   onSeek: (time: number) => void
 }
 
@@ -20,7 +22,7 @@ interface SubtitleViewProps {
  * N lines below it. Both render tappable words; both are selectable so the
  * global selection toolbar explains dragged phrases with sentence context.
  */
-export function SubtitleView({ cues, time, mode, lines, onLookup, onQueue, onSeek }: SubtitleViewProps) {
+export function SubtitleView({ cues, time, mode, lines, tap, onLookup, onQueue, onExplainPersian, onSeek }: SubtitleViewProps) {
   const active = cueAtTime(cues, time)
   const currentRef = useRef<HTMLLIElement | null>(null)
 
@@ -40,8 +42,10 @@ export function SubtitleView({ cues, time, mode, lines, onLookup, onQueue, onSee
           <SubtitleText
             text={cue.text}
             sentence={cueContext(cues, active)}
+            tap={tap}
             onLookup={onLookup}
             onQueue={onQueue}
+            onExplainPersian={onExplainPersian}
           />
         </p>
       </div>
@@ -72,8 +76,10 @@ export function SubtitleView({ cues, time, mode, lines, onLookup, onQueue, onSee
               <SubtitleText
                 text={cue.text}
                 sentence={cueContext(cues, index)}
+                tap={tap}
                 onLookup={onLookup}
                 onQueue={onQueue}
+                onExplainPersian={onExplainPersian}
               />
             </p>
           </li>

@@ -12,18 +12,21 @@ function setup(mode: 'overlay' | 'lines' = 'lines', time = 5) {
   const onLookup = vi.fn()
   const onQueue = vi.fn()
   const onSeek = vi.fn()
+  const onExplainPersian = vi.fn(async () => 'خانه')
   render(
     <SubtitleView
       cues={CUES}
       time={time}
       mode={mode}
       lines={2}
+      tap="ask"
       onLookup={onLookup}
       onQueue={onQueue}
+      onExplainPersian={onExplainPersian}
       onSeek={onSeek}
     />,
   )
-  return { onLookup, onQueue, onSeek }
+  return { onLookup, onQueue, onSeek, onExplainPersian }
 }
 
 describe('SubtitleView', () => {
@@ -73,11 +76,57 @@ describe('SubtitleView', () => {
         time={3.5}
         mode="overlay"
         lines={2}
+        tap="ask"
         onLookup={() => {}}
         onQueue={() => {}}
+        onExplainPersian={async () => null}
         onSeek={() => {}}
       />,
     )
     expect(container).toBeEmptyDOMElement()
+  })
+
+  it('shows the Persian bubble and queues on persian taps', async () => {
+    const onQueue = vi.fn()
+    const onLookup = vi.fn()
+    render(
+      <SubtitleView
+        cues={CUES}
+        time={5}
+        mode="lines"
+        lines={2}
+        tap="persian"
+        onLookup={onLookup}
+        onQueue={onQueue}
+        onExplainPersian={async () => 'فردا'}
+        onSeek={() => {}}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show Persian meaning of fange' }))
+    expect(onQueue).toHaveBeenCalledWith('fange', 'Hallo Welt Ich fange morgen an Gute Nacht')
+    expect(await screen.findByText('فردا')).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Persian meaning of fange' })).toBeInTheDocument()
+  })
+
+  it('queues without any dialog on queue taps', () => {
+    const onQueue = vi.fn()
+    render(
+      <SubtitleView
+        cues={CUES}
+        time={5}
+        mode="lines"
+        lines={2}
+        tap="queue"
+        onLookup={() => {}}
+        onQueue={onQueue}
+        onExplainPersian={async () => null}
+        onSeek={() => {}}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Queue fange' }))
+    expect(onQueue).toHaveBeenCalledWith('fange', 'Hallo Welt Ich fange morgen an Gute Nacht')
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })

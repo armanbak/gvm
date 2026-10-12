@@ -7,6 +7,7 @@ import { AiDialog } from '../ai/AiDialog'
 import { AiResults } from '../ai/AiResults'
 import { useCreateWordMutation, useGenerateWordsMutation } from '../api/apiSlice'
 import { clearQueue, dequeue, type QueueItem } from './queueSlice'
+import { useVideoSection } from './useVideoSection'
 
 interface LookedUp {
   item: QueueItem
@@ -22,7 +23,12 @@ export function QueuePanel() {
   const queue = useAppSelector((state) => state.videoQueue)
   const [generate] = useGenerateWordsMutation()
   const [createWord] = useCreateWordMutation()
-  const [single, setSingle] = useState<QueueItem | null>(null)
+  const { resolveVideoSection } = useVideoSection()
+  const [single, setSingle] = useState<{
+    item: QueueItem
+    sectionIds: string[]
+    sectionName?: string
+  } | null>(null)
   const [results, setResults] = useState<LookedUp[]>([])
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState<string | null>(null)
@@ -31,6 +37,19 @@ export function QueuePanel() {
 
   function selectionFor(item: QueueItem): string {
     return recombineSeparableVerb(item.surface, item.sentence)
+  }
+
+  async function explain(item: QueueItem): Promise<void> {
+    const dest = await resolveVideoSection({
+      groupId: item.groupId,
+      categoryId: item.categoryId,
+      title: item.videoTitle ?? 'Video words',
+    })
+    setSingle({
+      item,
+      sectionIds: dest ? [dest.sectionId] : [],
+      sectionName: dest?.sectionName,
+    })
   }
 
   async function lookUpAll(): Promise<void> {
@@ -61,9 +80,27 @@ export function QueuePanel() {
     if (busy || results.length === 0) return
     setBusy(true)
     try {
+      // One section per video shelf: every word files under its video's name.
+      const shelves = new Map<string, { groupId: string | null; categoryId: string | null; title: string; sectionIds: string[] }>()
+      for (const { item } of results) {
+        const key = `${item.groupId}||${item.categoryId}||${item.videoTitle}`
+        if (!shelves.has(key)) {
+          shelves.set(key, {
+            groupId: item.groupId,
+            categoryId: item.categoryId,
+            title: item.videoTitle ?? 'Video words',
+            sectionIds: [],
+          })
+        }
+      }
+      for (const shelf of shelves.values()) {
+        const dest = await resolveVideoSection(shelf)
+        if (dest) shelf.sectionIds = [dest.sectionId]
+      }
       let saved = 0
       for (const { item, word } of results) {
-        await createWord({ word: aiWordToWord(word), sectionIds: [] }).unwrap()
+        const shelf = shelves.get(`${item.groupId}||${item.categoryId}||${item.videoTitle}`)
+        await createWord({ word: aiWordToWord(word), sectionIds: shelf?.sectionIds ?? [] }).unwrap()
         dispatch(dequeue(item.id))
         saved += 1
       }
@@ -107,7 +144,7 @@ export function QueuePanel() {
                 type="button"
                 className="btn btn-ghost min-h-9 shrink-0 gap-1 px-2 text-sm"
                 disabled={busy}
-                onClick={() => setSingle(item)}
+                onClick={() => void explain(item)}
               >
                 <Sparkle size={16} weight="bold" />
                 Explain
@@ -159,11 +196,13 @@ export function QueuePanel() {
           }}
           mode="save"
           task="meaning_for_selection"
-          initial={selectionFor(single)}
-          context={single.sentence}
+          initial={selectionFor(single.item)}
+          context={single.item.sentence}
+          sectionIds={single.sectionIds}
+          sectionName={single.sectionName}
           saveLabel="Save to library"
           onSaved={() => {
-            dispatch(dequeue(single.id))
+            dispatch(dequeue(single.item.id))
             setSingle(null)
           }}
         />

@@ -240,6 +240,20 @@ describe('SettingsPage', () => {
     expect(last.subtitleLines).toBe(5)
   })
 
+  it('pushes the subtitle tap choice to the account', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Settings' })
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Instant Persian' }))
+
+    await waitFor(async () => {
+      const saves = (await mutations()).filter((call) => call.method === 'PUT')
+      expect(saves).toHaveLength(1)
+    })
+    const saves = (await mutations()).filter((call) => call.method === 'PUT')
+    expect((saves[0]?.body as Settings).subtitleTap).toBe('persian')
+  })
+
   it('pushes the entry length choices to the account', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })
