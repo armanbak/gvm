@@ -6,6 +6,8 @@ interface YouTubePlayerProps {
   onTime: (time: number) => void
   /** Bump `nonce` to seek; the player jumps to `time`. */
   seekSignal: { time: number; nonce: number } | null
+  /** YouTube itself refused playback (blocked, embed-disabled, gone). */
+  onError?: () => void
 }
 
 interface YtPlayer {
@@ -22,7 +24,7 @@ declare global {
         options: {
           videoId: string
           playerVars?: Record<string, number | string>
-          events?: { onReady?: () => void }
+          events?: { onReady?: () => void; onError?: () => void }
         },
       ) => YtPlayer
     }
@@ -60,13 +62,15 @@ function loadIframeApi(): Promise<void> {
  * third-party code before consent), then the nocookie embed with YouTube's
  * own captions off — the app renders its own tappable subtitles instead.
  */
-export function YouTubePlayer({ videoId, onTime, seekSignal }: YouTubePlayerProps) {
+export function YouTubePlayer({ videoId, onTime, seekSignal, onError }: YouTubePlayerProps) {
   const [started, setStarted] = useState(false)
   const [failed, setFailed] = useState(false)
   const playerRef = useRef<YtPlayer | null>(null)
   const holderId = `yt-player-${videoId}`
   const onTimeRef = useRef(onTime)
   onTimeRef.current = onTime
+  const onErrorRef = useRef(onError)
+  onErrorRef.current = onError
 
   useEffect(() => {
     setStarted(false)
@@ -89,6 +93,11 @@ export function YouTubePlayer({ videoId, onTime, seekSignal }: YouTubePlayerProp
             rel: 0,
             playsinline: 1,
             host: 'https://www.youtube-nocookie.com',
+          },
+          events: {
+            onError: () => {
+              onErrorRef.current?.()
+            },
           },
         })
         playerRef.current = player

@@ -59,6 +59,8 @@ export default function WatchPage() {
     sectionIds: string[]
     sectionName?: string
   } | null>(null)
+  /** YouTube itself refused playback: show offline paths instead of a dead frame. */
+  const [playerFailed, setPlayerFailed] = useState(false)
   const [tab, setTab] = useState<'player' | 'videos'>('player')
   /** Library shelf of the playing video; null means ad-hoc (My Videos at save). */
   const [playing, setPlaying] = useState<{ groupId: string; categoryId: string } | null>(null)
@@ -72,6 +74,7 @@ export default function WatchPage() {
     setTime(0)
     setSeekSignal(null)
     setLookup(null)
+    setPlayerFailed(false)
   }, [source, activeVideoId])
 
   // Revoke uploaded file URLs when they are replaced.
@@ -463,11 +466,23 @@ export default function WatchPage() {
           {youtubeId && captionsQuery.data && !captionsQuery.error && (
             <>
               <div className="relative">
-                <YouTubePlayer
-                  videoId={youtubeId}
-                  onTime={setTime}
-                  seekSignal={seekSignal}
-                />
+                {playerFailed ? (
+                  <div className="card flex flex-col items-center gap-2 py-10 text-center">
+                    <p className="text-md font-semibold">This video will not play here.</p>
+                    <p className="text-sm text-muted">
+                      YouTube blocked playback — your network may filter it, or embedding
+                      is disabled. Your subtitles below still work, or upload the video
+                      with its subtitle file to watch it here.
+                    </p>
+                  </div>
+                ) : (
+                  <YouTubePlayer
+                    videoId={youtubeId}
+                    onTime={setTime}
+                    seekSignal={seekSignal}
+                    onError={() => setPlayerFailed(true)}
+                  />
+                )}
                 {cues && subtitleMode === 'overlay' && (
                   <SubtitleView
                     cues={cues}
