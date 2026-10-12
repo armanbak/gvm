@@ -10,6 +10,7 @@ export interface MeaningView {
   germanExplanation: string
   preposition: string | null
   prepositionCase: 'akkusativ' | 'dativ' | null
+  similarWords: { word: string; differenceFa: string }[]
   examples: { de: string }[]
 }
 
@@ -17,6 +18,7 @@ export interface MeaningView {
 export function storedMeanings(word: StoredWord): MeaningView[] {
   return word.meanings.map((meaning) => ({
     ...meaning,
+    similarWords: meaning.similarWords ?? [],
     examples: meaning.examples.map((example) => ({ de: example.german })),
   }))
 }
@@ -24,6 +26,7 @@ export function storedMeanings(word: StoredWord): MeaningView[] {
 export function aiMeanings(word: AiWord): MeaningView[] {
   return word.meanings.map((meaning) => ({
     ...meaning,
+    similarWords: meaning.similarWords ?? [],
     examples: meaning.examples.map((example) => ({ de: example.de })),
   }))
 }
@@ -135,6 +138,38 @@ function MeaningItem({ meaning, index, total, showPersian, lemma, onSetMain }: M
           ))}
         </ul>
       </div>
+
+      {meaning.similarWords.length > 0 && (
+        <div className="mt-3 rounded-control border border-border bg-surface px-3 py-2.5">
+          <div className="flex items-center gap-2">
+            <p className="muted-label">Don’t confuse with</p>
+            <span className={`${BADGE} bg-surface-2 text-muted`}>
+              {meaning.similarWords.length}
+            </span>
+          </div>
+          <ul className="mt-1 divide-y divide-border">
+            {meaning.similarWords.map((similar, similarIndex) => (
+              <li
+                key={`${index}-similar-${similarIndex}`}
+                className="min-w-0 py-2 first:pt-1.5 last:pb-0"
+              >
+                <p className="text-[15px] leading-[1.6] font-semibold">{similar.word}</p>
+                {persianVisible ? (
+                  <p
+                    dir="rtl"
+                    lang="fa"
+                    className="fa mt-0.5 text-right text-[13px] leading-[1.6] font-normal text-muted"
+                  >
+                    {similar.differenceFa}
+                  </p>
+                ) : (
+                  <p className="text-right text-sm text-muted italic">Persian hidden</p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </li>
   )
 }

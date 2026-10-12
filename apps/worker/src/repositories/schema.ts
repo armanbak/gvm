@@ -124,6 +124,7 @@ export const meanings = sqliteTable(
     germanExplanation: text('german_explanation').notNull(),
     preposition: text('preposition'),
     prepositionCase: text('preposition_case'),
+    similarWordsJson: text('similar_words_json').notNull().default('[]'),
     sortOrder: integer('sort_order').notNull().default(0),
     ...timestamps,
   },

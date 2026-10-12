@@ -56,7 +56,7 @@ export function AiJsonPanel() {
         Check it
       </button>
       <p className="text-sm text-muted">
-        Long lists break most models — about 10 words per paste works best, and words with
+        Long lists break most models — about 5 words per paste works best, and words with
         problems are skipped instead of rejecting everything.
       </p>
 

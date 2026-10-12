@@ -213,6 +213,10 @@ export function wordToEntry(word: Word): ExportEntry {
       germanExplanation: meaning.germanExplanation,
       preposition: meaning.preposition,
       prepositionCase: meaning.prepositionCase,
+      similarWords: meaning.similarWords.map((similar) => ({
+        word: similar.word,
+        differenceFa: similar.differenceFa,
+      })),
       examples: meaning.examples.map((example) => ({
         de: example.german,
       })),

@@ -28,6 +28,7 @@ function makeWord(index: number): StoredWord {
         preposition: null,
         prepositionCase: null,
         isMain: true,
+        similarWords: [],
         examples: [{ german: 'Ein Satz.' }, { german: 'Noch ein Satz.' }],
       },
     ],

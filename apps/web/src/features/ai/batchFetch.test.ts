@@ -31,6 +31,7 @@ const WORD = (lemma: string): AiWord => ({
       germanExplanation: 'Ein Testwort.',
       preposition: null,
       prepositionCase: null,
+      similarWords: [],
       examples: [{ de: 'Das ist ein Test.' }, { de: 'Noch ein Test.' }],
     },
   ],
@@ -71,8 +72,9 @@ describe('runBatches', () => {
     expect(outcome.found).toHaveLength(12)
     expect(outcome.missed).toEqual([])
     expect(outcome.failures).toEqual([])
-    expect(seen.map((call) => call.batchIndex)).toEqual([0, 1])
+    expect(seen.map((call) => call.batchIndex)).toEqual([0, 1, 2])
     expect(seen[0]?.keyOffset).toBe(seen[1]?.keyOffset)
+    expect(seen[1]?.keyOffset).toBe(seen[2]?.keyOffset)
     expect(typeof seen[0]?.keyOffset).toBe('number')
   })
 

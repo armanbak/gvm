@@ -73,6 +73,9 @@ function wordAsText(word: StoredWord): string {
     lines.push(`${index + 1}. ${meaning.germanExplanation}`)
     lines.push(`   ${meaning.persian}`)
     meaning.examples.forEach((example) => lines.push(`   - ${example.german}`))
+    ;(meaning.similarWords ?? []).forEach((similar) =>
+      lines.push(`   ~ ${similar.word} — ${similar.differenceFa}`),
+    )
   })
   return lines.join('\n')
 }

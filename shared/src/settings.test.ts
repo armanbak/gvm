@@ -35,4 +35,36 @@ describe('normalizeSettings', () => {
     expect(normalizeSettings({ wordsPerPage: 7 as never }).wordsPerPage).toBe(10)
     expect(normalizeSettings({ wordsPerPage: undefined }).wordsPerPage).toBe(10)
   })
+
+  it('caps batches larger than five back to the default', () => {
+    expect(normalizeSettings({ aiBatchSize: 10 }).aiBatchSize).toBe(5)
+    expect(normalizeSettings({ aiBatchSize: 3 }).aiBatchSize).toBe(3)
+  })
+
+  it('clamps the temperature into 0-1 and validates the thinking level', () => {
+    expect(normalizeSettings({ temperature: 0.3 }).temperature).toBe(0.3)
+    expect(normalizeSettings({ temperature: 2 }).temperature).toBe(1)
+    expect(normalizeSettings({ temperature: -1 }).temperature).toBe(0)
+    expect(normalizeSettings({}).temperature).toBe(0.2)
+    expect(normalizeSettings({ thinkingLevel: 'low' }).thinkingLevel).toBe('low')
+    expect(normalizeSettings({ thinkingLevel: 'deep' as never }).thinkingLevel).toBe('medium')
+  })
+
+  it('defaults to the detailed prompt and keeps the classic choice', () => {
+    expect(normalizeSettings({}).promptVersion).toBe('detailed')
+    expect(normalizeSettings({ promptVersion: 'classic' }).promptVersion).toBe('classic')
+    expect(normalizeSettings({ promptVersion: 'v3' as never }).promptVersion).toBe('detailed')
+  })
+
+  it('defaults entry lengths and falls back for unknown values', () => {
+    expect(normalizeSettings({}).examplesPerMeaning).toBe(3)
+    expect(normalizeSettings({}).exampleLength).toBe('medium')
+    expect(normalizeSettings({}).explanationSentences).toBe(2)
+    expect(normalizeSettings({ examplesPerMeaning: 4 }).examplesPerMeaning).toBe(4)
+    expect(normalizeSettings({ exampleLength: 'long' }).exampleLength).toBe('long')
+    expect(normalizeSettings({ explanationSentences: 1 }).explanationSentences).toBe(1)
+    expect(normalizeSettings({ examplesPerMeaning: 7 as never }).examplesPerMeaning).toBe(3)
+    expect(normalizeSettings({ exampleLength: 'huge' as never }).exampleLength).toBe('medium')
+    expect(normalizeSettings({ explanationSentences: 0 as never }).explanationSentences).toBe(2)
+  })
 })

@@ -61,7 +61,7 @@ function splitWords(value: string): string[] {
 function clampBatchSize(value: unknown): number {
   const size = typeof value === 'number' ? Math.round(value) : Number.NaN
   if (!Number.isFinite(size)) return 5
-  return Math.min(10, Math.max(1, size))
+  return Math.min(5, Math.max(1, size))
 }
 
 /**

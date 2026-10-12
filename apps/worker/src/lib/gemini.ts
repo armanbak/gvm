@@ -161,6 +161,15 @@ async function attemptGemini(
   const isReview = options.task === 'review_text'
   const isGrammar = options.task === 'explain_grammar'
   const isStructured = isReview || isGrammar
+  // Word tasks run cool and think a little: exact Persian choices need
+  // determinism plus room for nuance. Review and grammar keep the model
+  // defaults so examiner/tutor behaviour never shifts under a setting.
+  const isWordTask = !isReview && !isGrammar
+  const temperature =
+    typeof options.params.temperature === 'number' && Number.isFinite(options.params.temperature)
+      ? Math.min(1, Math.max(0, options.params.temperature))
+      : 0.2
+  const thinkingLevel = options.params.thinkingLevel ?? 'medium'
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), isStructured ? REVIEW_TIMEOUT_MS : TIMEOUT_MS)
   const fetchImpl = options.fetchImpl ?? fetch
@@ -171,7 +180,9 @@ async function attemptGemini(
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: systemPromptFor(options.task) }] },
+        systemInstruction: {
+          parts: [{ text: systemPromptFor(options.task, options.params.promptVersion ?? 'detailed') }],
+        },
         contents: buildContents(options.task, options.params),
         generationConfig: {
           responseMimeType: 'application/json',
@@ -180,6 +191,9 @@ async function attemptGemini(
             : isGrammar
               ? geminiSchemaFrom(aiGrammarResponseSchema)
               : geminiResponseSchema(),
+          ...(isWordTask
+            ? { temperature, thinkingConfig: { thinkingLevel } }
+            : {}),
         },
       }),
       signal: controller.signal,

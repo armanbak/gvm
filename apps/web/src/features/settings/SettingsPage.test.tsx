@@ -188,6 +188,98 @@ describe('SettingsPage', () => {
     expect((saves[0]?.body as Settings).wordsPerPage).toBe(-1)
   })
 
+  it('pushes the temperature and thinking choices to the account', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Settings' })
+
+    fireEvent.change(screen.getByLabelText('AI temperature'), {
+      target: { value: '0.5' },
+    })
+    fireEvent.click(screen.getByRole('radio', { name: 'High' }))
+
+    await waitFor(async () => {
+      const saves = (await mutations()).filter((call) => call.method === 'PUT')
+      expect(saves.length).toBeGreaterThanOrEqual(1)
+    })
+    const saves = (await mutations()).filter((call) => call.method === 'PUT')
+    const last = saves[saves.length - 1]?.body as Settings
+    expect(last.temperature).toBe(0.5)
+    expect(last.thinkingLevel).toBe('high')
+  })
+
+  it('pushes the prompt version choice to the account', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Settings' })
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Classic' }))
+
+    await waitFor(async () => {
+      const saves = (await mutations()).filter((call) => call.method === 'PUT')
+      expect(saves).toHaveLength(1)
+    })
+    const saves = (await mutations()).filter((call) => call.method === 'PUT')
+    expect((saves[0]?.body as Settings).promptVersion).toBe('classic')
+  })
+
+  it('pushes the entry length choices to the account', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Settings' })
+
+    fireEvent.change(screen.getByLabelText('Example length'), {
+      target: { value: 'short' },
+    })
+    fireEvent.change(screen.getByLabelText('Examples per meaning'), {
+      target: { value: '2' },
+    })
+
+    await waitFor(async () => {
+      const saves = (await mutations()).filter((call) => call.method === 'PUT')
+      expect(saves.length).toBeGreaterThanOrEqual(1)
+    })
+    const saves = (await mutations()).filter((call) => call.method === 'PUT')
+    const last = saves[saves.length - 1]?.body as Settings
+    expect(last.exampleLength).toBe('short')
+    expect(last.examplesPerMeaning).toBe(2)
+  })
+
+  it('hides the length options while the classic prompt is active', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Settings' })
+
+    expect(screen.getByLabelText('Examples per meaning')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: 'Classic' }))
+
+    await waitFor(() => {
+      expect(screen.queryByLabelText('Examples per meaning')).toBeNull()
+    })
+    expect(screen.queryByLabelText('Example length')).toBeNull()
+    expect(screen.queryByLabelText('Explanation length')).toBeNull()
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Detailed' }))
+    expect(await screen.findByLabelText('Examples per meaning')).toBeInTheDocument()
+    expect(screen.getByLabelText('Example length')).toBeInTheDocument()
+    expect(screen.getByLabelText('Explanation length')).toBeInTheDocument()
+  })
+
+  it('explains options in help dialogs instead of inline text', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Settings' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Help: AI temperature' }))
+    expect(await screen.findByText(/Lower is more exact/)).toBeInTheDocument()
+  })
+
+  it('opens toggle help without flipping the switch', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Settings' })
+
+    const toggle = screen.getByRole('switch', { name: 'Lock action button to bottom-right' })
+    expect(toggle).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'Help: Lock action button to bottom-right' }))
+    expect(await screen.findByText(/dragged anywhere/)).toBeInTheDocument()
+    expect(toggle).toHaveAttribute('aria-checked', 'true')
+  })
+
   it('hides delete behind the exact profile name', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })

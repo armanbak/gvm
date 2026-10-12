@@ -28,6 +28,11 @@ export const aiExampleSchema = z.object({
   de: z.string().min(1).max(300),
 })
 
+export const aiSimilarWordSchema = z.object({
+  word: z.string().trim().min(1).max(60),
+  differenceFa: z.string().trim().min(1).max(600),
+})
+
 export const aiMeaningSchema = z.object({
   isMain: z.boolean(),
   persian: z.string().min(1).max(300),
@@ -35,6 +40,7 @@ export const aiMeaningSchema = z.object({
   germanExplanation: z.string().min(1).max(600),
   preposition: z.string().max(30).nullable().default(null),
   prepositionCase: z.enum(PREPOSITION_CASES).nullable().default(null),
+  similarWords: z.array(aiSimilarWordSchema).max(3).default([]),
   examples: z.array(aiExampleSchema).min(2).max(8),
 })
 
@@ -256,6 +262,10 @@ export function aiWordToWord(ai: AiWord): Word {
       preposition: m.preposition || null,
       prepositionCase: m.prepositionCase || null,
       isMain: m.isMain,
+      similarWords: (m.similarWords ?? []).map((s) => ({
+        word: s.word.trim(),
+        differenceFa: s.differenceFa.trim(),
+      })),
       examples: m.examples.map((e) => ({ german: e.de })),
     })),
   })

@@ -211,6 +211,11 @@ export function entryMetaChips(entry: ExportEntry): string[] {
   }
   if (entry.cefrLevel) chips.push(entry.cefrLevel)
   if (entry.meanings.length > 1) chips.push(`${entry.meanings.length} meanings`)
+  const similarCount = entry.meanings.reduce(
+    (count, meaning) => count + (meaning.similarWords ?? []).length,
+    0,
+  )
+  if (similarCount > 0) chips.push(`${similarCount} similar`)
   return chips
 }
 

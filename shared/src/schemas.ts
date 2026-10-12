@@ -27,6 +27,13 @@ export const exampleSchema = z.object({
 })
 export type Example = z.infer<typeof exampleSchema>
 
+/** A confusable close word shown under a meaning as "don't confuse with". */
+export const similarWordSchema = z.object({
+  word: text(60),
+  differenceFa: text(600),
+})
+export type SimilarWord = z.infer<typeof similarWordSchema>
+
 export const meaningSchema = z
   .object({
     persian: text(300),
@@ -35,6 +42,7 @@ export const meaningSchema = z
     preposition: text(30).nullable(),
     prepositionCase: z.enum(PREPOSITION_CASES).nullable(),
     isMain: z.boolean(),
+    similarWords: z.array(similarWordSchema).max(3).default([]),
     examples: z.array(exampleSchema).min(2).max(8),
   })
   .superRefine((m, ctx) => {
@@ -226,7 +234,13 @@ export const settingsSchema = z.object({
   showQuickTheme: z.boolean().default(true),
   showQuickPersian: z.boolean().default(true),
   showQuickSignOut: z.boolean().default(true),
-  aiBatchSize: z.number().int().min(1).max(10).default(5),
+  aiBatchSize: z.number().int().min(1).max(5).default(5),
+  temperature: z.number().min(0).max(1).default(0.2),
+  thinkingLevel: z.enum(['low', 'medium', 'high']).default('medium'),
+  promptVersion: z.enum(['classic', 'detailed']).default('detailed'),
+  examplesPerMeaning: z.union([z.literal(2), z.literal(3), z.literal(4)]).default(3),
+  exampleLength: z.enum(['short', 'medium', 'long']).default('medium'),
+  explanationSentences: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(2),
   wordsPerPage: z.union([
     z.literal(10),
     z.literal(25),

@@ -48,7 +48,7 @@ export interface BatchRunnerOptions {
   isAborted?: () => boolean
 }
 
-const BATCH_SIZE = 10
+const BATCH_SIZE = 5
 /** Explicit, visible waits before giving up on rate-limited batches. */
 const MAX_BACKOFF_WAITS = 3
 const FALLBACK_WAIT_SECONDS = 20

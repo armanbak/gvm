@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { FileArrowUp, FileCsv } from '@phosphor-icons/react'
-import type { LemmaForm, ThemeChoice, WordsPerPage } from '@wortschatz/shared'
+import type { ExampleLength, LemmaForm, PromptVersion, ThemeChoice, ThinkingLevel, WordsPerPage } from '@wortschatz/shared'
 import { GEMINI_MODELS } from '@wortschatz/shared'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
+import { FieldHelp } from '../../components/ui/FieldHelp'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { SegmentedControl } from '../../components/ui/SegmentedControl'
 import { SelectField } from '../../components/ui/FormField'
@@ -11,7 +12,7 @@ import { Toggle } from '../../components/ui/Toggle'
 import { ExportDialog } from '../export/ExportDialog'
 import type { ExportFormat } from '../export/exportDownload'
 import { AccountSection } from './AccountSection'
-import { setAiBatchSize, setAskForProofread, setDefaultModel, setFabLocked, setFlexibleFields, setLemmaForm, setShowPersian, setShowQuickPersian, setShowQuickSignOut, setShowQuickTheme, setTheme, setWordsPerPage } from './settingsSlice'
+import { setAiBatchSize, setAskForProofread, setDefaultModel, setExampleLength, setExamplesPerMeaning, setExplanationSentences, setFabLocked, setFlexibleFields, setLemmaForm, setPromptVersion, setShowPersian, setShowQuickPersian, setShowQuickSignOut, setShowQuickTheme, setTemperature, setTheme, setThinkingLevel, setWordsPerPage } from './settingsSlice'
 
 const THEME_OPTIONS: { value: ThemeChoice; label: string }[] = [
   { value: 'light', label: 'Light' },
@@ -28,7 +29,45 @@ const LEMMA_FORM_OPTIONS: { value: LemmaForm; label: string }[] = [
 const BATCH_SIZE_OPTIONS = [
   { value: '3', label: '3 words (safest)' },
   { value: '5', label: '5 words' },
-  { value: '10', label: '10 words (fastest)' },
+]
+
+const EXAMPLE_COUNT_OPTIONS = [
+  { value: '2', label: '2 examples' },
+  { value: '3', label: '3 examples' },
+  { value: '4', label: '4 examples' },
+]
+
+const EXAMPLE_LENGTH_OPTIONS = [
+  { value: 'short', label: 'Short (8–12 words)' },
+  { value: 'medium', label: 'Medium (10–20 words)' },
+  { value: 'long', label: 'Long (15–30 words)' },
+]
+
+const EXPLANATION_OPTIONS = [
+  { value: '1', label: '1 sentence' },
+  { value: '2', label: '2 sentences' },
+  { value: '3', label: '3 sentences' },
+]
+
+const TEMPERATURE_OPTIONS = [
+  { value: '0', label: '0 (exact)' },
+  { value: '0.1', label: '0.1' },
+  { value: '0.2', label: '0.2 (precise)' },
+  { value: '0.3', label: '0.3' },
+  { value: '0.5', label: '0.5 (balanced)' },
+  { value: '0.7', label: '0.7' },
+  { value: '1', label: '1 (creative)' },
+]
+
+const THINKING_OPTIONS: { value: ThinkingLevel; label: string }[] = [
+  { value: 'low', label: 'Low' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'high', label: 'High' },
+]
+
+const PROMPT_OPTIONS: { value: PromptVersion; label: string }[] = [
+  { value: 'detailed', label: 'Detailed' },
+  { value: 'classic', label: 'Classic' },
 ]
 
 const WORDS_PER_PAGE_OPTIONS = [
@@ -43,6 +82,42 @@ const MODEL_OPTIONS = GEMINI_MODELS.map((model) => ({
   value: model.id,
   label: model.label,
 }))
+
+/**
+ * A switch with a "?" help dialog beside it. The help lives outside the
+ * switch button itself — a button inside a button is invalid HTML and would
+ * toggle the setting when the help is tapped.
+ */
+function ToggleRow({
+  label,
+  checked,
+  onChange,
+  children,
+}: {
+  label: string
+  checked: boolean
+  onChange: (checked: boolean) => void
+  children: ReactNode
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <FieldHelp label={label}>{children}</FieldHelp>
+      <div className="min-w-0 flex-1">
+        <Toggle label={label} checked={checked} onChange={onChange} />
+      </div>
+    </div>
+  )
+}
+
+/** A segmented row label with its "?" help dialog inline. */
+function RowLabel({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <FieldHelp label={label}>{children}</FieldHelp>
+      <span className="text-md">{label}</span>
+    </span>
+  )
+}
 
 /** User preferences: appearance, Persian visibility, AI defaults and account. */
 export default function SettingsPage() {
@@ -80,15 +155,16 @@ export default function SettingsPage() {
             />
           </div>
           <div className="mt-3">
-            <Toggle
+            <ToggleRow
               label="Lock action button to bottom-right"
               checked={settings.fabLocked}
               onChange={(checked) => dispatch(setFabLocked(checked))}
-            />
-            <p className="mt-1 text-sm text-muted">
-              When off, the library + button can be dragged anywhere like an accessibility
-              shortcut.
-            </p>
+            >
+              <p>
+                When off, the library + button can be dragged anywhere like an
+                accessibility shortcut.
+              </p>
+            </ToggleRow>
           </div>
         </section>
 
@@ -104,10 +180,6 @@ export default function SettingsPage() {
               dispatch(setWordsPerPage(value === 'all' ? -1 : (Number(value) as WordsPerPage)))
             }
           />
-          <p className="mt-1 text-sm text-muted">
-            How many words load at once in the library. All words loads everything, which
-            can be slow for big libraries.
-          </p>
         </section>
 
         <section className="card" aria-labelledby="settings-ai">
@@ -126,11 +198,99 @@ export default function SettingsPage() {
               value={String(settings.aiBatchSize)}
               options={BATCH_SIZE_OPTIONS}
               onChange={(value) => dispatch(setAiBatchSize(Number(value)))}
+              help={
+                <FieldHelp label="Words per AI request">
+                  <p>
+                    Fewer words per request means fewer cut-off answers. Invalid retries
+                    always go one by one.
+                  </p>
+                </FieldHelp>
+              }
             />
-            <p className="mt-1 text-sm text-muted">
-              Fewer words per request means fewer cut-off answers. Invalid retries always
-              go one by one.
-            </p>
+          </div>
+          {settings.promptVersion === 'detailed' && (
+            <>
+              <div className="mt-3">
+                <SelectField
+                  label="Examples per meaning"
+                  value={String(settings.examplesPerMeaning)}
+                  options={EXAMPLE_COUNT_OPTIONS}
+                  onChange={(value) =>
+                    dispatch(setExamplesPerMeaning(Number(value) as 2 | 3 | 4))
+                  }
+                />
+              </div>
+              <div className="mt-3">
+                <SelectField
+                  label="Example length"
+                  value={settings.exampleLength}
+                  options={EXAMPLE_LENGTH_OPTIONS}
+                  onChange={(value) =>
+                    dispatch(setExampleLength(value as ExampleLength))
+                  }
+                />
+              </div>
+              <div className="mt-3">
+                <SelectField
+                  label="Explanation length"
+                  value={String(settings.explanationSentences)}
+                  options={EXPLANATION_OPTIONS}
+                  onChange={(value) =>
+                    dispatch(setExplanationSentences(Number(value) as 1 | 2 | 3))
+                  }
+                />
+              </div>
+            </>
+          )}
+          <div className="mt-3">
+            <SelectField
+              label="AI temperature"
+              value={String(settings.temperature)}
+              options={TEMPERATURE_OPTIONS}
+              onChange={(value) => dispatch(setTemperature(Number(value)))}
+              help={
+                <FieldHelp label="AI temperature">
+                  <p>
+                    Lower is more exact — best for Persian meanings. Higher is more
+                    creative. Applies to word generation.
+                  </p>
+                </FieldHelp>
+              }
+            />
+          </div>
+          <div className="mt-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <RowLabel label="AI thinking">
+                <p>
+                  How hard the model thinks before writing entries. Higher is better for
+                  Persian nuance but slower. Applies to word generation.
+                </p>
+              </RowLabel>
+              <SegmentedControl
+                name="thinking-level"
+                label="AI thinking"
+                options={THINKING_OPTIONS}
+                value={settings.thinkingLevel}
+                onChange={(value) => dispatch(setThinkingLevel(value))}
+              />
+            </div>
+          </div>
+          <div className="mt-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <RowLabel label="Prompt version">
+                <p>
+                  Detailed writes longer entries with “Don’t confuse with” notes. Classic
+                  is the shorter previous prompt.
+                </p>
+              </RowLabel>
+              <SegmentedControl
+                name="prompt-version"
+                label="Prompt version"
+                options={PROMPT_OPTIONS}
+                value={settings.promptVersion}
+                onChange={(value) => dispatch(setPromptVersion(value))}
+              />
+            </div>
           </div>
           <div className="mt-3">
             <Toggle
@@ -141,7 +301,13 @@ export default function SettingsPage() {
           </div>
           <div className="mt-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="text-md">Word form from AI</span>
+              <RowLabel label="Word form from AI">
+                <p>
+                  As typed keeps “ging” as “ging”; infinitive turns conjugated verbs into
+                  “gehen”; base form also strips nouns and adjectives down to their base
+                  form.
+                </p>
+              </RowLabel>
               <SegmentedControl
                 name="lemma-form"
                 label="Word form from AI"
@@ -150,21 +316,18 @@ export default function SettingsPage() {
                 onChange={(value) => dispatch(setLemmaForm(value))}
               />
             </div>
-            <p className="mt-1 text-sm text-muted">
-              As typed keeps “ging” as “ging”; infinitive turns conjugated verbs into “gehen”;
-              base form also strips nouns and adjectives down to their base form.
-            </p>
           </div>
           <div className="mt-3">
-            <Toggle
+            <ToggleRow
               label="Accept empty fields from AI"
               checked={settings.flexibleFields}
               onChange={(checked) => dispatch(setFlexibleFields(checked))}
-            />
-            <p className="mt-1 text-sm text-muted">
-              When on, words with fields that do not exist — like an adjective without
-              a superlative — are kept instead of rejected.
-            </p>
+            >
+              <p>
+                When on, words with fields that do not exist — like an adjective without
+                a superlative — are kept instead of rejected.
+              </p>
+            </ToggleRow>
           </div>
         </section>
 
@@ -172,9 +335,6 @@ export default function SettingsPage() {
           <h2 id="settings-quick" className="muted-label mb-3">
             Quick access
           </h2>
-          <p className="mb-3 text-sm text-muted">
-            Choose what the gear menu in each page header shows.
-          </p>
           <div className="space-y-3">
             <Toggle
               label="Theme switch in quick menu"

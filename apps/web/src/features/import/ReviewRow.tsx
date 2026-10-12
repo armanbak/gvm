@@ -186,6 +186,11 @@ export function ReviewRowItem({ row, onSelected, onChoice, onEntry, onEdit }: Re
                         {meaning.persianNote}
                       </span>
                     )}
+                    {(meaning.similarWords ?? []).length > 0 && (
+                      <span className="block text-muted">
+                        ≠ {(meaning.similarWords ?? []).map((similar) => similar.word).join(', ')}
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>

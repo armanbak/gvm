@@ -31,6 +31,7 @@ function noun(lemma: string, article: 'der' | 'die' | 'das' = 'der'): StoredWord
         preposition: null,
         prepositionCase: null,
         isMain: true,
+        similarWords: [],
         examples: [
           { german: 'Ich warte am Bahnhof.' },
           { german: 'Der Bahnhof ist nah.' },
@@ -110,6 +111,7 @@ describe('parseImportInput', () => {
             isMain: true,
             persian: 'ایستگاه',
             germanExplanation: 'Wo Züge halten.',
+            similarWords: [],
             examples: [
               { de: 'a' },
               { de: 'c' },

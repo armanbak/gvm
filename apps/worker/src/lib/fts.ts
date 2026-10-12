@@ -10,10 +10,15 @@ export interface FtsText {
 
 /** Flattens a word into the four searchable columns the FTS index carries. */
 export function buildFtsText(word: Word): FtsText {
+  const similarOf = (m: Word['meanings'][number]) => m.similarWords ?? []
   return {
     lemma: word.lemma,
-    persian: word.meanings.map((m) => m.persian).join(' '),
-    german: word.meanings.map((m) => m.germanExplanation).join(' '),
+    persian: word.meanings
+      .flatMap((m) => [m.persian, ...similarOf(m).map((s) => s.differenceFa)])
+      .join(' '),
+    german: word.meanings
+      .flatMap((m) => [m.germanExplanation, ...similarOf(m).map((s) => s.word)])
+      .join(' '),
     examples: word.meanings
       .flatMap((m) => m.examples)
       .map((e) => e.german)

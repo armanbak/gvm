@@ -235,6 +235,7 @@ describe('ReviewScreen', () => {
               germanExplanation: 'Ein Gebäude zum Wohnen.',
               preposition: null,
               prepositionCase: null,
+              similarWords: [],
               examples: [{ de: 'Das Haus ist groß.' }, { de: 'Wir kaufen ein Haus.' }],
             },
           ],

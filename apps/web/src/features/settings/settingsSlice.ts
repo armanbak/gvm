@@ -2,9 +2,12 @@ import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
 import {
   DEFAULT_SETTINGS,
   normalizeSettings,
+  type ExampleLength,
   type LemmaForm,
+  type PromptVersion,
   type Settings,
   type ThemeChoice,
+  type ThinkingLevel,
   type WordsPerPage,
 } from '@wortschatz/shared/settings'
 
@@ -61,7 +64,28 @@ const settingsSlice = createSlice({
     },
     setAiBatchSize(state, action: PayloadAction<number>) {
       const size = Math.round(action.payload)
-      if (Number.isFinite(size)) state.aiBatchSize = Math.min(10, Math.max(1, size))
+      if (Number.isFinite(size)) state.aiBatchSize = Math.min(5, Math.max(1, size))
+    },
+    setTemperature(state, action: PayloadAction<number>) {
+      const value = action.payload
+      if (typeof value === 'number' && Number.isFinite(value)) {
+        state.temperature = Math.min(1, Math.max(0, Math.round(value * 100) / 100))
+      }
+    },
+    setThinkingLevel(state, action: PayloadAction<ThinkingLevel>) {
+      state.thinkingLevel = action.payload
+    },
+    setPromptVersion(state, action: PayloadAction<PromptVersion>) {
+      state.promptVersion = action.payload
+    },
+    setExamplesPerMeaning(state, action: PayloadAction<2 | 3 | 4>) {
+      state.examplesPerMeaning = action.payload
+    },
+    setExampleLength(state, action: PayloadAction<ExampleLength>) {
+      state.exampleLength = action.payload
+    },
+    setExplanationSentences(state, action: PayloadAction<1 | 2 | 3>) {
+      state.explanationSentences = action.payload
     },
     setWordsPerPage(state, action: PayloadAction<WordsPerPage>) {
       state.wordsPerPage = action.payload
@@ -70,13 +94,13 @@ const settingsSlice = createSlice({
       // Server payloads from older versions may miss newer keys.
       const merged = normalizeSettings(action.payload)
       if (!Number.isFinite(merged.aiBatchSize)) merged.aiBatchSize = DEFAULT_SETTINGS.aiBatchSize
-      else merged.aiBatchSize = Math.min(10, Math.max(1, Math.round(merged.aiBatchSize)))
+      else merged.aiBatchSize = Math.min(5, Math.max(1, Math.round(merged.aiBatchSize)))
       return merged
     },
   },
 })
 
-export const { setTheme, setShowPersian, setDefaultModel, setAskForProofread, setLemmaForm, setFlexibleFields, setFabLocked, setShowQuickTheme, setShowQuickPersian, setShowQuickSignOut, setAiBatchSize, setWordsPerPage, replaceSettings } =
+export const { setTheme, setShowPersian, setDefaultModel, setAskForProofread, setLemmaForm, setFlexibleFields, setFabLocked, setShowQuickTheme, setShowQuickPersian, setShowQuickSignOut, setAiBatchSize, setTemperature, setThinkingLevel, setPromptVersion, setExamplesPerMeaning, setExampleLength, setExplanationSentences, setWordsPerPage, replaceSettings } =
   settingsSlice.actions
 export const settingsReducer = settingsSlice.reducer
 

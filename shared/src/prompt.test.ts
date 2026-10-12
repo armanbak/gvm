@@ -3,33 +3,42 @@ import { aiRequestSchema, aiWordSchema } from './ai'
 import { aiReviewResponseSchema } from './aiReview'
 import {
   BASE_FORM_RULE,
+  CLASSIC_SYSTEM_PROMPT,
   FLEXIBILITY_RULE,
   INFINITIVE_RULE,
   REVIEW_SYSTEM_PROMPT,
   STRICT_INPUT_RULE,
   SYSTEM_PROMPT,
+  fullPrompt,
+  systemPromptFor,
   taskBlock,
 } from './prompt'
 
 describe('system prompt', () => {
-  it('caps answers at ten words and forbids truncation', () => {
-    expect(SYSTEM_PROMPT).toContain('at most 10 words')
+  it('caps answers at five words and forbids truncation', () => {
+    expect(SYSTEM_PROMPT).toContain('at most 5 words')
     expect(SYSTEM_PROMPT).toContain('Never truncate the JSON')
   })
 
-  it('shows a full noun example that validates against the word schema', () => {
-    expect(SYSTEM_PROMPT).toContain('FULL EXAMPLE')
+  it('shows full noun and verb examples that validate against the word schema', () => {
+    expect(SYSTEM_PROMPT).toContain('FULL EXAMPLE 1')
+    expect(SYSTEM_PROMPT).toContain('FULL EXAMPLE 2')
     expect(SYSTEM_PROMPT).toContain('REQUIRED FIELDS')
-    const exampleMarker = SYSTEM_PROMPT.indexOf('FULL EXAMPLE')
-    const afterMarker = SYSTEM_PROMPT.slice(exampleMarker)
-    const docStart = afterMarker.indexOf('{')
-    const selfCheck = afterMarker.indexOf('SELF-CHECK BEFORE ANSWERING')
-    const docEnd = afterMarker.slice(0, selfCheck).lastIndexOf('}')
-    const parsed = JSON.parse(afterMarker.slice(docStart, docEnd + 1)) as {
-      words: unknown[]
+    for (const marker of ['FULL EXAMPLE 1', 'FULL EXAMPLE 2']) {
+      const exampleMarker = SYSTEM_PROMPT.indexOf(marker)
+      const afterMarker = SYSTEM_PROMPT.slice(exampleMarker)
+      const docStart = afterMarker.indexOf('{')
+      const selfCheck = afterMarker.indexOf('SELF-CHECK BEFORE ANSWERING')
+      // The next example (or the self-check) ends this document.
+      const nextMarker = afterMarker.indexOf('FULL EXAMPLE', 1)
+      const docLimit = nextMarker === -1 || nextMarker > selfCheck ? selfCheck : nextMarker
+      const docEnd = afterMarker.slice(0, docLimit).lastIndexOf('}')
+      const parsed = JSON.parse(afterMarker.slice(docStart, docEnd + 1)) as {
+        words: unknown[]
+      }
+      expect(parsed.words).toHaveLength(1)
+      expect(aiWordSchema.safeParse(parsed.words[0]).success).toBe(true)
     }
-    expect(parsed.words).toHaveLength(1)
-    expect(aiWordSchema.safeParse(parsed.words[0]).success).toBe(true)
   })
 
   it('forbids text outside the JSON document', () => {
@@ -38,6 +47,54 @@ describe('system prompt', () => {
       SYSTEM_PROMPT.includes('never emit words outside JSON') ||
         SYSTEM_PROMPT.includes('Never write the remaining words'),
     ).toBe(true)
+  })
+
+  it('switches between the detailed and classic prompts', () => {
+    expect(CLASSIC_SYSTEM_PROMPT).toContain('at most 10 words')
+    expect(CLASSIC_SYSTEM_PROMPT).not.toContain('similarWords')
+    expect(systemPromptFor('generate')).toBe(SYSTEM_PROMPT)
+    expect(systemPromptFor('generate', 'detailed')).toBe(SYSTEM_PROMPT)
+    expect(systemPromptFor('generate', 'classic')).toBe(CLASSIC_SYSTEM_PROMPT)
+    expect(systemPromptFor('review_text', 'classic')).toBe(REVIEW_SYSTEM_PROMPT)
+    expect(fullPrompt('generate', { words: ['Haus'] })).toContain('at most 5 words')
+    expect(fullPrompt('generate', { words: ['Haus'], promptVersion: 'classic' })).toContain(
+      'at most 10 words',
+    )
+  })
+
+  it('leaves lengths at their defaults unless the reader changes them', () => {
+    expect(taskBlock('generate', { words: ['Haus'] })).not.toContain('LENGTH OVERRIDES')
+    expect(
+      taskBlock('generate', {
+        words: ['Haus'],
+        examplesPerMeaning: 3,
+        exampleLength: 'medium',
+        explanationSentences: 2,
+      }),
+    ).not.toContain('LENGTH OVERRIDES')
+  })
+
+  it('overrides entry lengths for word tasks only', () => {
+    const block = taskBlock('generate', {
+      words: ['Haus'],
+      examplesPerMeaning: 2,
+      exampleLength: 'short',
+      explanationSentences: 1,
+    })
+    expect(block).toContain('LENGTH OVERRIDES')
+    expect(block).toContain('exactly 2 examples per meaning')
+    expect(block).toContain('8-12 words')
+    expect(block).toContain('1 short sentence')
+    expect(
+      taskBlock('generate', {
+        words: ['Haus'],
+        promptVersion: 'classic',
+        examplesPerMeaning: 2,
+      }),
+    ).not.toContain('LENGTH OVERRIDES')
+    expect(
+      taskBlock('review_text', { text: 'Hallo', examplesPerMeaning: 2 }),
+    ).not.toContain('LENGTH OVERRIDES')
   })
 })
 

@@ -25,7 +25,7 @@ const MAX_WORDS = 200
 function clampBatchSize(value: unknown): number {
   const size = typeof value === 'number' ? Math.round(value) : Number.NaN
   if (!Number.isFinite(size)) return 5
-  return Math.min(10, Math.max(1, size))
+  return Math.min(5, Math.max(1, size))
 }
 
 const MODEL_OPTIONS = GEMINI_MODELS.map((model) => ({ value: model.id, label: model.label }))

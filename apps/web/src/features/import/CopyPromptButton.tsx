@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, ClipboardText } from '@phosphor-icons/react'
-import { fullPrompt, type LemmaForm } from '@wortschatz/shared'
+import { fullPrompt, type ExampleLength, type LemmaForm, type PromptVersion } from '@wortschatz/shared'
 import { useAppSelector } from '../../app/hooks'
 import { Toast } from '../../components/ui/Toast'
 import { copyText } from './copyText'
@@ -9,12 +9,19 @@ import { PromptPreviewDialog } from './PromptPreviewDialog'
 /** The words slot every model understands; the reader swaps in their own list. */
 export const PROMPT_PLACEHOLDER = '{{PASTE YOUR WORDS HERE}}'
 
-/** Manual prompt text; follows the reader's lemma-form and flexibility preferences. */
-export function aiPromptText(lemmaForm: LemmaForm, flexibleFields: boolean): string {
+/** Manual prompt text; follows the reader's AI preferences. */
+export function aiPromptText(
+  lemmaForm: LemmaForm,
+  flexibleFields: boolean,
+  promptVersion: PromptVersion = 'detailed',
+  lengths: { examplesPerMeaning?: number; exampleLength?: ExampleLength; explanationSentences?: number } = {},
+): string {
   return fullPrompt('generate', {
     words: [PROMPT_PLACEHOLDER],
     lemmaForm,
     flexibleFields,
+    promptVersion,
+    ...lengths,
   })
 }
 
@@ -24,7 +31,15 @@ export const AI_PROMPT = aiPromptText('input', false)
 export function CopyPromptButton() {
   const lemmaForm = useAppSelector((state) => state.settings.lemmaForm)
   const flexibleFields = useAppSelector((state) => state.settings.flexibleFields)
-  const promptText = aiPromptText(lemmaForm, flexibleFields)
+  const promptVersion = useAppSelector((state) => state.settings.promptVersion)
+  const examplesPerMeaning = useAppSelector((state) => state.settings.examplesPerMeaning)
+  const exampleLength = useAppSelector((state) => state.settings.exampleLength)
+  const explanationSentences = useAppSelector((state) => state.settings.explanationSentences)
+  const promptText = aiPromptText(lemmaForm, flexibleFields, promptVersion, {
+    examplesPerMeaning,
+    exampleLength,
+    explanationSentences,
+  })
   const [copied, setCopied] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const [preview, setPreview] = useState(false)
