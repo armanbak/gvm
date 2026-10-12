@@ -138,9 +138,7 @@ export default function SettingsPage() {
             Appearance
           </h2>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <RowLabel label="Theme">
-              <p>System follows your device’s light/dark mode. Light and Dark force it.</p>
-            </RowLabel>
+            <span className="text-md">Theme</span>
             <SegmentedControl
               name="theme"
               label="Theme"
@@ -150,16 +148,11 @@ export default function SettingsPage() {
             />
           </div>
           <div className="mt-3">
-            <ToggleRow
+            <Toggle
               label="Show Persian text"
               checked={settings.showPersian}
               onChange={(checked) => dispatch(setShowPersian(checked))}
-            >
-              <p>
-                Hides Persian text on word cards and meanings. Reveal it per meaning with
-                the eye button.
-              </p>
-            </ToggleRow>
+            />
           </div>
           <div className="mt-3">
             <ToggleRow
@@ -186,14 +179,6 @@ export default function SettingsPage() {
             onChange={(value) =>
               dispatch(setWordsPerPage(value === 'all' ? -1 : (Number(value) as WordsPerPage)))
             }
-            help={
-              <FieldHelp label="Words per page">
-                <p>
-                  How many words load at once in the library. All words loads everything,
-                  which can be slow for big libraries.
-                </p>
-              </FieldHelp>
-            }
           />
         </section>
 
@@ -206,14 +191,6 @@ export default function SettingsPage() {
             value={settings.defaultModel}
             options={MODEL_OPTIONS}
             onChange={(value) => dispatch(setDefaultModel(value))}
-            help={
-              <FieldHelp label="Default model">
-                <p>
-                  The model used for every AI request: adding words, regenerating,
-                  derivations and proofreading.
-                </p>
-              </FieldHelp>
-            }
           />
           <div className="mt-3">
             <SelectField
@@ -241,14 +218,6 @@ export default function SettingsPage() {
                   onChange={(value) =>
                     dispatch(setExamplesPerMeaning(Number(value) as 2 | 3 | 4))
                   }
-                  help={
-                    <FieldHelp label="Examples per meaning">
-                      <p>
-                        How many example sentences the AI writes for each meaning. More
-                        examples teach better but use more words per request.
-                      </p>
-                    </FieldHelp>
-                  }
                 />
               </div>
               <div className="mt-3">
@@ -259,14 +228,6 @@ export default function SettingsPage() {
                   onChange={(value) =>
                     dispatch(setExampleLength(value as ExampleLength))
                   }
-                  help={
-                    <FieldHelp label="Example length">
-                      <p>
-                        How long each example sentence should be. Longer examples carry more
-                        context but use more words per request.
-                      </p>
-                    </FieldHelp>
-                  }
                 />
               </div>
               <div className="mt-3">
@@ -276,14 +237,6 @@ export default function SettingsPage() {
                   options={EXPLANATION_OPTIONS}
                   onChange={(value) =>
                     dispatch(setExplanationSentences(Number(value) as 1 | 2 | 3))
-                  }
-                  help={
-                    <FieldHelp label="Explanation length">
-                      <p>
-                        How many sentences the AI writes to explain each meaning in German.
-                        Applies to the detailed prompt.
-                      </p>
-                    </FieldHelp>
                   }
                 />
               </div>
@@ -340,13 +293,11 @@ export default function SettingsPage() {
             </div>
           </div>
           <div className="mt-3">
-            <ToggleRow
+            <Toggle
               label="Ask Gemini to proofread what I write"
               checked={settings.askForProofread}
               onChange={(checked) => dispatch(setAskForProofread(checked))}
-            >
-              <p>Asks Gemini to proofread what you write.</p>
-            </ToggleRow>
+            />
           </div>
           <div className="mt-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -385,27 +336,21 @@ export default function SettingsPage() {
             Quick access
           </h2>
           <div className="space-y-3">
-            <ToggleRow
+            <Toggle
               label="Theme switch in quick menu"
               checked={settings.showQuickTheme}
               onChange={(checked) => dispatch(setShowQuickTheme(checked))}
-            >
-              <p>Shows a theme switch in the gear menu in each page header.</p>
-            </ToggleRow>
-            <ToggleRow
+            />
+            <Toggle
               label="Persian toggle in quick menu"
               checked={settings.showQuickPersian}
               onChange={(checked) => dispatch(setShowQuickPersian(checked))}
-            >
-              <p>Shows a Persian-text toggle in the gear menu in each page header.</p>
-            </ToggleRow>
-            <ToggleRow
+            />
+            <Toggle
               label="Sign out in quick menu"
               checked={settings.showQuickSignOut}
               onChange={(checked) => dispatch(setShowQuickSignOut(checked))}
-            >
-              <p>Shows sign out in the gear menu in each page header.</p>
-            </ToggleRow>
+            />
           </div>
         </section>
 

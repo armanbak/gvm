@@ -273,10 +273,10 @@ describe('SettingsPage', () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })
 
-    const toggle = screen.getByRole('switch', { name: 'Show Persian text' })
+    const toggle = screen.getByRole('switch', { name: 'Lock action button to bottom-right' })
     expect(toggle).toHaveAttribute('aria-checked', 'true')
-    fireEvent.click(screen.getByRole('button', { name: 'Help: Show Persian text' }))
-    expect(await screen.findByText(/Reveal it per meaning/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Help: Lock action button to bottom-right' }))
+    expect(await screen.findByText(/dragged anywhere/)).toBeInTheDocument()
     expect(toggle).toHaveAttribute('aria-checked', 'true')
   })
 
