@@ -4,7 +4,7 @@ import { Link as LinkIcon, UploadSimple } from '@phosphor-icons/react'
 import type { CaptionCue, LibraryVideo } from '@wortschatz/shared'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
 import { PageHeader } from '../../components/ui/PageHeader'
-import { TextField } from '../../components/ui/FormField'
+import { TextArea, TextField } from '../../components/ui/FormField'
 import { Spinner } from '../../components/ui/Spinner'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { parseSubtitleFile, parseVideoLink } from '../../lib/captions'
@@ -21,7 +21,7 @@ import { enqueue } from './queueSlice'
 type Source =
   | { kind: 'none' }
   | { kind: 'youtube'; videoId: string }
-  | { kind: 'upload'; name: string; videoUrl: string; cues: CaptionCue[] }
+  | { kind: 'upload'; name: string; videoUrl: string | null; cues: CaptionCue[] }
 
 /** FileReader text read: works in every browser and in jsdom, unlike Blob.text(). */
 function readUploadText(file: File): Promise<string> {
@@ -49,6 +49,8 @@ export default function WatchPage() {
   const pendingVideoRef = useRef<{ file: File; url: string } | null>(null)
   const [pendingVideoName, setPendingVideoName] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
+  const [pasting, setPasting] = useState(false)
+  const [pastedText, setPastedText] = useState('')
   const [time, setTime] = useState(0)
   const [seekSignal, setSeekSignal] = useState<{ time: number; nonce: number } | null>(null)
   const [lookup, setLookup] = useState<{
@@ -76,6 +78,7 @@ export default function WatchPage() {
   useEffect(() => {
     if (source.kind !== 'upload') return
     const { videoUrl } = source
+    if (!videoUrl) return
     return () => {
       if (videoUrl.startsWith('blob:')) URL.revokeObjectURL(videoUrl)
     }
@@ -113,6 +116,25 @@ export default function WatchPage() {
     }
   }
 
+  /** Pasted subtitles for a video YouTube keeps locked: study without a player. */
+  function loadPasted(): void {
+    try {
+      const cues = parseSubtitleFile(pastedText)
+      if (source.kind === 'upload' && source.videoUrl?.startsWith('blob:')) {
+        URL.revokeObjectURL(source.videoUrl)
+      }
+      setSource({ kind: 'upload', name: 'Pasted subtitles', videoUrl: null, cues })
+      setPlaying(null)
+      setPlaylistId(null)
+      setActiveVideoId(null)
+      setPasting(false)
+      setPastedText('')
+      setProblem(null)
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : 'Those subtitles could not be read.')
+    }
+  }
+
   function loadUpload(subtitleFile: File | null): void {
     const pendingVideo = pendingVideoRef.current
     if (!pendingVideo) {
@@ -131,7 +153,7 @@ export default function WatchPage() {
     void readUploadText(subtitleFile)
       .then((text) => {
         const cues = parseSubtitleFile(text)
-        if (source.kind === 'upload' && source.videoUrl.startsWith('blob:')) {
+        if (source.kind === 'upload' && source.videoUrl?.startsWith('blob:')) {
           URL.revokeObjectURL(source.videoUrl)
         }
         setSource({ kind: 'upload', name: video.file.name, videoUrl: video.url, cues })
@@ -364,16 +386,50 @@ export default function WatchPage() {
               <p className="mt-1 text-base text-muted">
                 {captionsError || 'The video may be private or have no German subtitles.'}
               </p>
+              <div className="mt-3 border-t border-border pt-3">
+                <button
+                  type="button"
+                  className="btn btn-ghost min-h-9 px-2 text-sm"
+                  aria-expanded={pasting}
+                  onClick={() => {
+                    setPasting((value) => !value)
+                    setProblem(null)
+                  }}
+                >
+                  {pasting ? 'Hide subtitle paste' : 'Paste subtitles instead'}
+                </button>
+                {pasting && (
+                  <div className="mt-2 space-y-2">
+                    <TextArea
+                      label="Subtitles (.vtt or .srt text)"
+                      rows={6}
+                      value={pastedText}
+                      placeholder="WEBVTT&#10;&#10;00:00:01.000 --> 00:00:03.000&#10;Hallo Welt"
+                      onChange={setPastedText}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-primary w-full"
+                      disabled={!pastedText.trim()}
+                      onClick={loadPasted}
+                    >
+                      Use pasted subtitles
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           )}
           {source.kind === 'upload' && (
             <>
               <div className="relative">
-                <UploadPlayer
-                  src={source.videoUrl}
-                  onTime={setTime}
-                  seekSignal={seekSignal}
-                />
+                {source.videoUrl && (
+                  <UploadPlayer
+                    src={source.videoUrl}
+                    onTime={setTime}
+                    seekSignal={seekSignal}
+                  />
+                )}
                 {subtitleMode === 'overlay' && (
                   <SubtitleView
                     cues={cues ?? []}
@@ -389,7 +445,7 @@ export default function WatchPage() {
                 )}
               </div>
               <h2 className="mt-3 text-lg font-bold">{title}</h2>
-              {subtitleMode === 'lines' && cues && (
+              {(subtitleMode === 'lines' || !source.videoUrl) && cues && (
                 <SubtitleView
                   cues={cues}
                   time={time}

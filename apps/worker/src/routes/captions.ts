@@ -75,8 +75,8 @@ function captionsError(error: unknown): HttpError {
   if (message === 'bot-check') {
     return new HttpError(
       502,
-      'bad_gateway',
-      'YouTube asked our servers for a sign-in check, so the subtitles stayed locked. Try again later, or upload the video with its subtitle file.',
+      'bot_check',
+      'YouTube asked our servers for a sign-in check, so the subtitles stayed locked. Try again later, or paste the subtitles below.',
     )
   }
   if (message.startsWith('no-german:')) {

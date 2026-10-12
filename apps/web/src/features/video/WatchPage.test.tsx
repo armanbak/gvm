@@ -101,6 +101,31 @@ describe('WatchPage', () => {
     expect(await screen.findByRole('heading', { name: 'Deutsch lernen' })).toBeInTheDocument()
   })
 
+  it('falls back to pasted subtitles when fetching fails', async () => {
+    fetchMock.mockImplementation(async (input) => {
+      const url = requestUrl(input)
+      if (url.includes('/api/captions/')) {
+        return jsonResponse({ error: 'YouTube asked our servers for a sign-in check.', code: 'bot_check' }, 502)
+      }
+      return jsonResponse({})
+    })
+    renderPage()
+
+    fireEvent.change(screen.getByLabelText('YouTube link'), {
+      target: { value: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Load video' }))
+
+    expect(await screen.findByText('The subtitles could not be loaded.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Paste subtitles instead' }))
+    fireEvent.change(screen.getByLabelText('Subtitles (.vtt or .srt text)'), {
+      target: { value: 'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHallo Welt' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Use pasted subtitles' }))
+
+    expect(await screen.findByRole('heading', { name: 'Pasted subtitles' })).toBeInTheDocument()
+  })
+
   it('needs a subtitle file next to the uploaded video', () => {
     renderPage()
 

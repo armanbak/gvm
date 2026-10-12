@@ -150,8 +150,7 @@ describe('fetchTrackList', () => {
     expect(JSON.stringify(bodies[1])).toContain('TOKEN-ABC')
   })
 
-  it('falls back to the embed page token when the refusal has none', async () => {
-    const fetched: string[] = []
+  it('falls back to the embed page token when the refusal has none', async () => {    const fetched: string[] = []
     const fetchImpl = vi.fn(async (url: string | URL | Request) => {
       const href = String(url)
       fetched.push(href)
@@ -191,6 +190,27 @@ describe('fetchTrackList', () => {
     await fetchTrackList('fffffffffff', fetchImpl as unknown as typeof fetch)
     // Second video's first call already carries the harvested token.
     expect(JSON.stringify(bodies[2])).toContain('TOKEN-ABC')
+  })
+
+  it('retries a stubborn wall twice before reporting bot-check', async () => {
+    let playerCalls = 0
+    const walled = {
+      playabilityStatus: { status: 'LOGIN_REQUIRED', reason: 'Sign in' },
+      responseContext: { visitorData: 'TOKEN-ABC' },
+    }
+    const fetchImpl = vi.fn(async (url: string | URL | Request) => {
+      const href = String(url)
+      if (href.includes('oembed')) return jsonResponse({ title: 'Public' })
+      if (href.includes('/youtubei/v1/player')) {
+        playerCalls += 1
+        return jsonResponse(walled)
+      }
+      return jsonResponse({})
+    })
+    await expect(
+      fetchTrackList('ggggggggggg', fetchImpl as unknown as typeof fetch),
+    ).rejects.toThrow('bot-check')
+    expect(playerCalls).toBe(3)
   })
 
   it('names age gates, embed blocks and bare failures', async () => {

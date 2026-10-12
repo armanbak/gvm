@@ -178,30 +178,25 @@ export async function fetchTrackList(
   fetchImpl: typeof fetch = fetch,
 ): Promise<{ title: string; tracks: TrackInfo[] }> {
   let player: PlayerResponse
-  try {
-    player = (await postInnertube(
-      'player',
-      { videoId },
-      fetchImpl,
-      freshVisitorData() ?? undefined,
-    )) as PlayerResponse
-  } catch {
-    throw new Error('unreachable')
+  const attempt = async (token?: string): Promise<PlayerResponse> => {
+    try {
+      return (await postInnertube('player', { videoId }, fetchImpl, token)) as PlayerResponse
+    } catch {
+      throw new Error('unreachable')
+    }
   }
+  player = await attempt(freshVisitorData() ?? undefined)
   harvestVisitorData(player)
   // The sign-in wall usually falls to a fresh visitor token: the refusal
-  // itself carries one, so retry exactly once before giving up.
-  if (player.playabilityStatus?.status === 'LOGIN_REQUIRED') {
+  // itself carries one. Retry twice — the second after a short breather,
+  // since the wall is often rate-triggered and transient.
+  for (let round = 0; player.playabilityStatus?.status === 'LOGIN_REQUIRED' && round < 2; round += 1) {
     const token = readVisitorData(player) ?? (await fetchEmbedVisitorData(videoId, fetchImpl))
-    if (token) {
-      cachedVisitorData = { token, fetchedAt: Date.now() }
-      try {
-        player = (await postInnertube('player', { videoId }, fetchImpl, token)) as PlayerResponse
-      } catch {
-        throw new Error('unreachable')
-      }
-      harvestVisitorData(player)
-    }
+    if (!token) break
+    cachedVisitorData = { token, fetchedAt: Date.now() }
+    if (round === 1) await new Promise((resolve) => setTimeout(resolve, 3000))
+    player = await attempt(token)
+    harvestVisitorData(player)
   }
   const status = player.playabilityStatus?.status
   if (status !== 'OK') {
