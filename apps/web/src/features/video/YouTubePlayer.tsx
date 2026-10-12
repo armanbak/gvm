@@ -65,6 +65,7 @@ function loadIframeApi(): Promise<void> {
 export function YouTubePlayer({ videoId, onTime, seekSignal, onError }: YouTubePlayerProps) {
   const [started, setStarted] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [thumbFailed, setThumbFailed] = useState(false)
   const playerRef = useRef<YtPlayer | null>(null)
   const holderId = `yt-player-${videoId}`
   const onTimeRef = useRef(onTime)
@@ -75,6 +76,7 @@ export function YouTubePlayer({ videoId, onTime, seekSignal, onError }: YouTubeP
   useEffect(() => {
     setStarted(false)
     setFailed(false)
+    setThumbFailed(false)
     playerRef.current = null
   }, [videoId])
 
@@ -82,7 +84,12 @@ export function YouTubePlayer({ videoId, onTime, seekSignal, onError }: YouTubeP
     if (!started || failed) return
     let cancelled = false
     let timer: number | undefined
+    let readyTimer: number | undefined
+    let ready = false
     let player: YtPlayer | null = null
+    const fail = () => {
+      if (!cancelled) onErrorRef.current?.()
+    }
     void loadIframeApi()
       .then(() => {
         if (cancelled || !window.YT) return
@@ -93,10 +100,16 @@ export function YouTubePlayer({ videoId, onTime, seekSignal, onError }: YouTubeP
             rel: 0,
             playsinline: 1,
             host: 'https://www.youtube-nocookie.com',
+            origin: window.location.origin,
           },
           events: {
+            onReady: () => {
+              ready = true
+              if (readyTimer !== undefined) window.clearTimeout(readyTimer)
+            },
             onError: () => {
-              onErrorRef.current?.()
+              ready = true
+              fail()
             },
           },
         })
@@ -108,6 +121,11 @@ export function YouTubePlayer({ videoId, onTime, seekSignal, onError }: YouTubeP
             /* player gone mid-tick */
           }
         }, 250)
+        // A blocked iframe never becomes ready and its postMessage calls die
+        // outside our code: give up loudly instead of hanging on a dead frame.
+        readyTimer = window.setTimeout(() => {
+          if (!ready) fail()
+        }, 12000)
       })
       .catch(() => {
         if (!cancelled) setFailed(true)
@@ -115,6 +133,7 @@ export function YouTubePlayer({ videoId, onTime, seekSignal, onError }: YouTubeP
     return () => {
       cancelled = true
       if (timer !== undefined) window.clearInterval(timer)
+      if (readyTimer !== undefined) window.clearTimeout(readyTimer)
       try {
         player?.destroy()
       } catch {
@@ -151,12 +170,20 @@ export function YouTubePlayer({ videoId, onTime, seekSignal, onError }: YouTubeP
         onClick={() => setStarted(true)}
         aria-label="Load the YouTube player"
       >
-        <img
-          src={`https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`}
-          alt=""
-          className="aspect-video w-full object-cover"
-          loading="lazy"
-        />
+        {thumbFailed ? (
+          <span className="flex aspect-video w-full flex-col items-center justify-center gap-2 bg-surface-2 text-muted">
+            <Play size={28} weight="fill" />
+            <span className="text-sm font-semibold">YouTube thumbnail blocked</span>
+          </span>
+        ) : (
+          <img
+            src={`https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`}
+            alt=""
+            className="aspect-video w-full object-cover"
+            loading="lazy"
+            onError={() => setThumbFailed(true)}
+          />
+        )}
         <span className="absolute inset-0 flex items-center justify-center">
           <span className="flex h-16 w-16 items-center justify-center rounded-full bg-black/60 text-white">
             <Play size={28} weight="fill" />
