@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   fetchPlaylistVideos,
   fetchTrackCues,
@@ -6,7 +6,12 @@ import {
   fetchVideoCaptions,
   parseTimedtext,
   pickGermanTrack,
+  resetVisitorDataCache,
 } from './youtube'
+
+beforeEach(() => {
+  resetVisitorDataCache()
+})
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -125,6 +130,67 @@ describe('fetchTrackList', () => {
     await expect(
       fetchTrackList('bbbbbbbbbbb', walledFetch as unknown as typeof fetch),
     ).rejects.toThrow('bot-check')
+  })
+
+  it('retries a walled video once with the refusal token', async () => {
+    const bodies: unknown[] = []
+    const walled = {
+      playabilityStatus: { status: 'LOGIN_REQUIRED', reason: 'Sign in' },
+      responseContext: { visitorData: 'TOKEN-ABC' },
+    }
+    const fetchImpl = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      if (String(url).includes('oembed')) return jsonResponse({ title: 'Public' })
+      bodies.push(JSON.parse(String((init?.body as string) ?? '{}')))
+      return jsonResponse(bodies.length === 1 ? walled : playerResponse())
+    })
+    const { tracks } = await fetchTrackList('ccccccccccc', fetchImpl as unknown as typeof fetch)
+    expect(tracks).toHaveLength(3)
+    expect(bodies).toHaveLength(2)
+    expect(JSON.stringify(bodies[0])).not.toContain('visitorData')
+    expect(JSON.stringify(bodies[1])).toContain('TOKEN-ABC')
+  })
+
+  it('falls back to the embed page token when the refusal has none', async () => {
+    const fetched: string[] = []
+    const fetchImpl = vi.fn(async (url: string | URL | Request) => {
+      const href = String(url)
+      fetched.push(href)
+      if (href.includes('oembed')) return jsonResponse({ title: 'Public' })
+      if (href.includes('/embed/')) {
+        return new Response('<html>"visitorData":"TOKEN-EMBED"</html>', { status: 200 })
+      }
+      if (fetched.filter((u) => u.includes('/youtubei/v1/player')).length === 1) {
+        return jsonResponse({ playabilityStatus: { status: 'LOGIN_REQUIRED', reason: 'Sign in' } })
+      }
+      return jsonResponse(playerResponse())
+    })
+    const { tracks } = await fetchTrackList('ddddddddddd', fetchImpl as unknown as typeof fetch)
+    expect(tracks).toHaveLength(3)
+    expect(fetched.some((u) => u.includes('/embed/'))).toBe(true)
+  })
+
+  it('reuses a cached token proactively for the next video', async () => {
+    const bodies: unknown[] = []
+    const walled = {
+      playabilityStatus: { status: 'LOGIN_REQUIRED', reason: 'Sign in' },
+      responseContext: { visitorData: 'TOKEN-ABC' },
+    }
+    let playerCalls = 0
+    const fetchImpl = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      const href = String(url)
+      if (href.includes('oembed')) return jsonResponse({ title: 'Public' })
+      if (href.includes('/embed/')) {
+        return new Response('<html>"visitorData":"TOKEN-ABC"</html>', { status: 200 })
+      }
+      playerCalls += 1
+      bodies.push(JSON.parse(String((init?.body as string) ?? '{}')))
+      if (playerCalls === 1) return jsonResponse(walled)
+      return jsonResponse(playerResponse())
+    })
+    await fetchTrackList('eeeeeeeeeee', fetchImpl as unknown as typeof fetch)
+    await fetchTrackList('fffffffffff', fetchImpl as unknown as typeof fetch)
+    // Second video's first call already carries the harvested token.
+    expect(JSON.stringify(bodies[2])).toContain('TOKEN-ABC')
   })
 
   it('names age gates, embed blocks and bare failures', async () => {

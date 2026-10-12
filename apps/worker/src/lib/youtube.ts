@@ -17,6 +17,51 @@ const TIMEOUT_MS = 15_000
 const ANDROID_UA = 'com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip'
 /** Auto-generated tracks are noise for exact study: prefer manual ones. */
 const ASR_PENALTY = 10
+/** Visitor tokens stay valid far longer; hourly refresh is plenty. */
+const VISITOR_TTL_MS = 60 * 60 * 1000
+
+/** Last seen visitorData, shared by every call in this isolate. */
+let cachedVisitorData: { token: string; fetchedAt: number } | null = null
+
+/** Test-only reset for the module-level token cache. */
+export function resetVisitorDataCache(): void {
+  cachedVisitorData = null
+}
+
+function readVisitorData(payload: unknown): string | null {
+  if (typeof payload !== 'object' || payload === null) return null
+  const token = (payload as { responseContext?: { visitorData?: unknown } }).responseContext
+    ?.visitorData
+  return typeof token === 'string' && token.length > 0 ? token : null
+}
+
+function harvestVisitorData(payload: unknown): void {
+  const token = readVisitorData(payload)
+  if (token) cachedVisitorData = { token, fetchedAt: Date.now() }
+}
+
+function freshVisitorData(): string | null {
+  if (!cachedVisitorData) return null
+  if (Date.now() - cachedVisitorData.fetchedAt > VISITOR_TTL_MS) {
+    cachedVisitorData = null
+    return null
+  }
+  return cachedVisitorData.token
+}
+
+/**
+ * Fallback token source when a refusal carries none: the embed page embeds
+ * a visitorData token in a fraction of a watch page's weight.
+ */
+async function fetchEmbedVisitorData(videoId: string, fetchImpl: typeof fetch): Promise<string | null> {
+  const { status, body } = await getText(
+    `https://www.youtube.com/embed/${videoId}`,
+    fetchImpl,
+  ).catch(() => ({ status: 0, body: '' }))
+  if (status !== 200) return null
+  const match = /"visitorData":"([^"]+)"/.exec(body)
+  return match?.[1] ?? null
+}
 
 export interface TrackInfo {
   lang: string
@@ -42,6 +87,7 @@ async function postInnertube(
   endpoint: string,
   payload: Record<string, unknown>,
   fetchImpl: typeof fetch,
+  visitorData?: string,
 ): Promise<unknown> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
@@ -52,7 +98,9 @@ async function postInnertube(
         method: 'POST',
         headers: { 'content-type': 'application/json', 'user-agent': ANDROID_UA },
         body: JSON.stringify({
-          context: { client: { ...INNERTUBE_CLIENT, hl: 'de', gl: 'DE' } },
+          context: {
+            client: { ...INNERTUBE_CLIENT, hl: 'de', gl: 'DE', ...(visitorData ? { visitorData } : {}) },
+          },
           racyCheckOk: true,
           contentCheckOk: true,
           ...payload,
@@ -131,9 +179,29 @@ export async function fetchTrackList(
 ): Promise<{ title: string; tracks: TrackInfo[] }> {
   let player: PlayerResponse
   try {
-    player = (await postInnertube('player', { videoId }, fetchImpl)) as PlayerResponse
+    player = (await postInnertube(
+      'player',
+      { videoId },
+      fetchImpl,
+      freshVisitorData() ?? undefined,
+    )) as PlayerResponse
   } catch {
     throw new Error('unreachable')
+  }
+  harvestVisitorData(player)
+  // The sign-in wall usually falls to a fresh visitor token: the refusal
+  // itself carries one, so retry exactly once before giving up.
+  if (player.playabilityStatus?.status === 'LOGIN_REQUIRED') {
+    const token = readVisitorData(player) ?? (await fetchEmbedVisitorData(videoId, fetchImpl))
+    if (token) {
+      cachedVisitorData = { token, fetchedAt: Date.now() }
+      try {
+        player = (await postInnertube('player', { videoId }, fetchImpl, token)) as PlayerResponse
+      } catch {
+        throw new Error('unreachable')
+      }
+      harvestVisitorData(player)
+    }
   }
   const status = player.playabilityStatus?.status
   if (status !== 'OK') {
