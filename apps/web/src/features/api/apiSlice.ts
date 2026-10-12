@@ -10,6 +10,7 @@ import type {
   AiSlot,
   AiWord,
   BackupImport,
+  CaptionTrack,
   Category,
   CommitResult,
   ExportQuery,
@@ -17,6 +18,7 @@ import type {
   ImportCommit,
   ImportCounts,
   ListQuery,
+  PlaylistVideo,
   SavedGrammar,
   SaveGrammarInput,
   Section,
@@ -178,6 +180,18 @@ export const apiSlice = createApi({
     >({
       query: (body) => ({ url: '/ai', method: 'POST', body }),
     }),
+    getCaptions: builder.query<
+      { videoId: string; title: string; track: CaptionTrack; cached: boolean },
+      string
+    >({
+      query: (videoId) => `/captions/${encodeURIComponent(videoId)}`,
+    }),
+    getPlaylist: builder.query<
+      { playlistId: string; videos: PlaylistVideo[] },
+      string
+    >({
+      query: (playlistId) => `/captions/playlist/${encodeURIComponent(playlistId)}`,
+    }),
     reviewText: builder.mutation<
       { review: AiReviewResponse; invalid?: AiReviewInvalid[]; slot?: AiSlot },
       { text?: string; image?: AiImage; targetLevel: string; model?: string }
@@ -238,6 +252,10 @@ export const {
   useDeleteWordMutation,
   useRunWordActionMutation,
   useGenerateWordsMutation,
+  useGetCaptionsQuery,
+  useLazyGetCaptionsQuery,
+  useGetPlaylistQuery,
+  useLazyGetPlaylistQuery,
   useReviewTextMutation,
   useExplainGrammarMutation,
   useListGrammarQuery,

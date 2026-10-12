@@ -7,9 +7,11 @@ import { SessionGate } from './features/account/SessionGate'
 import './styles/index.css'
 import { persistSettings } from './features/settings/settingsSlice'
 import { persistScope } from './features/scope/scopeSlice'
+import { persistQueue } from './features/video/queueSlice'
 
 store.subscribe(() => persistSettings(store.getState().settings))
 store.subscribe(() => persistScope(store.getState().scope))
+store.subscribe(() => persistQueue(store.getState().videoQueue))
 
 const container = document.getElementById('root')
 if (!container) throw new Error('Missing #root element')

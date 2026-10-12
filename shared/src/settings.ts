@@ -17,6 +17,9 @@ export type PromptVersion = 'classic' | 'detailed'
 /** How long examples should be: short (~8-12 words), medium (~10-20), long (~15-30). */
 export type ExampleLength = 'short' | 'medium' | 'long'
 
+/** How video subtitles render: overlaid on the video or as lines below it. */
+export type SubtitleMode = 'overlay' | 'lines'
+
 /** Words the library loads per page. `-1` loads everything at once. */
 export const WORDS_PER_PAGE_OPTIONS = [10, 25, 50, 100, -1] as const
 export type WordsPerPage = (typeof WORDS_PER_PAGE_OPTIONS)[number]
@@ -57,6 +60,10 @@ export interface Settings {
   exampleLength: ExampleLength
   /** Sentences written per German explanation (1-3). */
   explanationSentences: 1 | 2 | 3
+  /** How video subtitles render: overlaid on the video or as lines below it. */
+  subtitleMode: SubtitleMode
+  /** Subtitle lines shown below the video in lines mode (1-5). */
+  subtitleLines: 1 | 2 | 3 | 4 | 5
   /** Words the library loads per page; -1 loads everything at once. */
   wordsPerPage: WordsPerPage
 }
@@ -79,6 +86,8 @@ export const DEFAULT_SETTINGS: Settings = {
   examplesPerMeaning: 3,
   exampleLength: 'medium',
   explanationSentences: 2,
+  subtitleMode: 'overlay',
+  subtitleLines: 3,
   wordsPerPage: 10,
 }
 
@@ -129,6 +138,18 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
     raw.explanationSentences !== 3
   ) {
     merged.explanationSentences = DEFAULT_SETTINGS.explanationSentences
+  }
+  if (raw.subtitleMode !== 'overlay' && raw.subtitleMode !== 'lines') {
+    merged.subtitleMode = DEFAULT_SETTINGS.subtitleMode
+  }
+  if (
+    raw.subtitleLines !== 1 &&
+    raw.subtitleLines !== 2 &&
+    raw.subtitleLines !== 3 &&
+    raw.subtitleLines !== 4 &&
+    raw.subtitleLines !== 5
+  ) {
+    merged.subtitleLines = DEFAULT_SETTINGS.subtitleLines
   }
   return merged
 }

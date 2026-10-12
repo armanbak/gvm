@@ -241,6 +241,8 @@ export const settingsSchema = z.object({
   examplesPerMeaning: z.union([z.literal(2), z.literal(3), z.literal(4)]).default(3),
   exampleLength: z.enum(['short', 'medium', 'long']).default('medium'),
   explanationSentences: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(2),
+  subtitleMode: z.enum(['overlay', 'lines']).default('overlay'),
+  subtitleLines: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).default(3),
   wordsPerPage: z.union([
     z.literal(10),
     z.literal(25),

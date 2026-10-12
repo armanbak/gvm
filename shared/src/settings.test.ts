@@ -56,6 +56,15 @@ describe('normalizeSettings', () => {
     expect(normalizeSettings({ promptVersion: 'v3' as never }).promptVersion).toBe('detailed')
   })
 
+  it('defaults video subtitles and falls back for unknown values', () => {
+    expect(normalizeSettings({}).subtitleMode).toBe('overlay')
+    expect(normalizeSettings({}).subtitleLines).toBe(3)
+    expect(normalizeSettings({ subtitleMode: 'lines' }).subtitleMode).toBe('lines')
+    expect(normalizeSettings({ subtitleLines: 5 }).subtitleLines).toBe(5)
+    expect(normalizeSettings({ subtitleMode: 'side' as never }).subtitleMode).toBe('overlay')
+    expect(normalizeSettings({ subtitleLines: 9 as never }).subtitleLines).toBe(3)
+  })
+
   it('defaults entry lengths and falls back for unknown values', () => {
     expect(normalizeSettings({}).examplesPerMeaning).toBe(3)
     expect(normalizeSettings({}).exampleLength).toBe('medium')

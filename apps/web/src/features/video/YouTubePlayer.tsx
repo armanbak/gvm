@@ -1,0 +1,165 @@
+import { useEffect, useRef, useState } from 'react'
+import { Play } from '@phosphor-icons/react'
+
+interface YouTubePlayerProps {
+  videoId: string
+  onTime: (time: number) => void
+  /** Bump `nonce` to seek; the player jumps to `time`. */
+  seekSignal: { time: number; nonce: number } | null
+}
+
+interface YtPlayer {
+  getCurrentTime: () => number
+  seekTo: (time: number, allowSeekAhead: boolean) => void
+  destroy: () => void
+}
+
+declare global {
+  interface Window {
+    YT?: {
+      Player: new (
+        elementId: string,
+        options: {
+          videoId: string
+          playerVars?: Record<string, number | string>
+          events?: { onReady?: () => void }
+        },
+      ) => YtPlayer
+    }
+    onYouTubeIframeAPIReady?: () => void
+  }
+}
+
+let apiPromise: Promise<void> | null = null
+
+/** Loads the IFrame API once; resolves when `window.YT` is ready. */
+function loadIframeApi(): Promise<void> {
+  if (typeof window === 'undefined') return Promise.reject(new Error('no window'))
+  if (window.YT?.Player) return Promise.resolve()
+  if (apiPromise) return apiPromise
+  apiPromise = new Promise<void>((resolve, reject) => {
+    const previous = window.onYouTubeIframeAPIReady
+    window.onYouTubeIframeAPIReady = () => {
+      previous?.()
+      resolve()
+    }
+    const script = document.createElement('script')
+    script.src = 'https://www.youtube.com/iframe_api'
+    script.async = true
+    script.onerror = () => {
+      apiPromise = null
+      reject(new Error('The YouTube player could not be loaded.'))
+    }
+    document.head.appendChild(script)
+  })
+  return apiPromise
+}
+
+/**
+ * Privacy-first YouTube player: a thumbnail facade until tapped (no
+ * third-party code before consent), then the nocookie embed with YouTube's
+ * own captions off — the app renders its own tappable subtitles instead.
+ */
+export function YouTubePlayer({ videoId, onTime, seekSignal }: YouTubePlayerProps) {
+  const [started, setStarted] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const playerRef = useRef<YtPlayer | null>(null)
+  const holderId = `yt-player-${videoId}`
+  const onTimeRef = useRef(onTime)
+  onTimeRef.current = onTime
+
+  useEffect(() => {
+    setStarted(false)
+    setFailed(false)
+    playerRef.current = null
+  }, [videoId])
+
+  useEffect(() => {
+    if (!started || failed) return
+    let cancelled = false
+    let timer: number | undefined
+    let player: YtPlayer | null = null
+    void loadIframeApi()
+      .then(() => {
+        if (cancelled || !window.YT) return
+        player = new window.YT.Player(holderId, {
+          videoId,
+          playerVars: {
+            cc_load_policy: 0,
+            rel: 0,
+            playsinline: 1,
+            host: 'https://www.youtube-nocookie.com',
+          },
+        })
+        playerRef.current = player
+        timer = window.setInterval(() => {
+          try {
+            onTimeRef.current(player!.getCurrentTime())
+          } catch {
+            /* player gone mid-tick */
+          }
+        }, 250)
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true)
+      })
+    return () => {
+      cancelled = true
+      if (timer !== undefined) window.clearInterval(timer)
+      try {
+        player?.destroy()
+      } catch {
+        /* already gone */
+      }
+      playerRef.current = null
+    }
+  }, [started, failed, videoId, holderId])
+
+  useEffect(() => {
+    if (seekSignal && playerRef.current) {
+      try {
+        playerRef.current.seekTo(seekSignal.time, true)
+      } catch {
+        /* player not ready yet */
+      }
+    }
+  }, [seekSignal])
+
+  if (failed) {
+    return (
+      <div className="card flex flex-col items-center gap-2 py-10 text-center">
+        <p className="text-md font-semibold">The YouTube player could not be loaded.</p>
+        <p className="text-sm text-muted">Check your connection and try again.</p>
+      </div>
+    )
+  }
+
+  if (!started) {
+    return (
+      <button
+        type="button"
+        className="relative block w-full overflow-hidden rounded-card border border-border"
+        onClick={() => setStarted(true)}
+        aria-label="Load the YouTube player"
+      >
+        <img
+          src={`https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`}
+          alt=""
+          className="aspect-video w-full object-cover"
+          loading="lazy"
+        />
+        <span className="absolute inset-0 flex items-center justify-center">
+          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-black/60 text-white">
+            <Play size={28} weight="fill" />
+          </span>
+        </span>
+      </button>
+    )
+  }
+
+  return (
+    <div className="overflow-hidden rounded-card border border-border">
+      <div id={holderId} className="aspect-video w-full" />
+    </div>
+  )
+}

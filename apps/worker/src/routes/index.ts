@@ -3,6 +3,7 @@ import { csrfGuard } from '../middleware/guards'
 import { sessionMiddleware } from '../middleware/session'
 import { aiRoutes } from './ai'
 import { backupRoutes } from './backup'
+import { captionsRoutes } from './captions'
 import { exportRoutes } from './export'
 import { grammarRoutes } from './grammar'
 import { importRoutes } from './import'
@@ -29,6 +30,7 @@ api.route('/categories', categoriesRoutes)
 api.route('/sections', sectionsRoutes)
 api.route('/words', wordsRoutes)
 api.route('/ai', aiRoutes)
+api.route('/captions', captionsRoutes)
 api.route('/grammar', grammarRoutes)
 api.route('/backup', backupRoutes)
 api.route('/export', exportRoutes)

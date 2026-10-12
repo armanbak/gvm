@@ -221,6 +221,25 @@ describe('SettingsPage', () => {
     expect((saves[0]?.body as Settings).promptVersion).toBe('classic')
   })
 
+  it('pushes the video subtitle choices to the account', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Settings' })
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Lines below' }))
+    fireEvent.change(screen.getByLabelText('Subtitle lines'), {
+      target: { value: '5' },
+    })
+
+    await waitFor(async () => {
+      const saves = (await mutations()).filter((call) => call.method === 'PUT')
+      expect(saves.length).toBeGreaterThanOrEqual(1)
+    })
+    const saves = (await mutations()).filter((call) => call.method === 'PUT')
+    const last = saves[saves.length - 1]?.body as Settings
+    expect(last.subtitleMode).toBe('lines')
+    expect(last.subtitleLines).toBe(5)
+  })
+
   it('pushes the entry length choices to the account', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })

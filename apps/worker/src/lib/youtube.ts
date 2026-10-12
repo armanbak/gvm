@@ -1,0 +1,277 @@
+/**
+ * YouTube subtitles via the Innertube Android client. Plain watch-page
+ * scraping is behind YouTube's proof-of-origin wall (HTTP 200 with an empty
+ * body) and the WEB/TV player endpoints refuse server IPs — the ANDROID
+ * client returns playability OK plus caption tracks.
+ *
+ * Flow: player(videoId) → captionTracks → pick German (manual, else ASR) →
+ * timedtext XML/VTT → cues. Playlists resolve through the browse endpoint.
+ */
+import type { CaptionCue, CaptionTrack, PlaylistVideo } from '@wortschatz/shared'
+
+/** Google's public embed key, shipped in every YouTube embed. */
+const INNERTUBE_KEY = 'AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8'
+const INNERTUBE_CLIENT = { clientName: 'ANDROID', clientVersion: '20.10.38' }
+/** One attempt only: caption fetches must fail fast, never stall the worker. */
+const TIMEOUT_MS = 15_000
+const ANDROID_UA = 'com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip'
+/** Auto-generated tracks are noise for exact study: prefer manual ones. */
+const ASR_PENALTY = 10
+
+export interface TrackInfo {
+  lang: string
+  kind: 'manual' | 'asr'
+  baseUrl: string
+}
+
+interface PlayerResponse {
+  playabilityStatus?: { status?: string; reason?: string }
+  videoDetails?: { title?: string }
+  captions?: {
+    playerCaptionsTracklistRenderer?: {
+      captionTracks?: {
+        languageCode?: string
+        kind?: string
+        baseUrl?: string
+      }[]
+    }
+  }
+}
+
+async function postInnertube(
+  endpoint: string,
+  payload: Record<string, unknown>,
+  fetchImpl: typeof fetch,
+): Promise<unknown> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
+  try {
+    const response = await fetchImpl(
+      `https://www.youtube.com/youtubei/v1/${endpoint}?key=${INNERTUBE_KEY}`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'user-agent': ANDROID_UA },
+        body: JSON.stringify({
+          context: { client: { ...INNERTUBE_CLIENT, hl: 'de', gl: 'DE' } },
+          ...payload,
+        }),
+        signal: controller.signal,
+      },
+    )
+    if (!response.ok) throw new Error(`upstream ${response.status}`)
+    return (await response.json()) as unknown
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function getText(
+  url: string,
+  fetchImpl: typeof fetch,
+): Promise<{ status: number; body: string }> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
+  try {
+    const response = await fetchImpl(url, { headers: { 'user-agent': ANDROID_UA } })
+    const body = await response.text().catch(() => '')
+    return { status: response.status, body }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** Caption tracks of one video, in API order. Throws on unplayable videos. */
+export async function fetchTrackList(
+  videoId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ title: string; tracks: TrackInfo[] }> {
+  let player: PlayerResponse
+  try {
+    player = (await postInnertube('player', { videoId }, fetchImpl)) as PlayerResponse
+  } catch {
+    throw new Error('unreachable')
+  }
+  const status = player.playabilityStatus?.status
+  if (status !== 'OK') {
+    const reason = player.playabilityStatus?.reason ?? ''
+    if (/private|login|sign in/i.test(reason)) throw new Error('private')
+    throw new Error('unplayable')
+  }
+  const raw = player.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? []
+  const tracks: TrackInfo[] = []
+  for (const track of raw) {
+    if (!track.languageCode || !track.baseUrl) continue
+    tracks.push({
+      lang: track.languageCode,
+      kind: track.kind === 'asr' ? 'asr' : 'manual',
+      baseUrl: track.baseUrl,
+    })
+  }
+  return { title: player.videoDetails?.title ?? videoId, tracks }
+}
+
+/**
+ * German first: exact `de`, then any German variant, manual before ASR.
+ * Returns null with the available languages when nothing German exists.
+ */
+export function pickGermanTrack(tracks: TrackInfo[]): { track: TrackInfo | null; available: string[] } {
+  const available = [...new Set(tracks.map((t) => t.lang))]
+  const score = (t: TrackInfo): number => {
+    let points = t.kind === 'asr' ? ASR_PENALTY : 0
+    if (t.lang === 'de') points += 0
+    else if (t.lang.startsWith('de')) points += 1
+    else points += 100
+    return points
+  }
+  const ranked = [...tracks].sort((a, b) => score(a) - score(b))
+  const best = ranked[0]
+  if (!best || score(best) >= 100) return { track: null, available }
+  return { track: best, available }
+}
+
+function decodeEntities(text: string): string {
+  return text
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&#(\d+);/g, (_, code: string) => String.fromCharCode(Number(code)))
+}
+
+function cleanCueText(raw: string): string {
+  return decodeEntities(raw.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim()
+}
+
+function parseSrvXml(body: string): CaptionCue[] {
+  const cues: CaptionCue[] = []
+  const paragraph = /<p\s+([^>]*)>([\s\S]*?)<\/p>/g
+  let match: RegExpExecArray | null
+  while ((match = paragraph.exec(body)) !== null) {
+    // oxlint-disable-next-line no-unused-vars
+    const [, attrs = '', inner = ''] = match as unknown as [string, string, string]
+    const start = /t="(\d+)"/.exec(attrs)?.[1]
+    const dur = /d="(\d+)"/.exec(attrs)?.[1]
+    const text = cleanCueText(inner)
+    if (start === undefined || !text) continue
+    const from = Math.round((Number(start) / 1000) * 100) / 100
+    cues.push({
+      start: from,
+      end: Math.round((from + (dur === undefined ? 2 : Number(dur) / 1000)) * 100) / 100,
+      text,
+    })
+  }
+  return cues
+}
+
+function parseTimestamp(stamp: string): number {
+  const parts = stamp.replace(',', '.').split(':').map(Number)
+  let seconds = 0
+  for (const part of parts) seconds = seconds * 60 + (part ?? 0)
+  return Math.round(seconds * 100) / 100
+}
+
+function parseVtt(body: string): CaptionCue[] {
+  const cues: CaptionCue[] = []
+  const blocks = body.replace(/\r/g, '').split(/\n\n+/)
+  for (const block of blocks) {
+    const lines = block.split('\n').filter((line) => line.trim().length > 0)
+    const timingIndex = lines.findIndex((line) => line.includes('-->'))
+    if (timingIndex === -1) continue
+    const timing = lines[timingIndex] ?? ''
+    const [from, to] = timing.split('-->').map((s) => s.trim())
+    if (!from || !to) continue
+    const text = cleanCueText(lines.slice(timingIndex + 1).join(' '))
+    if (!text) continue
+    cues.push({ start: parseTimestamp(from), end: parseTimestamp(to), text })
+  }
+  return cues
+}
+
+/** Parses whatever timedtext answers: srv XML or WebVTT. */
+export function parseTimedtext(body: string): CaptionCue[] {
+  const trimmed = body.trim()
+  if (!trimmed) return []
+  if (trimmed.startsWith('WEBVTT')) return parseVtt(trimmed)
+  if (trimmed.includes('<timedtext') || trimmed.includes('<p ')) return parseSrvXml(trimmed)
+  return []
+}
+
+/** One track of one video, parsed into cues. Throws 'empty' on blank answers. */
+export async function fetchTrackCues(
+  track: TrackInfo,
+  fetchImpl: typeof fetch = fetch,
+): Promise<CaptionCue[]> {
+  for (const format of ['&fmt=vtt', '']) {
+    const { status, body } = await getText(`${track.baseUrl}${format}`, fetchImpl).catch(() => ({
+      status: 0,
+      body: '',
+    }))
+    if (status !== 200) continue
+    const cues = parseTimedtext(body)
+    if (cues.length > 0) return cues
+  }
+  throw new Error('empty')
+}
+
+/** A video's German captions: title plus the single best track, parsed. */
+export async function fetchVideoCaptions(
+  videoId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ title: string; track: CaptionTrack }> {
+  const { title, tracks } = await fetchTrackList(videoId, fetchImpl)
+  const { track, available } = pickGermanTrack(tracks)
+  if (!track) {
+    const have = available.length > 0 ? available.join(', ') : 'none'
+    throw new Error(`no-german:${have}`)
+  }
+  const cues = await fetchTrackCues(track, fetchImpl)
+  return { title, track: { lang: track.lang, kind: track.kind, cues } }
+}
+
+interface BrowseResponse {
+  contents?: unknown
+}
+
+/** Finds every playlistVideoRenderer anywhere in a browse response. */
+function collectPlaylistVideos(node: unknown, out: PlaylistVideo[]): void {
+  if (Array.isArray(node)) {
+    for (const item of node) collectPlaylistVideos(item, out)
+    return
+  }
+  if (typeof node !== 'object' || node === null) return
+  const record = node as Record<string, unknown>
+  const renderer = record['playlistVideoRenderer'] as
+    | { videoId?: unknown; title?: { runs?: { text?: unknown }[] } }
+    | undefined
+  if (renderer && typeof renderer.videoId === 'string' && /^[A-Za-z0-9_-]{11}$/.test(renderer.videoId)) {
+    const title = renderer.title?.runs?.[0]?.text
+    out.push({
+      videoId: renderer.videoId,
+      title: typeof title === 'string' && title.length > 0 ? title.slice(0, 300) : renderer.videoId,
+    })
+    return
+  }
+  for (const value of Object.values(record)) collectPlaylistVideos(value, out)
+}
+
+/** Every video of a playlist (first page, up to a few hundred entries). */
+export async function fetchPlaylistVideos(
+  playlistId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<PlaylistVideo[]> {
+  let data: BrowseResponse
+  try {
+    data = (await postInnertube(
+      'browse',
+      { browseId: `VL${playlistId}` },
+      fetchImpl,
+    )) as BrowseResponse
+  } catch {
+    throw new Error('unreachable')
+  }
+  const videos: PlaylistVideo[] = []
+  collectPlaylistVideos(data?.contents, videos)
+  const seen = new Set<string>()
+  return videos.filter((v) => (seen.has(v.videoId) ? false : (seen.add(v.videoId), true)))
+}

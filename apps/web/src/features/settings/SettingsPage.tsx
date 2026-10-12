@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { FileArrowUp, FileCsv } from '@phosphor-icons/react'
-import type { ExampleLength, LemmaForm, PromptVersion, ThemeChoice, ThinkingLevel, WordsPerPage } from '@wortschatz/shared'
+import type { ExampleLength, LemmaForm, PromptVersion, SubtitleMode, ThemeChoice, ThinkingLevel, WordsPerPage } from '@wortschatz/shared'
 import { GEMINI_MODELS } from '@wortschatz/shared'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
 import { FieldHelp } from '../../components/ui/FieldHelp'
@@ -12,7 +12,7 @@ import { Toggle } from '../../components/ui/Toggle'
 import { ExportDialog } from '../export/ExportDialog'
 import type { ExportFormat } from '../export/exportDownload'
 import { AccountSection } from './AccountSection'
-import { setAiBatchSize, setAskForProofread, setDefaultModel, setExampleLength, setExamplesPerMeaning, setExplanationSentences, setFabLocked, setFlexibleFields, setLemmaForm, setPromptVersion, setShowPersian, setShowQuickPersian, setShowQuickSignOut, setShowQuickTheme, setTemperature, setTheme, setThinkingLevel, setWordsPerPage } from './settingsSlice'
+import { setAiBatchSize, setAskForProofread, setDefaultModel, setExampleLength, setExamplesPerMeaning, setExplanationSentences, setFabLocked, setFlexibleFields, setLemmaForm, setPromptVersion, setShowPersian, setShowQuickPersian, setShowQuickSignOut, setShowQuickTheme, setSubtitleLines, setSubtitleMode, setTemperature, setTheme, setThinkingLevel, setWordsPerPage } from './settingsSlice'
 
 const THEME_OPTIONS: { value: ThemeChoice; label: string }[] = [
   { value: 'light', label: 'Light' },
@@ -82,6 +82,19 @@ const MODEL_OPTIONS = GEMINI_MODELS.map((model) => ({
   value: model.id,
   label: model.label,
 }))
+
+const SUBTITLE_MODE_OPTIONS: { value: SubtitleMode; label: string }[] = [
+  { value: 'overlay', label: 'On the video' },
+  { value: 'lines', label: 'Lines below' },
+]
+
+const SUBTITLE_LINES_OPTIONS = [
+  { value: '1', label: '1 line' },
+  { value: '2', label: '2 lines' },
+  { value: '3', label: '3 lines' },
+  { value: '4', label: '4 lines' },
+  { value: '5', label: '5 lines' },
+]
 
 /**
  * A switch with a "?" help dialog beside it. The help lives outside the
@@ -180,6 +193,45 @@ export default function SettingsPage() {
               dispatch(setWordsPerPage(value === 'all' ? -1 : (Number(value) as WordsPerPage)))
             }
           />
+        </section>
+
+        <section className="card" aria-labelledby="settings-video">
+          <h2 id="settings-video" className="muted-label mb-3">
+            Video
+          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <RowLabel label="Subtitles">
+              <p>
+                On the video shows one synced, tappable line over the picture. Lines
+                below shows the recent lines under the player instead.
+              </p>
+            </RowLabel>
+            <SegmentedControl
+              name="subtitle-mode"
+              label="Subtitles"
+              options={SUBTITLE_MODE_OPTIONS}
+              value={settings.subtitleMode}
+              onChange={(value) => dispatch(setSubtitleMode(value))}
+            />
+          </div>
+          <div className="mt-3">
+            <SelectField
+              label="Subtitle lines"
+              value={String(settings.subtitleLines)}
+              options={SUBTITLE_LINES_OPTIONS}
+              onChange={(value) =>
+                dispatch(setSubtitleLines(Number(value) as 1 | 2 | 3 | 4 | 5))
+              }
+              help={
+                <FieldHelp label="Subtitle lines">
+                  <p>
+                    How many recent subtitle lines stay visible below the video. Only
+                    used in lines-below mode.
+                  </p>
+                </FieldHelp>
+              }
+            />
+          </div>
         </section>
 
         <section className="card" aria-labelledby="settings-ai">

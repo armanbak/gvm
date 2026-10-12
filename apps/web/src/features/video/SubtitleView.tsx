@@ -1,0 +1,84 @@
+import { useEffect, useRef, type MouseEvent } from 'react'
+import type { CaptionCue } from '@wortschatz/shared'
+import { cueAtTime, cueContext, cueWindow } from '../../lib/captions'
+import { SubtitleText } from './SubtitleText'
+
+interface SubtitleViewProps {
+  cues: CaptionCue[]
+  /** Current playback position in seconds. */
+  time: number
+  mode: 'overlay' | 'lines'
+  /** Lines shown below the video in lines mode. */
+  lines: number
+  onLookup: (selection: string, sentence: string) => void
+  onQueue: (surface: string, sentence: string) => void
+  onSeek: (time: number) => void
+}
+
+/**
+ * Subtitles two ways: overlaid on the video (one synced cue) or as the last
+ * N lines below it. Both render tappable words; both are selectable so the
+ * global selection toolbar explains dragged phrases with sentence context.
+ */
+export function SubtitleView({ cues, time, mode, lines, onLookup, onQueue, onSeek }: SubtitleViewProps) {
+  const active = cueAtTime(cues, time)
+  const currentRef = useRef<HTMLLIElement | null>(null)
+
+  useEffect(() => {
+    if (mode === 'lines') currentRef.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [active, mode])
+
+  if (mode === 'overlay') {
+    const cue = active === -1 ? null : cues[active]
+    if (!cue) return null
+    return (
+      <div
+        data-selectable
+        className="pointer-events-none absolute inset-x-3 bottom-3 flex justify-center"
+      >
+        <p className="pointer-events-auto max-w-full rounded-control bg-black/70 px-3 py-2 text-center text-[17px] leading-snug text-white">
+          <SubtitleText
+            text={cue.text}
+            sentence={cueContext(cues, active)}
+            onLookup={onLookup}
+            onQueue={onQueue}
+          />
+        </p>
+      </div>
+    )
+  }
+
+  const visible = cueWindow(cues, time, lines)
+  return (
+    <ul data-selectable className="mt-3 space-y-2" aria-label="Subtitles">
+      {visible.map((index) => {
+        const cue = cues[index]!
+        const isActive = index === active
+        return (
+          <li
+            key={`${cue.start}-${index}`}
+            ref={isActive ? currentRef : undefined}
+            className={[
+              'card cursor-pointer p-3 transition-colors',
+              isActive ? 'border-accent' : 'opacity-80 hover:opacity-100',
+            ].join(' ')}
+            onClick={(event: MouseEvent<HTMLLIElement>) => {
+              // Word taps open the lookup menu; only bare cue taps seek.
+              if ((event.target as HTMLElement).closest('button, [role="menu"]')) return
+              onSeek(cue.start + 0.01)
+            }}
+          >
+            <p className="text-[15px] leading-relaxed">
+              <SubtitleText
+                text={cue.text}
+                sentence={cueContext(cues, index)}
+                onLookup={onLookup}
+                onQueue={onQueue}
+              />
+            </p>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}

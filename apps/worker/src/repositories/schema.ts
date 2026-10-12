@@ -182,6 +182,17 @@ export const grammarExplanations = sqliteTable(
 )
 
 /**
+ * Cached YouTube transcripts, shared by every user: the same video serves
+ * the whole library, so (unlike every other table) there is no `user_id`.
+ */
+export const videoCaptions = sqliteTable('video_captions', {
+  videoId: text('video_id').primaryKey(),
+  title: text('title').notNull(),
+  captionsJson: text('captions_json').notNull(),
+  fetchedAt: text('fetched_at').notNull(),
+})
+
+/**
  * FTS5 shadow of the words table. The words repository keeps it in sync on every
  * insert/update/delete; `word_id` is unindexed so it never participates in
  * token matching.

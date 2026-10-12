@@ -41,6 +41,8 @@ describe('settings shape', () => {
       'showQuickPersian',
       'showQuickSignOut',
       'showQuickTheme',
+      'subtitleLines',
+      'subtitleMode',
       'temperature',
       'theme',
       'thinkingLevel',

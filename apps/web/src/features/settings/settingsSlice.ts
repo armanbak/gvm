@@ -6,6 +6,7 @@ import {
   type LemmaForm,
   type PromptVersion,
   type Settings,
+  type SubtitleMode,
   type ThemeChoice,
   type ThinkingLevel,
   type WordsPerPage,
@@ -87,6 +88,12 @@ const settingsSlice = createSlice({
     setExplanationSentences(state, action: PayloadAction<1 | 2 | 3>) {
       state.explanationSentences = action.payload
     },
+    setSubtitleMode(state, action: PayloadAction<SubtitleMode>) {
+      state.subtitleMode = action.payload
+    },
+    setSubtitleLines(state, action: PayloadAction<1 | 2 | 3 | 4 | 5>) {
+      state.subtitleLines = action.payload
+    },
     setWordsPerPage(state, action: PayloadAction<WordsPerPage>) {
       state.wordsPerPage = action.payload
     },
@@ -100,7 +107,7 @@ const settingsSlice = createSlice({
   },
 })
 
-export const { setTheme, setShowPersian, setDefaultModel, setAskForProofread, setLemmaForm, setFlexibleFields, setFabLocked, setShowQuickTheme, setShowQuickPersian, setShowQuickSignOut, setAiBatchSize, setTemperature, setThinkingLevel, setPromptVersion, setExamplesPerMeaning, setExampleLength, setExplanationSentences, setWordsPerPage, replaceSettings } =
+export const { setTheme, setShowPersian, setDefaultModel, setAskForProofread, setLemmaForm, setFlexibleFields, setFabLocked, setShowQuickTheme, setShowQuickPersian, setShowQuickSignOut, setAiBatchSize, setTemperature, setThinkingLevel, setPromptVersion, setExamplesPerMeaning, setExampleLength, setExplanationSentences, setSubtitleMode, setSubtitleLines, setWordsPerPage, replaceSettings } =
   settingsSlice.actions
 export const settingsReducer = settingsSlice.reducer
 
