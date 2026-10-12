@@ -101,8 +101,7 @@ describe('WatchPage', () => {
     expect(await screen.findByRole('heading', { name: 'Deutsch lernen' })).toBeInTheDocument()
   })
 
-  it('falls back to pasted subtitles when fetching fails', async () => {
-    fetchMock.mockImplementation(async (input) => {
+  it('falls back to pasted subtitles when fetching fails', async () => {    fetchMock.mockImplementation(async (input) => {
       const url = requestUrl(input)
       if (url.includes('/api/captions/')) {
         return jsonResponse({ error: 'YouTube asked our servers for a sign-in check.', code: 'bot_check' }, 502)
@@ -181,5 +180,41 @@ describe('WatchPage', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Add to queue' }))
     expect(store.getState().videoQueue.map((entry) => entry.surface)).toEqual(['Hallo'])
     expect(await screen.findByText('Queue')).toBeInTheDocument()
+  })
+
+  it('respects the subtitle-lines setting for YouTube videos', async () => {
+    fetchMock.mockImplementation(async (input) => {
+      const url = requestUrl(input)
+      if (url.includes('/api/captions/')) {
+        return jsonResponse({
+          videoId: 'dQw4w9WgXcQ',
+          title: 'Deutsch lernen',
+          track: {
+            lang: 'de',
+            kind: 'manual',
+            cues: [
+              { start: 1, end: 2, text: 'Eins hier' },
+              { start: 3, end: 4, text: 'Zwei hier' },
+              { start: 5, end: 6, text: 'Drei hier' },
+              { start: 7, end: 8, text: 'Vier hier' },
+              { start: 9, end: 10, text: 'Fünf hier' },
+            ],
+          },
+          cached: true,
+        })
+      }
+      return jsonResponse({})
+    })
+    // Default settings show 3 lines: only the first three cues render.
+    renderPage()
+
+    fireEvent.change(screen.getByLabelText('YouTube link'), {
+      target: { value: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Load video' }))
+
+    expect(await screen.findByRole('button', { name: 'Look up Eins' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Look up Drei' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Look up Vier' })).toBeNull()
   })
 })

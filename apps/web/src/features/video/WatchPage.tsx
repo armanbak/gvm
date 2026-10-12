@@ -472,7 +472,7 @@ export default function WatchPage() {
                   cues={cues}
                   time={time}
                   mode="lines"
-                  lines={cues.length}
+                  lines={subtitleLines}
                   tap={subtitleTap}
                   onLookup={handleLookup}
                   onQueue={handleQueue}
