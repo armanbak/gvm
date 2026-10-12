@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import * as Tabs from '@radix-ui/react-tabs'
-import { ClockCounterClockwise, Link as LinkIcon, UploadSimple } from '@phosphor-icons/react'
+import { Link as LinkIcon, UploadSimple } from '@phosphor-icons/react'
 import type { CaptionCue, LibraryVideo } from '@wortschatz/shared'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
 import { PageHeader } from '../../components/ui/PageHeader'
@@ -23,14 +23,6 @@ type Source =
   | { kind: 'youtube'; videoId: string }
   | { kind: 'upload'; name: string; videoUrl: string; cues: CaptionCue[] }
 
-interface RecentVideo {
-  videoId: string
-  title: string
-}
-
-const RECENTS_KEY = 'wortschatz.watchRecents.v1'
-const MAX_RECENTS = 8
-
 /** FileReader text read: works in every browser and in jsdom, unlike Blob.text(). */
 function readUploadText(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -39,23 +31,6 @@ function readUploadText(file: File): Promise<string> {
     reader.onerror = () => reject(new Error('That subtitle file could not be read.'))
     reader.readAsText(file)
   })
-}
-
-function loadRecents(): RecentVideo[] {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(RECENTS_KEY) ?? '[]') as unknown
-    if (!Array.isArray(parsed)) return []
-    return parsed
-      .filter(
-        (item): item is RecentVideo =>
-          typeof item === 'object' &&
-          item !== null &&
-          typeof (item as RecentVideo).videoId === 'string',
-      )
-      .slice(0, MAX_RECENTS)
-  } catch {
-    return []
-  }
 }
 
 /** Learn from videos: YouTube captions (cached) or an uploaded subtitle file. */
@@ -83,7 +58,6 @@ export default function WatchPage() {
     sectionName?: string
   } | null>(null)
   const [tab, setTab] = useState<'player' | 'videos'>('player')
-  const [recents, setRecents] = useState<RecentVideo[]>(loadRecents)
   /** Library shelf of the playing video; null means ad-hoc (My Videos at save). */
   const [playing, setPlaying] = useState<{ groupId: string; categoryId: string } | null>(null)
 
@@ -113,21 +87,6 @@ export default function WatchPage() {
     },
     [],
   )
-
-  useEffect(() => {
-    const data = captionsQuery.data
-    if (!data) return
-    setRecents((prev) => {
-      if (prev[0]?.videoId === data.videoId) return prev
-      const next = [{ videoId: data.videoId, title: data.title }, ...prev].slice(0, MAX_RECENTS)
-      try {
-        localStorage.setItem(RECENTS_KEY, JSON.stringify(next))
-      } catch {
-        /* private mode */
-      }
-      return next
-    })
-  }, [captionsQuery.data])
 
   /** Play a library video: its group decides where learned words are filed. */
   function playLibraryVideo(video: LibraryVideo, categoryId: string): void {
@@ -390,31 +349,6 @@ export default function WatchPage() {
         </section>
       )}
 
-      {recents.length > 0 && source.kind === 'none' && !playlistId && (
-        <section className="card mt-3" aria-label="Recently watched">
-          <h2 className="flex items-center gap-2 text-lg font-bold">
-            <ClockCounterClockwise size={20} weight="bold" />
-            Recently watched
-          </h2>
-          <ul className="mt-2 space-y-1.5">
-            {recents.map((recent) => (
-              <li key={recent.videoId}>
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-2 rounded-control border border-border px-3 py-2 text-left text-md hover:border-accent"
-                  onClick={() => {
-                    setProblem(null)
-                    setPlaying(null)
-                    setSource({ kind: 'youtube', videoId: recent.videoId })
-                  }}
-                >
-                  <span className="min-w-0 flex-1 truncate">{recent.title}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
 
       {(source.kind !== 'none' || youtubeId) && (
         <section className="mt-3" aria-label="Player">
@@ -510,7 +444,7 @@ export default function WatchPage() {
         </section>
       )}
 
-      {source.kind === 'none' && !playlistId && recents.length === 0 && (
+      {source.kind === 'none' && !playlistId && (
         <div className="mt-3">
           <EmptyState
             icon={LinkIcon}

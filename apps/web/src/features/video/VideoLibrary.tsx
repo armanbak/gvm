@@ -96,16 +96,16 @@ export function VideoLibrary({ onPlay }: VideoLibraryProps) {
     )
   }
 
-  if (error) {
-    return (
-      <div className="card mt-3">
-        <p className="text-md font-semibold">Your videos could not be loaded.</p>
-      </div>
-    )
-  }
-
   return (
     <div className="mt-3 space-y-3">
+      {error && (
+        <div className="card" role="alert">
+          <p className="text-md font-semibold">Your videos could not be loaded.</p>
+          <p className="mt-1 text-base text-muted">
+            Check your connection and try again — you can still create groups below.
+          </p>
+        </div>
+      )}
       <section className="card" aria-label="Add a group">
         <p className="muted-label">New group</p>
         <div className="mt-2 flex gap-2">
@@ -183,7 +183,7 @@ export function VideoLibrary({ onPlay }: VideoLibraryProps) {
         )}
       </section>
 
-      {groups.length === 0 && (
+      {!error && groups.length === 0 && (
         <p className="text-base text-muted">
           No groups yet. Create one above, then save videos into it.
         </p>

@@ -162,4 +162,18 @@ describe('VideoLibrary', () => {
       expect(posts.some((call) => call.url === '/api/videos/groups/g1')).toBe(true)
     })
   })
+
+  it('keeps the create forms usable when the list fails to load', async () => {
+    fetchMock.mockImplementation(async (input) => {
+      if (requestUrl(input).includes('/api/videos/library')) {
+        return jsonResponse({ error: 'nope' }, 500)
+      }
+      return jsonResponse({})
+    })
+    renderLibrary()
+
+    expect(await screen.findByText('Your videos could not be loaded.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Group name')).toBeInTheDocument()
+    expect(screen.getByLabelText('YouTube link')).toBeInTheDocument()
+  })
 })
