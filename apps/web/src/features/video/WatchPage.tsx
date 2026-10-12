@@ -217,8 +217,9 @@ export default function WatchPage() {
   const title =
     source.kind === 'upload' ? source.name : (captionsQuery.data?.title ?? 'YouTube video')
   const captionsError = (() => {
-    const error = captionsQuery.error as { data?: { message?: unknown } } | undefined
-    return typeof error?.data?.message === 'string' ? error.data.message : null
+    const error = captionsQuery.error as { data?: { error?: unknown; message?: unknown } } | undefined
+    const detail = error?.data?.error ?? error?.data?.message
+    return typeof detail === 'string' ? detail : null
   })()
 
   return (
