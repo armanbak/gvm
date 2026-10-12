@@ -210,7 +210,28 @@ describe('fetchTrackList', () => {
     await expect(
       fetchTrackList('ggggggggggg', fetchImpl as unknown as typeof fetch),
     ).rejects.toThrow('bot-check')
-    expect(playerCalls).toBe(3)
+    expect(playerCalls).toBe(4)
+  })
+
+  it('falls back to the music frontend when the wall persists', async () => {
+    const walled = {
+      playabilityStatus: { status: 'LOGIN_REQUIRED', reason: 'Sign in' },
+      responseContext: { visitorData: 'TOKEN-ABC' },
+    }
+    const hosts: string[] = []
+    const fetchImpl = vi.fn(async (url: string | URL | Request) => {
+      const href = String(url)
+      if (href.includes('oembed')) return jsonResponse({ title: 'Public' })
+      if (href.includes('/embed/')) {
+        return new Response('<html></html>', { status: 200 })
+      }
+      hosts.push(new URL(href).hostname)
+      if (href.startsWith('https://music.youtube.com/')) return jsonResponse(playerResponse())
+      return jsonResponse(walled)
+    })
+    const { tracks } = await fetchTrackList('hhhhhhhhhhh', fetchImpl as unknown as typeof fetch)
+    expect(tracks).toHaveLength(3)
+    expect(hosts[hosts.length - 1]).toBe('music.youtube.com')
   })
 
   it('names age gates, embed blocks and bare failures', async () => {

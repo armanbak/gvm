@@ -88,15 +88,24 @@ async function postInnertube(
   payload: Record<string, unknown>,
   fetchImpl: typeof fetch,
   visitorData?: string,
+  host = 'https://www.youtube.com',
 ): Promise<unknown> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
   try {
     const response = await fetchImpl(
-      `https://www.youtube.com/youtubei/v1/${endpoint}?key=${INNERTUBE_KEY}`,
+      `${host}/youtubei/v1/${endpoint}?key=${INNERTUBE_KEY}`,
       {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'user-agent': ANDROID_UA },
+        headers: {
+          'content-type': 'application/json',
+          'user-agent': ANDROID_UA,
+          origin: 'https://www.youtube.com',
+          referer: 'https://www.youtube.com/',
+          'x-goog-api-format-version': '1',
+          'x-youtube-client-name': '3',
+          'x-youtube-client-version': INNERTUBE_CLIENT.clientVersion,
+        },
         body: JSON.stringify({
           context: {
             client: { ...INNERTUBE_CLIENT, hl: 'de', gl: 'DE', ...(visitorData ? { visitorData } : {}) },
@@ -178,9 +187,9 @@ export async function fetchTrackList(
   fetchImpl: typeof fetch = fetch,
 ): Promise<{ title: string; tracks: TrackInfo[] }> {
   let player: PlayerResponse
-  const attempt = async (token?: string): Promise<PlayerResponse> => {
+  const attempt = async (token?: string, host?: string): Promise<PlayerResponse> => {
     try {
-      return (await postInnertube('player', { videoId }, fetchImpl, token)) as PlayerResponse
+      return (await postInnertube('player', { videoId }, fetchImpl, token, host)) as PlayerResponse
     } catch {
       throw new Error('unreachable')
     }
@@ -197,6 +206,22 @@ export async function fetchTrackList(
     if (round === 1) await new Promise((resolve) => setTimeout(resolve, 3000))
     player = await attempt(token)
     harvestVisitorData(player)
+  }
+  // Last resort: the music frontend scores the same request differently.
+  if (player.playabilityStatus?.status === 'LOGIN_REQUIRED') {
+    try {
+      const alt = (await postInnertube(
+        'player',
+        { videoId },
+        fetchImpl,
+        freshVisitorData() ?? undefined,
+        'https://music.youtube.com',
+      )) as PlayerResponse
+      harvestVisitorData(alt)
+      player = alt
+    } catch {
+      /* keep the original refusal for classification */
+    }
   }
   const status = player.playabilityStatus?.status
   if (status !== 'OK') {
