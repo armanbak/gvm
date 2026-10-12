@@ -63,8 +63,21 @@ captionsRoutes.get('/:videoId', requireUser, async (c) => {
 /** Maps youtube.ts failures onto user-facing errors. */
 function captionsError(error: unknown): HttpError {
   const message = error instanceof Error ? error.message : ''
-  if (message === 'private' || message === 'unplayable') {
-    return notFound('That video is unavailable — it may be private, age-gated or embedding-disabled.')
+  if (message === 'private') {
+    return notFound('That video is private or deleted.')
+  }
+  if (message === 'age-gate') {
+    return notFound('That video is age-restricted — YouTube only shows it to signed-in viewers.')
+  }
+  if (message === 'embed-disabled') {
+    return notFound('That video cannot be played or read outside YouTube itself.')
+  }
+  if (message === 'bot-check') {
+    return new HttpError(
+      502,
+      'bad_gateway',
+      'YouTube asked our servers for a sign-in check, so the subtitles stayed locked. Try again later, or upload the video with its subtitle file.',
+    )
   }
   if (message.startsWith('no-german:')) {
     const have = message.slice('no-german:'.length) || 'none'
@@ -72,6 +85,9 @@ function captionsError(error: unknown): HttpError {
   }
   if (message === 'empty') {
     return new HttpError(502, 'bad_gateway', 'The subtitles came back empty. Try again later.')
+  }
+  if (message.startsWith('unplayable:')) {
+    return notFound(`That video cannot be played right now (${message.slice('unplayable:'.length)}).`)
   }
   return new HttpError(502, 'bad_gateway', 'The subtitles could not be reached. Check the link and try again.')
 }

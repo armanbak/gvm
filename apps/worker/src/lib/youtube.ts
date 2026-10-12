@@ -53,6 +53,8 @@ async function postInnertube(
         headers: { 'content-type': 'application/json', 'user-agent': ANDROID_UA },
         body: JSON.stringify({
           context: { client: { ...INNERTUBE_CLIENT, hl: 'de', gl: 'DE' } },
+          racyCheckOk: true,
+          contentCheckOk: true,
           ...payload,
         }),
         signal: controller.signal,
@@ -63,6 +65,21 @@ async function postInnertube(
   } finally {
     clearTimeout(timer)
   }
+}
+
+/**
+ * Lightweight existence check: oEmbed answers without any auth or bot wall.
+ * 200 means the video is public; 4xx means deleted or private. A network
+ * failure throws — without metadata, "private" would be a guess.
+ */
+async function videoExists(videoId: string, fetchImpl: typeof fetch): Promise<boolean> {
+  const { status } = await getText(
+    `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}&format=json`,
+    fetchImpl,
+  ).catch(() => {
+    throw new Error('oembed-unreachable')
+  })
+  return status === 200
 }
 
 async function getText(
@@ -80,7 +97,34 @@ async function getText(
   }
 }
 
-/** Caption tracks of one video, in API order. Throws on unplayable videos. */
+/**
+ * Turns a refused player response into a coded error the route maps to a
+ * user-facing message: bot wall vs private vs age gate vs truly unplayable.
+ * A sign-in demand on a video oEmbed can see is YouTube's bot check, not a
+ * private video — conflating the two sends readers down the wrong path.
+ */
+async function classifyUnplayable(
+  videoId: string,
+  player: PlayerResponse,
+  fetchImpl: typeof fetch,
+): Promise<Error> {
+  const status = player.playabilityStatus?.status ?? 'UNKNOWN'
+  const reason = (player.playabilityStatus?.reason ?? '').trim()
+  if (/private/i.test(status) || /private/i.test(reason)) return new Error('private')
+  if (/age|racy/i.test(status) || /age/i.test(reason)) return new Error('age-gate')
+  if (status === 'LOGIN_REQUIRED') {
+    try {
+      return new Error((await videoExists(videoId, fetchImpl)) ? 'bot-check' : 'private')
+    } catch {
+      return new Error('unreachable')
+    }
+  }
+  if (status === 'UNPLAYABLE' && /embed|other websites/i.test(reason)) return new Error('embed-disabled')
+  const suffix = reason ? `:${reason.slice(0, 160)}` : ''
+  return new Error(`unplayable${suffix}`)
+}
+
+/** Caption tracks of one video, in API order. Throws a coded error otherwise. */
 export async function fetchTrackList(
   videoId: string,
   fetchImpl: typeof fetch = fetch,
@@ -93,9 +137,7 @@ export async function fetchTrackList(
   }
   const status = player.playabilityStatus?.status
   if (status !== 'OK') {
-    const reason = player.playabilityStatus?.reason ?? ''
-    if (/private|login|sign in/i.test(reason)) throw new Error('private')
-    throw new Error('unplayable')
+    throw await classifyUnplayable(videoId, player, fetchImpl)
   }
   const raw = player.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? []
   const tracks: TrackInfo[] = []

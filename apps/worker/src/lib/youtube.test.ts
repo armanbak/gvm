@@ -103,20 +103,56 @@ describe('fetchTrackList', () => {
     expect(seenUrl).toContain('/youtubei/v1/player')
   })
 
-  it('rejects private and unplayable videos', async () => {
-    const privateFetch = vi.fn(
+  it('tells private videos apart from the bot wall', async () => {
+    const privateFetch = vi.fn(async (url: string | URL | Request) =>
+      String(url).includes('oembed')
+        ? new Response('{}', { status: 404 })
+        : jsonResponse(
+            playerResponse({ playabilityStatus: { status: 'LOGIN_REQUIRED', reason: 'Sign in' } }),
+          ),
+    )
+    await expect(
+      fetchTrackList('aaaaaaaaaaa', privateFetch as unknown as typeof fetch),
+    ).rejects.toThrow('private')
+
+    const walledFetch = vi.fn(async (url: string | URL | Request) =>
+      String(url).includes('oembed')
+        ? jsonResponse({ title: 'Public' })
+        : jsonResponse(
+            playerResponse({ playabilityStatus: { status: 'LOGIN_REQUIRED', reason: 'Sign in' } }),
+          ),
+    )
+    await expect(
+      fetchTrackList('bbbbbbbbbbb', walledFetch as unknown as typeof fetch),
+    ).rejects.toThrow('bot-check')
+  })
+
+  it('names age gates, embed blocks and bare failures', async () => {
+    const gatedFetch = vi.fn(
+      async () => jsonResponse(playerResponse({ playabilityStatus: { status: 'AGE_GATE' } })),
+    )
+    await expect(
+      fetchTrackList('ccccccccccc', gatedFetch as unknown as typeof fetch),
+    ).rejects.toThrow('age-gate')
+
+    const embedFetch = vi.fn(
       async () =>
-        jsonResponse(playerResponse({ playabilityStatus: { status: 'LOGIN_REQUIRED', reason: 'Sign in' } })),
+        jsonResponse(
+          playerResponse({
+            playabilityStatus: { status: 'UNPLAYABLE', reason: 'Playback on other websites has been disabled' },
+          }),
+        ),
     )
-    await expect(fetchTrackList('aaaaaaaaaaa', privateFetch as unknown as typeof fetch)).rejects.toThrow(
-      'private',
-    )
+    await expect(
+      fetchTrackList('ddddddddddd', embedFetch as unknown as typeof fetch),
+    ).rejects.toThrow('embed-disabled')
+
     const deadFetch = vi.fn(
       async () => jsonResponse(playerResponse({ playabilityStatus: { status: 'ERROR' } })),
     )
-    await expect(fetchTrackList('bbbbbbbbbbb', deadFetch as unknown as typeof fetch)).rejects.toThrow(
-      'unplayable',
-    )
+    await expect(
+      fetchTrackList('eeeeeeeeeee', deadFetch as unknown as typeof fetch),
+    ).rejects.toThrow('unplayable')
   })
 })
 
