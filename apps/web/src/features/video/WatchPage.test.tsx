@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { configureStore } from '@reduxjs/toolkit'
 import { Provider } from 'react-redux'
 import { MemoryRouter } from 'react-router-dom'
@@ -216,5 +216,61 @@ describe('WatchPage', () => {
     expect(await screen.findByRole('button', { name: 'Look up Eins' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Look up Drei' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Look up Vier' })).toBeNull()
+  })
+
+  it('follows playback with the estimated clock', async () => {
+    vi.useFakeTimers()
+    try {
+      fetchMock.mockImplementation(async (input) => {
+        const url = requestUrl(input)
+        if (url.includes('/api/captions/')) {
+          return jsonResponse({
+            videoId: 'dQw4w9WgXcQ',
+            title: 'Deutsch lernen',
+            track: {
+              lang: 'de',
+              kind: 'manual',
+            cues: [
+              { start: 1, end: 2, text: 'Eins hier' },
+              { start: 11, end: 12, text: 'Zwei hier' },
+              { start: 21, end: 22, text: 'Drei hier' },
+              { start: 31, end: 32, text: 'Vier hier' },
+              { start: 41, end: 42, text: 'Fünf hier' },
+            ],
+            },
+            cached: true,
+          })
+        }
+        return jsonResponse({})
+      })
+      renderPage()
+
+      fireEvent.change(screen.getByLabelText('YouTube link'), {
+        target: { value: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Load video' }))
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100)
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Load the YouTube player' }))
+      expect(screen.getByRole('button', { name: 'Look up Eins' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Look up Vier' })).toBeNull()
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(31_000)
+      })
+      expect(screen.getByRole('button', { name: 'Look up Vier' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Look up Eins' })).toBeNull()
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(12_000)
+      })
+      const lis = [...document.querySelectorAll('ul[aria-label="Subtitles"] li')].map((li) => li.textContent?.slice(0, 12))
+      console.log('END CUES:', JSON.stringify(lis))
+      expect(screen.getByRole('button', { name: 'Look up Drei' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Look up Eins' })).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

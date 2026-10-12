@@ -5,6 +5,8 @@ interface YouTubePlayerProps {
   videoId: string
   /** Bump `nonce` to seek; the frame reloads at `time`. */
   seekSignal: { time: number; nonce: number } | null
+  /** The facade was tapped: playback restarts from zero. */
+  onStart?: () => void
 }
 
 /**
@@ -13,7 +15,7 @@ interface YouTubePlayerProps {
  * into endless console errors. A bare iframe either plays or shows the
  * network's own block page, quietly either way.
  */
-export function YouTubePlayer({ videoId, seekSignal }: YouTubePlayerProps) {
+export function YouTubePlayer({ videoId, seekSignal, onStart }: YouTubePlayerProps) {
   const [started, setStarted] = useState(false)
   const [thumbFailed, setThumbFailed] = useState(false)
   const [startAt, setStartAt] = useState(0)
@@ -33,7 +35,10 @@ export function YouTubePlayer({ videoId, seekSignal }: YouTubePlayerProps) {
       <button
         type="button"
         className="relative block w-full overflow-hidden rounded-card border border-border"
-        onClick={() => setStarted(true)}
+        onClick={() => {
+          setStarted(true)
+          onStart?.()
+        }}
         aria-label="Load the YouTube player"
       >
         {thumbFailed ? (

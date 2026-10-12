@@ -60,6 +60,14 @@ export default function WatchPage() {
     sectionName?: string
   } | null>(null)
   const [tab, setTab] = useState<'player' | 'videos'>('player')
+  /**
+   * Estimated playback clock for YouTube (no API clock without the IFrame
+   * machinery): re-anchored on every known position — facade tap starts at
+   * zero, cue taps jump to that cue — and ticked forward from there. Pauses
+   * inside the frame drift it; the next tap re-anchors.
+   */
+  const [anchor, setAnchor] = useState<{ videoTime: number; at: number } | null>(null)
+  const [, setTick] = useState(0)
   /** Library shelf of the playing video; null means ad-hoc (My Videos at save). */
   const [playing, setPlaying] = useState<{ groupId: string; categoryId: string } | null>(null)
 
@@ -72,7 +80,21 @@ export default function WatchPage() {
     setTime(0)
     setSeekSignal(null)
     setLookup(null)
+    setAnchor(null)
   }, [source, activeVideoId])
+
+  useEffect(() => {
+    if (source.kind === 'none' && !activeVideoId) return
+    const id = window.setInterval(() => setTick((tick) => tick + 1), 1000)
+    return () => window.clearInterval(id)
+  }, [source, activeVideoId])
+
+  const youtubeTime = anchor ? anchor.videoTime + (Date.now() - anchor.at) / 1000 : time
+
+  function seekTo(next: number): void {
+    setSeekSignal({ time: next, nonce: Date.now() })
+    setAnchor({ videoTime: next, at: Date.now() })
+  }
 
   // Revoke uploaded file URLs when they are replaced.
   useEffect(() => {
@@ -465,19 +487,20 @@ export default function WatchPage() {
               <YouTubePlayer
                 videoId={youtubeId}
                 seekSignal={seekSignal}
+                onStart={() => setAnchor({ videoTime: 0, at: Date.now() })}
               />
               <h2 className="mt-3 text-lg font-bold">{title}</h2>
               {cues && (
                 <SubtitleView
                   cues={cues}
-                  time={time}
+                  time={youtubeTime}
                   mode="lines"
                   lines={subtitleLines}
                   tap={subtitleTap}
                   onLookup={handleLookup}
                   onQueue={handleQueue}
                   onExplainPersian={handleExplainPersian}
-                  onSeek={(next) => setSeekSignal({ time: next, nonce: Date.now() })}
+                  onSeek={seekTo}
                 />
               )}
             </>

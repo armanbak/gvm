@@ -10,8 +10,7 @@ describe('YouTubePlayer', () => {
     expect(screen.queryByTitle('YouTube video')).toBeNull()
   })
 
-  it('loads a plain nocookie frame on tap, with no API involved', () => {
-    const { container } = render(<YouTubePlayer videoId="dQw4w9WgXcQ" seekSignal={null} />)
+  it('loads a plain nocookie frame on tap, with no API involved', () => {    const { container } = render(<YouTubePlayer videoId="dQw4w9WgXcQ" seekSignal={null} />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Load the YouTube player' }))
     const frame = screen.getByTitle('YouTube video')
@@ -41,5 +40,12 @@ describe('YouTubePlayer', () => {
     expect(img).not.toBeNull()
     fireEvent.error(img!)
     expect(screen.getByText('YouTube thumbnail blocked')).toBeInTheDocument()
+  })
+  it('reports facade taps so the page can anchor its clock', () => {
+    const onStart = vi.fn()
+    render(<YouTubePlayer videoId="dQw4w9WgXcQ" seekSignal={null} onStart={onStart} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Load the YouTube player' }))
+    expect(onStart).toHaveBeenCalledTimes(1)
   })
 })
