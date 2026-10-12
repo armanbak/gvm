@@ -214,8 +214,8 @@ export const videoGroups = sqliteTable(
 )
 
 /** Videos saved into a group: YouTube links with a user-chosen name. */
-export const videos = sqliteTable(
-  'videos',
+export const libraryVideos = sqliteTable(
+  'library_videos',
   {
     id: text('id').primaryKey(),
     userId: text('user_id')
@@ -230,9 +230,9 @@ export const videos = sqliteTable(
     ...timestamps,
   },
   (table) => [
-    index('videos_user_idx').on(table.userId, table.createdAt),
-    index('videos_group_idx').on(table.groupId, table.createdAt),
-    uniqueIndex('videos_user_group_video_idx').on(table.userId, table.groupId, table.videoId),
+    index('library_videos_user_idx').on(table.userId, table.createdAt),
+    index('library_videos_group_idx').on(table.groupId, table.createdAt),
+    uniqueIndex('library_videos_user_group_video_idx').on(table.userId, table.groupId, table.videoId),
   ],
 )
 

@@ -12,7 +12,7 @@ CREATE TABLE video_groups (
 );
 CREATE INDEX video_groups_user_idx ON video_groups (user_id, created_at);
 
-CREATE TABLE videos (
+CREATE TABLE library_videos (
   id         TEXT PRIMARY KEY NOT NULL,
   user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
   group_id   TEXT NOT NULL REFERENCES video_groups (id) ON DELETE CASCADE,
@@ -23,5 +23,5 @@ CREATE TABLE videos (
   updated_at TEXT NOT NULL,
   UNIQUE (user_id, group_id, video_id)
 );
-CREATE INDEX videos_user_idx ON videos (user_id, created_at);
-CREATE INDEX videos_group_idx ON videos (group_id, created_at);
+CREATE INDEX library_videos_user_idx ON library_videos (user_id, created_at);
+CREATE INDEX library_videos_group_idx ON library_videos (group_id, created_at);

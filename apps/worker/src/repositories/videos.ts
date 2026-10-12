@@ -31,9 +31,9 @@ export async function listLibrary(db: Db, userId: string): Promise<GroupWithVide
   for (const group of groups) {
     const videos = await db
       .select()
-      .from(t.videos)
-      .where(and(eq(t.videos.userId, userId), eq(t.videos.groupId, group.id)))
-      .orderBy(asc(t.videos.createdAt))
+      .from(t.libraryVideos)
+      .where(and(eq(t.libraryVideos.userId, userId), eq(t.libraryVideos.groupId, group.id)))
+      .orderBy(asc(t.libraryVideos.createdAt))
     out.push({ ...group, videos })
   }
   return out
@@ -73,7 +73,7 @@ export async function renameGroup(db: Db, userId: string, id: string, name: stri
 export async function deleteGroup(db: Db, userId: string, id: string): Promise<boolean> {
   const group = await getGroup(db, userId, id)
   if (!group) return false
-  await db.delete(t.videos).where(and(eq(t.videos.userId, userId), eq(t.videos.groupId, id)))
+  await db.delete(t.libraryVideos).where(and(eq(t.libraryVideos.userId, userId), eq(t.libraryVideos.groupId, id)))
   await db.delete(t.videoGroups).where(and(eq(t.videoGroups.userId, userId), eq(t.videoGroups.id, id)))
   return true
 }
@@ -84,7 +84,7 @@ export async function createVideo(
   groupId: string,
   videoId: string,
   title: string,
-): Promise<(typeof t.videos.$inferSelect) | null> {
+): Promise<(typeof t.libraryVideos.$inferSelect) | null> {
   const group = await getGroup(db, userId, groupId)
   if (!group) return null
   const now = nowIso()
@@ -99,7 +99,7 @@ export async function createVideo(
     updatedAt: now,
   }
   try {
-    await db.insert(t.videos).values(row)
+    await db.insert(t.libraryVideos).values(row)
   } catch {
     // UNIQUE(user_id, group_id, video_id): already saved there.
     return null
@@ -118,17 +118,17 @@ export async function updateVideo(
     if (!group) return null
   }
   const updated = await db
-    .update(t.videos)
+    .update(t.libraryVideos)
     .set({ ...patch, updatedAt: nowIso() })
-    .where(and(eq(t.videos.userId, userId), eq(t.videos.id, id)))
+    .where(and(eq(t.libraryVideos.userId, userId), eq(t.libraryVideos.id, id)))
     .returning()
   return updated[0] ?? null
 }
 
 export async function deleteVideo(db: Db, userId: string, id: string): Promise<boolean> {
   const removed = await db
-    .delete(t.videos)
-    .where(and(eq(t.videos.userId, userId), eq(t.videos.id, id)))
-    .returning({ id: t.videos.id })
+    .delete(t.libraryVideos)
+    .where(and(eq(t.libraryVideos.userId, userId), eq(t.libraryVideos.id, id)))
+    .returning({ id: t.libraryVideos.id })
   return removed.length > 0
 }
