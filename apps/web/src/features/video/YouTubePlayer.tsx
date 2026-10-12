@@ -114,11 +114,27 @@ export function YouTubePlayer({ videoId, onTime, seekSignal, onError }: YouTubeP
           },
         })
         playerRef.current = player
+        // Every poll postMessages into the frame: a blocked frame answers
+        // with console errors instead of time, so repeated failures mean a
+        // dead player — fail fast instead of spamming for the full timeout.
+        let failures = 0
         timer = window.setInterval(() => {
           try {
             onTimeRef.current(player!.getCurrentTime())
+            failures = 0
           } catch {
-            /* player gone mid-tick */
+            failures += 1
+            if (failures >= 4) {
+              if (timer !== undefined) window.clearInterval(timer)
+              timer = undefined
+              try {
+                player?.destroy()
+              } catch {
+                /* already gone */
+              }
+              playerRef.current = null
+              fail()
+            }
           }
         }, 250)
         // A blocked iframe never becomes ready and its postMessage calls die

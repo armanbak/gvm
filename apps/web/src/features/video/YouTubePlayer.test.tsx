@@ -8,6 +8,7 @@ interface CapturedOptions {
 }
 
 let captured: CapturedOptions | null = null
+let failTime = false
 
 function stubYouTubeApi() {
   captured = null
@@ -20,6 +21,7 @@ function stubYouTubeApi() {
         captured = options
       }
       getCurrentTime() {
+        if (failTime) throw new Error('dead frame')
         return 0
       }
       seekTo() {}
@@ -30,6 +32,7 @@ function stubYouTubeApi() {
 
 afterEach(() => {
   delete window.YT
+  failTime = false
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
@@ -96,6 +99,31 @@ describe('YouTubePlayer', () => {
         vi.advanceTimersByTime(30_000)
       })
       expect(onError).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('fails fast when time polls keep throwing on a dead frame', async () => {
+    vi.useFakeTimers()
+    try {
+      failTime = true
+      stubYouTubeApi()
+      const onError = vi.fn()
+      const onTime = vi.fn()
+      render(
+        <YouTubePlayer videoId="dQw4w9WgXcQ" onTime={onTime} seekSignal={null} onError={onError} />,
+      )
+
+      fireEvent.click(screen.getByRole('button', { name: 'Load the YouTube player' }))
+      await act(async () => {})
+      expect(captured?.videoId).toBe('dQw4w9WgXcQ')
+      expect(onError).not.toHaveBeenCalled()
+
+      act(() => {
+        vi.advanceTimersByTime(1_000)
+      })
+      expect(onError).toHaveBeenCalledTimes(1)
     } finally {
       vi.useRealTimers()
     }
