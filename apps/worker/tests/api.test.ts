@@ -13,7 +13,7 @@ describe('health and security headers', () => {
     const res = await get('/api/health')
     expect(res.headers.get('x-content-type-options')).toBe('nosniff')
     expect(res.headers.get('x-frame-options')).toBe('DENY')
-    expect(res.headers.get('referrer-policy')).toBe('same-origin')
+    expect(res.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin')
     expect(res.headers.get('content-security-policy')).toContain("default-src 'self'")
   })
 })

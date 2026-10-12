@@ -1,6 +1,7 @@
 import { useEffect, useRef, type MouseEvent } from 'react'
 import type { CaptionCue, SubtitleTap } from '@wortschatz/shared'
 import { cueAtTime, cueContext, cueWindow } from '../../lib/captions'
+import type { PersianResult } from './persian'
 import { SubtitleText } from './SubtitleText'
 
 interface SubtitleViewProps {
@@ -13,7 +14,7 @@ interface SubtitleViewProps {
   tap: SubtitleTap
   onLookup: (selection: string, sentence: string) => void
   onQueue: (surface: string, sentence: string) => void
-  onExplainPersian: (surface: string, sentence: string) => Promise<string | null>
+  onExplainPersian: (surface: string, sentence: string) => Promise<PersianResult>
   onSeek: (time: number) => void
 }
 

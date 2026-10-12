@@ -218,8 +218,31 @@ describe('WatchPage', () => {
     expect(screen.queryByRole('button', { name: 'Look up Vier' })).toBeNull()
   })
 
-  it('follows playback with the estimated clock', async () => {
-    vi.useFakeTimers()
+  it('follows the player-reported time instead of its own clock', async () => {
+    // The IFrame API mock below is the player's clock: polls read from it.
+    const current = { value: 0 }
+    const seekTo = vi.fn((seconds: number) => {
+      current.value = seconds
+    })
+    Object.defineProperty(window, 'YT', {
+      value: {
+        Player: vi.fn(function (
+          this: unknown,
+          _element: HTMLIFrameElement,
+          _options: unknown,
+        ) {
+          return {
+            getCurrentTime: () => current.value,
+            seekTo,
+            loadVideoById: vi.fn(),
+            destroy: vi.fn(),
+          }
+        }),
+        PlayerState: { PLAYING: 1, PAUSED: 2, ENDED: 0 },
+      },
+      configurable: true,
+      writable: true,
+    })
     try {
       fetchMock.mockImplementation(async (input) => {
         const url = requestUrl(input)
@@ -249,28 +272,31 @@ describe('WatchPage', () => {
         target: { value: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
       })
       fireEvent.click(screen.getByRole('button', { name: 'Load video' }))
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(100)
-      })
-      fireEvent.click(screen.getByRole('button', { name: 'Load the YouTube player' }))
-      expect(screen.getByRole('button', { name: 'Look up Eins' })).toBeInTheDocument()
+      fireEvent.click(await screen.findByRole('button', { name: 'Load the YouTube player' }))
+      expect(await screen.findByRole('button', { name: 'Look up Eins' })).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Look up Vier' })).toBeNull()
 
+      // Player advances to 31.5s: the poll picks it up, no wall-clock wait.
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(31_000)
+        current.value = 31.5
+        await new Promise((resolve) => setTimeout(resolve, 300))
       })
-      expect(screen.getByRole('button', { name: 'Look up Vier' })).toBeInTheDocument()
+      expect(await screen.findByRole('button', { name: 'Look up Vier' })).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Look up Eins' })).toBeNull()
 
+      // Pausing freezes the clock: subtitles stay put while time passes.
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(12_000)
+        await new Promise((resolve) => setTimeout(resolve, 300))
       })
-      const lis = [...document.querySelectorAll('ul[aria-label="Subtitles"] li')].map((li) => li.textContent?.slice(0, 12))
-      console.log('END CUES:', JSON.stringify(lis))
-      expect(screen.getByRole('button', { name: 'Look up Drei' })).toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Look up Eins' })).toBeNull()
+      expect(screen.getByRole('button', { name: 'Look up Vier' })).toBeInTheDocument()
+
+      // Cue taps seek through the player API, not a frame reload.
+      fireEvent.click(screen.getByRole('button', { name: 'Look up Drei' }).closest('li')!)
+      await waitFor(() => expect(seekTo).toHaveBeenCalledWith(21.01, true))
+      expect(await screen.findByRole('button', { name: 'Look up Drei' })).toBeInTheDocument()
     } finally {
-      vi.useRealTimers()
+      // @ts-expect-error test cleanup
+      delete window.YT
     }
   })
 })

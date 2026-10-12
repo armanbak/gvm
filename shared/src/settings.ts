@@ -27,6 +27,10 @@ export type SubtitleTap = 'persian' | 'queue' | 'ask'
 export const WORDS_PER_PAGE_OPTIONS = [10, 25, 50, 100, -1] as const
 export type WordsPerPage = (typeof WORDS_PER_PAGE_OPTIONS)[number]
 
+/** Words the video lookup queue holds. Enforced at queue time, not by deletion. */
+export const QUEUE_LIMIT_OPTIONS = [20, 50, 100, 200] as const
+export type QueueLimit = (typeof QUEUE_LIMIT_OPTIONS)[number]
+
 export interface Settings {
   theme: ThemeChoice
   showPersian: boolean
@@ -71,6 +75,10 @@ export interface Settings {
   subtitleTap: SubtitleTap
   /** Words the library loads per page; -1 loads everything at once. */
   wordsPerPage: WordsPerPage
+  /** Words the video lookup queue holds before new taps are ignored. */
+  queueLimit: QueueLimit
+  /** Fetch the Persian meaning in the background as words are queued. */
+  prefetchPersian: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -95,6 +103,8 @@ export const DEFAULT_SETTINGS: Settings = {
   subtitleLines: 3,
   subtitleTap: 'ask',
   wordsPerPage: 10,
+  queueLimit: 20,
+  prefetchPersian: false,
 }
 
 /**
@@ -159,6 +169,12 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
     raw.subtitleLines !== 5
   ) {
     merged.subtitleLines = DEFAULT_SETTINGS.subtitleLines
+  }
+  if (raw.queueLimit !== 20 && raw.queueLimit !== 50 && raw.queueLimit !== 100 && raw.queueLimit !== 200) {
+    merged.queueLimit = DEFAULT_SETTINGS.queueLimit
+  }
+  if (typeof raw.prefetchPersian !== 'boolean') {
+    merged.prefetchPersian = DEFAULT_SETTINGS.prefetchPersian
   }
   return merged
 }

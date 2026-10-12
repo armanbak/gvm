@@ -5,6 +5,7 @@ import {
   type ExampleLength,
   type LemmaForm,
   type PromptVersion,
+  type QueueLimit,
   type Settings,
   type SubtitleMode,
   type SubtitleTap,
@@ -101,6 +102,12 @@ const settingsSlice = createSlice({
     setWordsPerPage(state, action: PayloadAction<WordsPerPage>) {
       state.wordsPerPage = action.payload
     },
+    setQueueLimit(state, action: PayloadAction<QueueLimit>) {
+      state.queueLimit = action.payload
+    },
+    setPrefetchPersian(state, action: PayloadAction<boolean>) {
+      state.prefetchPersian = action.payload
+    },
     replaceSettings(_state, action: PayloadAction<Settings>) {
       // Server payloads from older versions may miss newer keys.
       const merged = normalizeSettings(action.payload)
@@ -111,7 +118,7 @@ const settingsSlice = createSlice({
   },
 })
 
-export const { setTheme, setShowPersian, setDefaultModel, setAskForProofread, setLemmaForm, setFlexibleFields, setFabLocked, setShowQuickTheme, setShowQuickPersian, setShowQuickSignOut, setAiBatchSize, setTemperature, setThinkingLevel, setPromptVersion, setExamplesPerMeaning, setExampleLength, setExplanationSentences, setSubtitleMode, setSubtitleLines, setSubtitleTap, setWordsPerPage, replaceSettings } =
+export const { setTheme, setShowPersian, setDefaultModel, setAskForProofread, setLemmaForm, setFlexibleFields, setFabLocked, setShowQuickTheme, setShowQuickPersian, setShowQuickSignOut, setAiBatchSize, setTemperature, setThinkingLevel, setPromptVersion, setExamplesPerMeaning, setExampleLength, setExplanationSentences, setSubtitleMode, setSubtitleLines, setSubtitleTap, setWordsPerPage, setQueueLimit, setPrefetchPersian, replaceSettings } =
   settingsSlice.actions
 export const settingsReducer = settingsSlice.reducer
 

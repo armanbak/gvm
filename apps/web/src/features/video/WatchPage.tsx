@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import * as Tabs from '@radix-ui/react-tabs'
 import { Link as LinkIcon, UploadSimple } from '@phosphor-icons/react'
 import type { CaptionCue, LibraryVideo } from '@wortschatz/shared'
+import { recombineSeparableVerb } from '@wortschatz/shared'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { TextArea, TextField } from '../../components/ui/FormField'
@@ -11,12 +12,14 @@ import { parseSubtitleFile, parseVideoLink } from '../../lib/captions'
 import { AiDialog } from '../ai/AiDialog'
 import { useGenerateWordsMutation, useGetCaptionsQuery, useGetPlaylistQuery } from '../api/apiSlice'
 import { QueuePanel } from './QueuePanel'
+import { emptyPersianResult, persianErrorMessage, type PersianResult } from './persian'
 import { SubtitleView } from './SubtitleView'
 import { UploadPlayer } from './UploadPlayer'
+import { VideoFullscreen } from './VideoFullscreen'
 import { useVideoSection } from './useVideoSection'
 import { VideoLibrary } from './VideoLibrary'
 import { YouTubePlayer } from './YouTubePlayer'
-import { enqueue } from './queueSlice'
+import { enqueue, persianFailed, persianLoading, persianReady } from './queueSlice'
 
 type Source =
   | { kind: 'none' }
@@ -39,6 +42,10 @@ export default function WatchPage() {
   const subtitleMode = useAppSelector((state) => state.settings.subtitleMode)
   const subtitleLines = useAppSelector((state) => state.settings.subtitleLines)
   const subtitleTap = useAppSelector((state) => state.settings.subtitleTap)
+  const queueLimit = useAppSelector((state) => state.settings.queueLimit)
+  const prefetchPersian = useAppSelector((state) => state.settings.prefetchPersian)
+  const queue = useAppSelector((state) => state.videoQueue)
+  const [queueFull, setQueueFull] = useState(false)
   const [generatePersian] = useGenerateWordsMutation()
 
   const [link, setLink] = useState('')
@@ -60,14 +67,6 @@ export default function WatchPage() {
     sectionName?: string
   } | null>(null)
   const [tab, setTab] = useState<'player' | 'videos'>('player')
-  /**
-   * Estimated playback clock for YouTube (no API clock without the IFrame
-   * machinery): re-anchored on every known position — facade tap starts at
-   * zero, cue taps jump to that cue — and ticked forward from there. Pauses
-   * inside the frame drift it; the next tap re-anchors.
-   */
-  const [anchor, setAnchor] = useState<{ videoTime: number; at: number } | null>(null)
-  const [, setTick] = useState(0)
   /** Library shelf of the playing video; null means ad-hoc (My Videos at save). */
   const [playing, setPlaying] = useState<{ groupId: string; categoryId: string } | null>(null)
 
@@ -80,20 +79,12 @@ export default function WatchPage() {
     setTime(0)
     setSeekSignal(null)
     setLookup(null)
-    setAnchor(null)
   }, [source, activeVideoId])
 
-  useEffect(() => {
-    if (source.kind === 'none' && !activeVideoId) return
-    const id = window.setInterval(() => setTick((tick) => tick + 1), 1000)
-    return () => window.clearInterval(id)
-  }, [source, activeVideoId])
-
-  const youtubeTime = anchor ? anchor.videoTime + (Date.now() - anchor.at) / 1000 : time
-
+  /** Cue taps seek without reloading: the player API jumps, then reports back. */
   function seekTo(next: number): void {
+    setTime(next)
     setSeekSignal({ time: next, nonce: Date.now() })
-    setAnchor({ videoTime: next, at: Date.now() })
   }
 
   // Revoke uploaded file URLs when they are replaced.
@@ -216,7 +207,7 @@ export default function WatchPage() {
   )
 
   const handleExplainPersian = useCallback(
-    async (surface: string, sentence: string): Promise<string | null> => {
+    async (surface: string, sentence: string): Promise<PersianResult> => {
       try {
         const answer = await generatePersian({
           task: 'meaning_for_selection',
@@ -225,9 +216,10 @@ export default function WatchPage() {
         }).unwrap()
         const meanings = answer.words[0]?.meanings ?? []
         const main = meanings.find((meaning) => meaning.isMain) ?? meanings[0]
-        return main?.persian ?? null
-      } catch {
-        return null
+        if (!main?.persian) return emptyPersianResult()
+        return { persian: main.persian, error: null }
+      } catch (error) {
+        return { persian: null, error: persianErrorMessage(error) }
       }
     },
     [generatePersian],
@@ -241,6 +233,13 @@ export default function WatchPage() {
           : source.kind === 'upload'
             ? source.name
             : null
+      const normalized = surface.toLowerCase()
+      const existing = queue.find((item) => item.surface.toLowerCase() === normalized)
+      if (!existing && queue.length >= queueLimit) {
+        setQueueFull(true)
+        return
+      }
+      setQueueFull(false)
       dispatch(
         enqueue({
           surface,
@@ -252,8 +251,31 @@ export default function WatchPage() {
           categoryId: playing?.categoryId ?? null,
         }),
       )
+      // Silent prefetch: look the meaning up in the background so the queue
+      // row and the next instant bubble already carry it. Failures stay
+      // silent — the bubble and Look up all surface them with a retry.
+      const status = existing?.persianStatus ?? 'idle'
+      if (prefetchPersian && status !== 'ready' && status !== 'loading') {
+        const selection = recombineSeparableVerb(surface, sentence)
+        dispatch(persianLoading(surface))
+        void generatePersian({
+          task: 'meaning_for_selection',
+          selection,
+          context: sentence,
+        })
+          .unwrap()
+          .then((answer) => {
+            const meanings = answer.words[0]?.meanings ?? []
+            const main = meanings.find((meaning) => meaning.isMain) ?? meanings[0]
+            if (main?.persian) dispatch(persianReady({ surface, persian: main.persian }))
+            else dispatch(persianFailed(surface))
+          })
+          .catch(() => {
+            dispatch(persianFailed(surface))
+          })
+      }
     },
-    [dispatch, source, captionsQuery.data, youtubeId, time, playing],
+    [dispatch, source, captionsQuery.data, youtubeId, time, playing, queue, queueLimit, prefetchPersian, generatePersian],
   )
 
   const cues: CaptionCue[] | null =
@@ -443,7 +465,7 @@ export default function WatchPage() {
             </div>
           )}
           {source.kind === 'upload' && (
-            <>
+            <VideoFullscreen label={title}>
               <div className="relative">
                 {source.videoUrl && (
                   <UploadPlayer
@@ -462,11 +484,10 @@ export default function WatchPage() {
                     onLookup={handleLookup}
                     onQueue={handleQueue}
                     onExplainPersian={handleExplainPersian}
-                    onSeek={(next) => setSeekSignal({ time: next, nonce: Date.now() })}
+                    onSeek={seekTo}
                   />
                 )}
               </div>
-              <h2 className="mt-3 text-lg font-bold">{title}</h2>
               {(subtitleMode === 'lines' || !source.videoUrl) && cues && (
                 <SubtitleView
                   cues={cues}
@@ -477,32 +498,35 @@ export default function WatchPage() {
                   onLookup={handleLookup}
                   onQueue={handleQueue}
                   onExplainPersian={handleExplainPersian}
-                  onSeek={(next) => setSeekSignal({ time: next, nonce: Date.now() })}
-                />
-              )}
-            </>
-          )}
-          {youtubeId && captionsQuery.data && !captionsQuery.error && (
-            <>
-              <YouTubePlayer
-                videoId={youtubeId}
-                seekSignal={seekSignal}
-                onStart={() => setAnchor({ videoTime: 0, at: Date.now() })}
-              />
-              <h2 className="mt-3 text-lg font-bold">{title}</h2>
-              {cues && (
-                <SubtitleView
-                  cues={cues}
-                  time={youtubeTime}
-                  mode="lines"
-                  lines={subtitleLines}
-                  tap={subtitleTap}
-                  onLookup={handleLookup}
-                  onQueue={handleQueue}
-                  onExplainPersian={handleExplainPersian}
                   onSeek={seekTo}
                 />
               )}
+            </VideoFullscreen>
+          )}
+          {source.kind === 'upload' && <h2 className="mt-3 text-lg font-bold">{title}</h2>}
+          {youtubeId && captionsQuery.data && !captionsQuery.error && (
+            <>
+              <VideoFullscreen label={title}>
+                <YouTubePlayer
+                  videoId={youtubeId}
+                  seekSignal={seekSignal}
+                  onTime={setTime}
+                />
+                {cues && (
+                  <SubtitleView
+                    cues={cues}
+                    time={time}
+                    mode="lines"
+                    lines={subtitleLines}
+                    tap={subtitleTap}
+                    onLookup={handleLookup}
+                    onQueue={handleQueue}
+                    onExplainPersian={handleExplainPersian}
+                    onSeek={seekTo}
+                  />
+                )}
+              </VideoFullscreen>
+              <h2 className="mt-3 text-lg font-bold">{title}</h2>
             </>
           )}
         </section>
@@ -518,6 +542,13 @@ export default function WatchPage() {
             upload a video with its subtitle file.
           </EmptyState>
         </div>
+      )}
+
+      {queueFull && (
+        <p role="status" className="card mt-3 text-base text-muted">
+          The queue is full ({queueLimit} words) — clear it below or raise the limit in
+          Settings → Video.
+        </p>
       )}
 
       <QueuePanel />

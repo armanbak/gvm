@@ -1,6 +1,42 @@
-import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { YouTubePlayer } from './YouTubePlayer'
+
+function installYtMock(current: { value: number }, events: { onStateChange?: (event: { data: number }) => void } = {}) {
+  const seekTo = vi.fn((seconds: number) => {
+    current.value = seconds
+  })
+  const instances: unknown[] = []
+  const PlayerMock = vi.fn(function (
+    this: unknown,
+    _element: HTMLIFrameElement,
+    options: { events?: typeof events },
+  ) {
+    instances.push(this)
+    if (options.events?.onStateChange) events.onStateChange = options.events.onStateChange
+    return {
+      getCurrentTime: () => current.value,
+      seekTo,
+      loadVideoById: vi.fn(),
+      destroy: vi.fn(),
+    }
+  })
+  Object.defineProperty(window, 'YT', {
+    value: {
+      Player: PlayerMock,
+      PlayerState: { PLAYING: 1, PAUSED: 2, ENDED: 0 },
+    },
+    configurable: true,
+    writable: true,
+  })
+  return { seekTo, PlayerMock }
+}
+
+afterEach(() => {
+  // @ts-expect-error test cleanup
+  delete window.YT
+  vi.useRealTimers()
+})
 
 describe('YouTubePlayer', () => {
   it('shows a facade before loading the player', () => {
@@ -10,27 +46,57 @@ describe('YouTubePlayer', () => {
     expect(screen.queryByTitle('YouTube video')).toBeNull()
   })
 
-  it('loads a plain nocookie frame on tap, with no API involved', () => {    const { container } = render(<YouTubePlayer videoId="dQw4w9WgXcQ" seekSignal={null} />)
+  it('loads an API-enabled nocookie frame with a referrer policy on tap', async () => {
+    const current = { value: 0 }
+    installYtMock(current)
+    const onTime = vi.fn()
+    render(<YouTubePlayer videoId="dQw4w9WgXcQ" seekSignal={null} onTime={onTime} />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Load the YouTube player' }))
-    const frame = screen.getByTitle('YouTube video')
-    expect(frame).toHaveAttribute(
-      'src',
-      'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0&cc_load_policy=0&playsinline=1',
-    )
-    expect(container.querySelector('script')).toBeNull()
-    expect('YT' in window).toBe(false)
+
+    const frame = await screen.findByTitle('YouTube video')
+    expect(frame).toHaveAttribute('src', expect.stringContaining('enablejsapi=1'))
+    expect(frame).toHaveAttribute('src', expect.stringContaining('youtube-nocookie.com/embed/dQw4w9WgXcQ'))
+    expect(frame).toHaveAttribute('referrerpolicy', 'strict-origin-when-cross-origin')
+    // Facade tap resets the page clock immediately.
+    expect(onTime).toHaveBeenCalledWith(0)
   })
 
-  it('seeks by reloading the frame at the tapped time', () => {
-    const { rerender } = render(<YouTubePlayer videoId="dQw4w9WgXcQ" seekSignal={null} />)
+  it('seeks through the player API without reloading the frame', async () => {
+    const current = { value: 0 }
+    const { seekTo } = installYtMock(current)
+    const onTime = vi.fn()
+    const { rerender } = render(
+      <YouTubePlayer videoId="dQw4w9WgXcQ" seekSignal={null} onTime={onTime} />,
+    )
 
     fireEvent.click(screen.getByRole('button', { name: 'Load the YouTube player' }))
-    rerender(<YouTubePlayer videoId="dQw4w9WgXcQ" seekSignal={{ time: 75.4, nonce: 1 }} />)
-    expect(screen.getByTitle('YouTube video')).toHaveAttribute(
-      'src',
-      expect.stringContaining('&start=75'),
-    )
+    const frame = await screen.findByTitle('YouTube video')
+    const srcBefore = frame.getAttribute('src')
+
+    rerender(<YouTubePlayer videoId="dQw4w9WgXcQ" seekSignal={{ time: 75.4, nonce: 1 }} onTime={onTime} />)
+
+    await waitFor(() => expect(seekTo).toHaveBeenCalledWith(75.4, true))
+    expect(screen.getByTitle('YouTube video').getAttribute('src')).toBe(srcBefore)
+    expect(onTime).toHaveBeenCalledWith(75.4)
+  })
+
+  it('reports the real player position on a poll', async () => {
+    vi.useFakeTimers()
+    const current = { value: 31.2 }
+    installYtMock(current)
+    const onTime = vi.fn()
+    render(<YouTubePlayer videoId="dQw4w9WgXcQ" seekSignal={null} onTime={onTime} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Load the YouTube player' }))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    onTime.mockClear()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    expect(onTime).toHaveBeenCalledWith(31.2)
   })
 
   it('shows a placeholder when the thumbnail is blocked', () => {
@@ -40,12 +106,5 @@ describe('YouTubePlayer', () => {
     expect(img).not.toBeNull()
     fireEvent.error(img!)
     expect(screen.getByText('YouTube thumbnail blocked')).toBeInTheDocument()
-  })
-  it('reports facade taps so the page can anchor its clock', () => {
-    const onStart = vi.fn()
-    render(<YouTubePlayer videoId="dQw4w9WgXcQ" seekSignal={null} onStart={onStart} />)
-
-    fireEvent.click(screen.getByRole('button', { name: 'Load the YouTube player' }))
-    expect(onStart).toHaveBeenCalledTimes(1)
   })
 })

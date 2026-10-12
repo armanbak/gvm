@@ -1,5 +1,8 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
 
+/** Background Persian fetch state for one queued word. */
+export type PersianStatus = 'idle' | 'loading' | 'ready' | 'failed'
+
 /** One word waiting for a lookup: surface form plus where it was heard. */
 export interface QueueItem {
   id: string
@@ -11,12 +14,21 @@ export interface QueueItem {
   /** Library shelf; nulls resolve through My Videos at save time. */
   groupId: string | null
   categoryId: string | null
+  /** Silently prefetched Persian meaning; absent for words queued before it. */
+  persian?: string | null
+  persianStatus?: PersianStatus
 }
 
 const STORAGE_KEY = 'wortschatz.videoQueue.v1'
 /** Exported for tests: the localStorage key mirroring the queue. */
 export const QUEUE_STORAGE_KEY = STORAGE_KEY
-export const MAX_QUEUE_ITEMS = 20
+/**
+ * Absolute safety cap (largest queueLimit option). The user-facing limit lives
+ * in settings and is enforced at queue time; the reducer never drops below it.
+ */
+export const MAX_QUEUE_ITEMS = 200
+/** Previous hardcoded cap, kept for tests migrating old expectations. */
+export const DEFAULT_QUEUE_LIMIT = 20
 
 function load(): QueueItem[] {
   try {
@@ -39,6 +51,8 @@ function load(): QueueItem[] {
         time: item.time ?? null,
         groupId: item.groupId ?? null,
         categoryId: item.categoryId ?? null,
+        persian: typeof item.persian === 'string' ? item.persian : null,
+        persianStatus: item.persianStatus ?? 'idle',
       }))
       .slice(0, MAX_QUEUE_ITEMS)
   } catch {
@@ -56,7 +70,12 @@ const queueSlice = createSlice({
       if (state.length >= MAX_QUEUE_ITEMS) return
       const { surface } = action.payload
       if (state.some((item) => item.surface.toLowerCase() === surface.toLowerCase())) return
-      state.push({ ...action.payload, id: `${Date.now()}-${Math.random().toString(36).slice(2)}` })
+      state.push({
+        persian: null,
+        persianStatus: 'idle',
+        ...action.payload,
+        id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      })
     },
     dequeue(state, action: PayloadAction<string>) {
       return state.filter((item) => item.id !== action.payload)
@@ -64,10 +83,28 @@ const queueSlice = createSlice({
     clearQueue() {
       return []
     },
+    persianLoading(state, action: PayloadAction<string>) {
+      const item = state.find((entry) => entry.surface.toLowerCase() === action.payload.toLowerCase())
+      if (item && item.persianStatus !== 'ready') item.persianStatus = 'loading'
+    },
+    persianReady(state, action: PayloadAction<{ surface: string; persian: string }>) {
+      const item = state.find(
+        (entry) => entry.surface.toLowerCase() === action.payload.surface.toLowerCase(),
+      )
+      if (item) {
+        item.persian = action.payload.persian
+        item.persianStatus = 'ready'
+      }
+    },
+    persianFailed(state, action: PayloadAction<string>) {
+      const item = state.find((entry) => entry.surface.toLowerCase() === action.payload.toLowerCase())
+      if (item && item.persianStatus !== 'ready') item.persianStatus = 'failed'
+    },
   },
 })
 
-export const { enqueue, dequeue, clearQueue } = queueSlice.actions
+export const { enqueue, dequeue, clearQueue, persianLoading, persianReady, persianFailed } =
+  queueSlice.actions
 export const queueReducer = queueSlice.reducer
 
 /** Local mirror so the queue survives a reload. */

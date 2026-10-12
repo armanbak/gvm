@@ -36,6 +36,14 @@ describe('normalizeSettings', () => {
     expect(normalizeSettings({ wordsPerPage: undefined }).wordsPerPage).toBe(10)
   })
 
+  it('defaults the queue limit and keeps valid choices', () => {
+    expect(normalizeSettings({}).queueLimit).toBe(20)
+    expect(normalizeSettings({ queueLimit: 100 }).queueLimit).toBe(100)
+    expect(normalizeSettings({ queueLimit: 7 as never }).queueLimit).toBe(20)
+    expect(normalizeSettings({}).prefetchPersian).toBe(false)
+    expect(normalizeSettings({ prefetchPersian: true }).prefetchPersian).toBe(true)
+  })
+
   it('caps batches larger than five back to the default', () => {
     expect(normalizeSettings({ aiBatchSize: 10 }).aiBatchSize).toBe(5)
     expect(normalizeSettings({ aiBatchSize: 3 }).aiBatchSize).toBe(3)

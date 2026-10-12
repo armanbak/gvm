@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { configureStore } from '@reduxjs/toolkit'
-import { clearQueue, dequeue, enqueue, persistQueue, queueReducer, QUEUE_STORAGE_KEY } from './queueSlice'
+import { clearQueue, dequeue, enqueue, persianFailed, persianLoading, persianReady, persistQueue, queueReducer, MAX_QUEUE_ITEMS, QUEUE_STORAGE_KEY } from './queueSlice'
 
 function item(surface: string) {
   return {
@@ -24,13 +24,28 @@ describe('videoQueue', () => {
     expect(queue[0]?.id).toBeTruthy()
   })
 
-  it('dedupes case-insensitively and caps at twenty', () => {
+  it('dedupes case-insensitively and caps at the absolute limit', () => {
     const store = configureStore({ reducer: { videoQueue: queueReducer } })
     store.dispatch(enqueue(item('Haus')))
     store.dispatch(enqueue(item('haus')))
     expect(store.getState().videoQueue).toHaveLength(1)
-    for (let i = 0; i < 25; i += 1) store.dispatch(enqueue(item(`Wort${i}`)))
-    expect(store.getState().videoQueue).toHaveLength(20)
+    for (let i = 0; i < MAX_QUEUE_ITEMS + 5; i += 1) store.dispatch(enqueue(item(`Wort${i}`)))
+    // The user-facing limit lives in settings and is enforced at queue time;
+    // the slice only guards the absolute safety cap.
+    expect(store.getState().videoQueue).toHaveLength(MAX_QUEUE_ITEMS)
+  })
+
+  it('tracks silently prefetched Persian meanings by surface', () => {
+    const store = configureStore({ reducer: { videoQueue: queueReducer } })
+    store.dispatch(enqueue(item('Haus')))
+    store.dispatch(persianLoading('haus'))
+    expect(store.getState().videoQueue[0]?.persianStatus).toBe('loading')
+    store.dispatch(persianReady({ surface: 'HAUS', persian: 'خانه' }))
+    expect(store.getState().videoQueue[0]?.persianStatus).toBe('ready')
+    expect(store.getState().videoQueue[0]?.persian).toBe('خانه')
+    // A ready meaning is never overwritten by a later failure.
+    store.dispatch(persianFailed('Haus'))
+    expect(store.getState().videoQueue[0]?.persianStatus).toBe('ready')
   })
 
   it('removes single items and clears the rest', () => {

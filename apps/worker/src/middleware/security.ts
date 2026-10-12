@@ -5,12 +5,17 @@ import type { MiddlewareHandler } from 'hono'
  * The CSP is `self` only (plus font files from self) because the SPA never
  * inlines scripts — except the Watch tab, which lazy-loads YouTube's player
  * (script + nocookie frames) only after the reader taps a video.
+ *
+ * Referrer-Policy must stay `strict-origin-when-cross-origin`: YouTube's
+ * embed requires a Referer for client identification and shows
+ * "Error 153: Video player configuration error" when the header is
+ * `same-origin` or `no-referrer` (it strips the cross-origin Referer).
  */
 const HEADERS: Record<string, string> = {
   'Content-Security-Policy':
-    "default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://i.ytimg.com; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'",
+    "default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://i.ytimg.com https://i9.ytimg.com; connect-src 'self' https://www.youtube-nocookie.com https://www.youtube.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://www.youtube-nocookie.com https://www.youtube.com; frame-ancestors 'none'",
   'X-Content-Type-Options': 'nosniff',
-  'Referrer-Policy': 'same-origin',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), interest-cohort=()',
   'X-Frame-Options': 'DENY',
 }

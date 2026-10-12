@@ -2,7 +2,9 @@ import { useState } from 'react'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import { ListPlus, Sparkle, X } from '@phosphor-icons/react'
 import { recombineSeparableVerb, type SubtitleTap } from '@wortschatz/shared'
+import { useAppSelector } from '../../app/hooks'
 import { Spinner } from '../../components/ui/Spinner'
+import { type PersianResult } from './persian'
 
 interface WordToken {
   key: string
@@ -41,8 +43,8 @@ interface SubtitleTextProps {
   tap: SubtitleTap
   onLookup: (selection: string, sentence: string) => void
   onQueue: (surface: string, sentence: string) => void
-  /** Main-meaning Persian for the bubble; null when nothing comes back. */
-  onExplainPersian: (surface: string, sentence: string) => Promise<string | null>
+  /** Main-meaning Persian for the bubble; error names the miss with a retry. */
+  onExplainPersian: (surface: string, sentence: string) => Promise<PersianResult>
 }
 
 const ITEM =
@@ -52,6 +54,7 @@ interface Bubble {
   word: string
   selection: string
   persian: string | null
+  error: string | null
   loading: boolean
 }
 
@@ -62,9 +65,23 @@ interface Bubble {
  */
 export function SubtitleText({ text, sentence, tap, onLookup, onQueue, onExplainPersian }: SubtitleTextProps) {
   const [bubble, setBubble] = useState<Bubble | null>(null)
+  // Silently prefetched meanings land here; the bubble reads them first so
+  // repeat taps open instantly without another network round-trip.
+  const queuedPersian = useAppSelector((state) => state.videoQueue)
 
   function recombined(word: string): string {
     return recombineSeparableVerb(word, sentence)
+  }
+
+  function explainWord(word: string, selection: string): void {
+    setBubble({ word, selection, persian: null, error: null, loading: true })
+    void onExplainPersian(selection, sentence).then((result) =>
+      setBubble((current) =>
+        current && current.word === word
+          ? { word, selection, persian: result.persian, error: result.error, loading: false }
+          : current,
+      ),
+    )
   }
 
   function tapWord(word: string): void {
@@ -75,12 +92,14 @@ export function SubtitleText({ text, sentence, tap, onLookup, onQueue, onExplain
     if (tap === 'persian') {
       onQueue(word, sentence)
       const selection = recombined(word)
-      setBubble({ word, selection, persian: null, loading: true })
-      void onExplainPersian(selection, sentence).then((persian) =>
-        setBubble((current) =>
-          current && current.word === word ? { word, selection, persian, loading: false } : current,
-        ),
+      const hit = queuedPersian.find(
+        (item) => item.surface.toLowerCase() === word.toLowerCase(),
       )
+      if (hit?.persianStatus === 'ready' && hit.persian) {
+        setBubble({ word, selection, persian: hit.persian, error: null, loading: false })
+        return
+      }
+      explainWord(word, selection)
     }
   }
 
@@ -171,7 +190,18 @@ export function SubtitleText({ text, sentence, tap, onLookup, onQueue, onExplain
               {bubble.persian}
             </span>
           ) : (
-            <span className="mt-1 block text-sm text-muted italic">Nothing came back.</span>
+            <>
+              <span className="mt-1 block text-sm text-muted italic">
+                {bubble.error ?? 'Nothing came back.'}
+              </span>
+              <button
+                type="button"
+                className="btn btn-ghost mt-2 min-h-9 w-full px-2 text-sm"
+                onClick={() => explainWord(bubble.word, bubble.selection)}
+              >
+                Retry
+              </button>
+            </>
           )}
           <span className="mt-1 block text-xs text-muted">Queued for the full entry.</span>
           <button

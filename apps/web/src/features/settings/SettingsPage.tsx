@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { FileArrowUp, FileCsv } from '@phosphor-icons/react'
-import type { ExampleLength, LemmaForm, PromptVersion, SubtitleMode, SubtitleTap, ThemeChoice, ThinkingLevel, WordsPerPage } from '@wortschatz/shared'
+import type { ExampleLength, LemmaForm, PromptVersion, QueueLimit, SubtitleMode, SubtitleTap, ThemeChoice, ThinkingLevel, WordsPerPage } from '@wortschatz/shared'
 import { GEMINI_MODELS } from '@wortschatz/shared'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
 import { FieldHelp } from '../../components/ui/FieldHelp'
@@ -12,7 +12,7 @@ import { Toggle } from '../../components/ui/Toggle'
 import { ExportDialog } from '../export/ExportDialog'
 import type { ExportFormat } from '../export/exportDownload'
 import { AccountSection } from './AccountSection'
-import { setAiBatchSize, setAskForProofread, setDefaultModel, setExampleLength, setExamplesPerMeaning, setExplanationSentences, setFabLocked, setFlexibleFields, setLemmaForm, setPromptVersion, setShowPersian, setShowQuickPersian, setShowQuickSignOut, setShowQuickTheme, setSubtitleLines, setSubtitleMode, setSubtitleTap, setTemperature, setTheme, setThinkingLevel, setWordsPerPage } from './settingsSlice'
+import { setAiBatchSize, setAskForProofread, setDefaultModel, setExampleLength, setExamplesPerMeaning, setExplanationSentences, setFabLocked, setFlexibleFields, setLemmaForm, setPrefetchPersian, setPromptVersion, setQueueLimit, setShowPersian, setShowQuickPersian, setShowQuickSignOut, setShowQuickTheme, setSubtitleLines, setSubtitleMode, setSubtitleTap, setTemperature, setTheme, setThinkingLevel, setWordsPerPage } from './settingsSlice'
 
 const THEME_OPTIONS: { value: ThemeChoice; label: string }[] = [
   { value: 'light', label: 'Light' },
@@ -100,6 +100,13 @@ const SUBTITLE_TAP_OPTIONS: { value: SubtitleTap; label: string }[] = [
   { value: 'persian', label: 'Instant Persian' },
   { value: 'queue', label: 'Queue only' },
   { value: 'ask', label: 'Ask me' },
+]
+
+const QUEUE_LIMIT_OPTIONS = [
+  { value: '20', label: '20 words' },
+  { value: '50', label: '50 words' },
+  { value: '100', label: '100 words' },
+  { value: '200', label: '200 words' },
 ]
 
 /**
@@ -255,6 +262,34 @@ export default function SettingsPage() {
                 onChange={(value) => dispatch(setSubtitleTap(value))}
               />
             </div>
+          </div>
+          <div className="mt-3">
+            <SelectField
+              label="Queue limit"
+              value={String(settings.queueLimit)}
+              options={QUEUE_LIMIT_OPTIONS}
+              onChange={(value) => dispatch(setQueueLimit(Number(value) as QueueLimit))}
+              help={
+                <FieldHelp label="Queue limit">
+                  <p>
+                    How many tapped words the Watch queue holds. Once full, new
+                    taps are ignored until you clear it or raise the limit.
+                  </p>
+                </FieldHelp>
+              }
+            />
+          </div>
+          <div className="mt-3">
+            <ToggleRow
+              label="Fetch Persian meaning when queuing"
+              checked={settings.prefetchPersian}
+              onChange={(checked) => dispatch(setPrefetchPersian(checked))}
+            >
+              <p>
+                Looks up each queued word in the background and shows its Persian
+                meaning under the queue entry, so instant views open faster.
+              </p>
+            </ToggleRow>
           </div>
         </section>
 

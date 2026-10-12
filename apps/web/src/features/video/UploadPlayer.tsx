@@ -31,6 +31,8 @@ export function UploadPlayer({ src, onTime, seekSignal }: UploadPlayerProps) {
         preload="metadata"
         className="aspect-video w-full"
         onTimeUpdate={(event) => onTime(event.currentTarget.currentTime)}
+        onSeeked={(event) => onTime(event.currentTarget.currentTime)}
+        onLoadedMetadata={(event) => onTime(event.currentTarget.currentTime)}
       />
     </div>
   )

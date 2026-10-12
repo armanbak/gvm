@@ -1,6 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/react'
+import { configureStore } from '@reduxjs/toolkit'
+import { Provider } from 'react-redux'
 import { describe, expect, it, vi } from 'vitest'
 import { SubtitleView } from './SubtitleView'
+import { queueReducer } from './queueSlice'
 
 const CUES = [
   { start: 1, end: 3, text: 'Hallo Welt' },
@@ -12,19 +15,22 @@ function setup(mode: 'overlay' | 'lines' = 'lines', time = 5) {
   const onLookup = vi.fn()
   const onQueue = vi.fn()
   const onSeek = vi.fn()
-  const onExplainPersian = vi.fn(async () => 'خانه')
+  const onExplainPersian = vi.fn(async () => ({ persian: 'خانه', error: null }))
+  const store = configureStore({ reducer: { videoQueue: queueReducer } })
   render(
-    <SubtitleView
-      cues={CUES}
-      time={time}
-      mode={mode}
-      lines={2}
-      tap="ask"
-      onLookup={onLookup}
-      onQueue={onQueue}
-      onExplainPersian={onExplainPersian}
-      onSeek={onSeek}
-    />,
+    <Provider store={store}>
+      <SubtitleView
+        cues={CUES}
+        time={time}
+        mode={mode}
+        lines={2}
+        tap="ask"
+        onLookup={onLookup}
+        onQueue={onQueue}
+        onExplainPersian={onExplainPersian}
+        onSeek={onSeek}
+      />
+    </Provider>,
   )
   return { onLookup, onQueue, onSeek, onExplainPersian }
 }
@@ -70,18 +76,21 @@ describe('SubtitleView', () => {
   })
 
   it('renders nothing over gaps', () => {
+    const store = configureStore({ reducer: { videoQueue: queueReducer } })
     const { container } = render(
-      <SubtitleView
-        cues={CUES}
-        time={3.5}
-        mode="overlay"
-        lines={2}
-        tap="ask"
-        onLookup={() => {}}
-        onQueue={() => {}}
-        onExplainPersian={async () => null}
-        onSeek={() => {}}
-      />,
+      <Provider store={store}>
+        <SubtitleView
+          cues={CUES}
+          time={3.5}
+          mode="overlay"
+          lines={2}
+          tap="ask"
+          onLookup={() => {}}
+          onQueue={() => {}}
+          onExplainPersian={async () => ({ persian: null, error: 'Nothing came back.' })}
+          onSeek={() => {}}
+        />
+      </Provider>,
     )
     expect(container).toBeEmptyDOMElement()
   })
@@ -89,18 +98,21 @@ describe('SubtitleView', () => {
   it('shows the Persian bubble and queues on persian taps', async () => {
     const onQueue = vi.fn()
     const onLookup = vi.fn()
+    const store = configureStore({ reducer: { videoQueue: queueReducer } })
     render(
-      <SubtitleView
-        cues={CUES}
-        time={5}
-        mode="lines"
-        lines={2}
-        tap="persian"
-        onLookup={onLookup}
-        onQueue={onQueue}
-        onExplainPersian={async () => 'فردا'}
-        onSeek={() => {}}
-      />,
+      <Provider store={store}>
+        <SubtitleView
+          cues={CUES}
+          time={5}
+          mode="lines"
+          lines={2}
+          tap="persian"
+          onLookup={onLookup}
+          onQueue={onQueue}
+          onExplainPersian={async () => ({ persian: 'فردا', error: null })}
+          onSeek={() => {}}
+        />
+      </Provider>,
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Show Persian meaning of fange' }))
@@ -109,20 +121,48 @@ describe('SubtitleView', () => {
     expect(screen.getByRole('dialog', { name: 'Persian meaning of fange' })).toBeInTheDocument()
   })
 
+  it('shows the miss reason with a retry when Persian comes back empty', async () => {
+    const onExplainPersian = vi.fn(async () => ({ persian: null, error: 'Too many lookups.' }))
+    const store = configureStore({ reducer: { videoQueue: queueReducer } })
+    render(
+      <Provider store={store}>
+        <SubtitleView
+          cues={CUES}
+          time={5}
+          mode="lines"
+          lines={2}
+          tap="persian"
+          onLookup={() => {}}
+          onQueue={() => {}}
+          onExplainPersian={onExplainPersian}
+          onSeek={() => {}}
+        />
+      </Provider>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show Persian meaning of fange' }))
+    expect(await screen.findByText('Too many lookups.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(onExplainPersian).toHaveBeenCalledTimes(2)
+  })
+
   it('queues without any dialog on queue taps', () => {
     const onQueue = vi.fn()
+    const store = configureStore({ reducer: { videoQueue: queueReducer } })
     render(
-      <SubtitleView
-        cues={CUES}
-        time={5}
-        mode="lines"
-        lines={2}
-        tap="queue"
-        onLookup={() => {}}
-        onQueue={onQueue}
-        onExplainPersian={async () => null}
-        onSeek={() => {}}
-      />,
+      <Provider store={store}>
+        <SubtitleView
+          cues={CUES}
+          time={5}
+          mode="lines"
+          lines={2}
+          tap="queue"
+          onLookup={() => {}}
+          onQueue={onQueue}
+          onExplainPersian={async () => ({ persian: null, error: null })}
+          onSeek={() => {}}
+        />
+      </Provider>,
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Queue fange' }))
