@@ -241,6 +241,9 @@ export const settingsSchema = z.object({
   examplesPerMeaning: z.union([z.literal(2), z.literal(3), z.literal(4)]).default(3),
   exampleLength: z.enum(['short', 'medium', 'long']).default('medium'),
   explanationSentences: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(2),
+  subtitleMode: z.enum(['overlay', 'lines']).default('overlay'),
+  subtitleLines: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).default(3),
+  subtitleTap: z.enum(['persian', 'queue', 'ask']).default('ask'),
   wordsPerPage: z.union([
     z.literal(10),
     z.literal(25),
@@ -248,6 +251,8 @@ export const settingsSchema = z.object({
     z.literal(100),
     z.literal(-1),
   ]).default(10),
+  queueLimit: z.union([z.literal(20), z.literal(50), z.literal(100), z.literal(200)]).default(20),
+  prefetchPersian: z.boolean().default(false),
 })
 
 export const createUserSchema = z.object({ name: userNameSchema })

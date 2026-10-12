@@ -17,9 +17,19 @@ export type PromptVersion = 'classic' | 'detailed'
 /** How long examples should be: short (~8-12 words), medium (~10-20), long (~15-30). */
 export type ExampleLength = 'short' | 'medium' | 'long'
 
+/** How video subtitles render: overlaid on the video or as lines below it. */
+export type SubtitleMode = 'overlay' | 'lines'
+
+/** What tapping a subtitle word does: instant Persian, queue only, or ask. */
+export type SubtitleTap = 'persian' | 'queue' | 'ask'
+
 /** Words the library loads per page. `-1` loads everything at once. */
 export const WORDS_PER_PAGE_OPTIONS = [10, 25, 50, 100, -1] as const
 export type WordsPerPage = (typeof WORDS_PER_PAGE_OPTIONS)[number]
+
+/** Words the video lookup queue holds. Enforced at queue time, not by deletion. */
+export const QUEUE_LIMIT_OPTIONS = [20, 50, 100, 200] as const
+export type QueueLimit = (typeof QUEUE_LIMIT_OPTIONS)[number]
 
 export interface Settings {
   theme: ThemeChoice
@@ -57,8 +67,18 @@ export interface Settings {
   exampleLength: ExampleLength
   /** Sentences written per German explanation (1-3). */
   explanationSentences: 1 | 2 | 3
+  /** How video subtitles render: overlaid on the video or as lines below it. */
+  subtitleMode: SubtitleMode
+  /** Subtitle lines shown below the video in lines mode (1-5). */
+  subtitleLines: 1 | 2 | 3 | 4 | 5
+  /** What tapping a subtitle word does. */
+  subtitleTap: SubtitleTap
   /** Words the library loads per page; -1 loads everything at once. */
   wordsPerPage: WordsPerPage
+  /** Words the video lookup queue holds before new taps are ignored. */
+  queueLimit: QueueLimit
+  /** Fetch the Persian meaning in the background as words are queued. */
+  prefetchPersian: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -79,7 +99,12 @@ export const DEFAULT_SETTINGS: Settings = {
   examplesPerMeaning: 3,
   exampleLength: 'medium',
   explanationSentences: 2,
+  subtitleMode: 'overlay',
+  subtitleLines: 3,
+  subtitleTap: 'ask',
   wordsPerPage: 10,
+  queueLimit: 20,
+  prefetchPersian: false,
 }
 
 /**
@@ -129,6 +154,27 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
     raw.explanationSentences !== 3
   ) {
     merged.explanationSentences = DEFAULT_SETTINGS.explanationSentences
+  }
+  if (raw.subtitleMode !== 'overlay' && raw.subtitleMode !== 'lines') {
+    merged.subtitleMode = DEFAULT_SETTINGS.subtitleMode
+  }
+  if (raw.subtitleTap !== 'persian' && raw.subtitleTap !== 'queue' && raw.subtitleTap !== 'ask') {
+    merged.subtitleTap = DEFAULT_SETTINGS.subtitleTap
+  }
+  if (
+    raw.subtitleLines !== 1 &&
+    raw.subtitleLines !== 2 &&
+    raw.subtitleLines !== 3 &&
+    raw.subtitleLines !== 4 &&
+    raw.subtitleLines !== 5
+  ) {
+    merged.subtitleLines = DEFAULT_SETTINGS.subtitleLines
+  }
+  if (raw.queueLimit !== 20 && raw.queueLimit !== 50 && raw.queueLimit !== 100 && raw.queueLimit !== 200) {
+    merged.queueLimit = DEFAULT_SETTINGS.queueLimit
+  }
+  if (typeof raw.prefetchPersian !== 'boolean') {
+    merged.prefetchPersian = DEFAULT_SETTINGS.prefetchPersian
   }
   return merged
 }

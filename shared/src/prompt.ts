@@ -560,7 +560,7 @@ function baseTaskBlock(task: AiTask, params: TaskParams): string {
     case 'regenerate':
       return `TASK: Recreate the entry for this word and improve it. If the word has a fixed type, keep it. WORD: ${params.lemma ?? ''} TYPE: ${params.type ?? 'unknown'} USER HINT: ${params.hint?.trim() || 'none'}`
     case 'meaning_for_selection':
-      return `TASK: Explain this selected German text as a word or phrase entry. SELECTION: ${params.selection ?? ''} CONTEXT SENTENCE (may be empty): ${params.context ?? ''}`
+      return `TASK: Explain this selected German text as a word or phrase entry. SELECTION: ${params.selection ?? ''} CONTEXT SENTENCE (may be empty): ${params.context ?? ''} SEPARABLE RULE: If the selection is a split separable verb (its prefix stands at the end of the clause, for example "fange … an"), return the entry for the full infinitive ("anfangen") and name the split form in "reviewNote".`
     case 'derive_noun_from_verb':
       return `TASK: Create the noun entry that is derived from this verb (for example "Abgabe" from "abgeben"). If several nouns exist, choose the most common one. VERB: ${params.lemma ?? ''}`
     case 'derive_verb_from_noun':

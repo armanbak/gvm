@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { FileArrowUp, FileCsv } from '@phosphor-icons/react'
-import type { ExampleLength, LemmaForm, PromptVersion, ThemeChoice, ThinkingLevel, WordsPerPage } from '@wortschatz/shared'
+import type { ExampleLength, LemmaForm, PromptVersion, QueueLimit, SubtitleMode, SubtitleTap, ThemeChoice, ThinkingLevel, WordsPerPage } from '@wortschatz/shared'
 import { GEMINI_MODELS } from '@wortschatz/shared'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
 import { FieldHelp } from '../../components/ui/FieldHelp'
@@ -12,7 +12,7 @@ import { Toggle } from '../../components/ui/Toggle'
 import { ExportDialog } from '../export/ExportDialog'
 import type { ExportFormat } from '../export/exportDownload'
 import { AccountSection } from './AccountSection'
-import { setAiBatchSize, setAskForProofread, setDefaultModel, setExampleLength, setExamplesPerMeaning, setExplanationSentences, setFabLocked, setFlexibleFields, setLemmaForm, setPromptVersion, setShowPersian, setShowQuickPersian, setShowQuickSignOut, setShowQuickTheme, setTemperature, setTheme, setThinkingLevel, setWordsPerPage } from './settingsSlice'
+import { setAiBatchSize, setAskForProofread, setDefaultModel, setExampleLength, setExamplesPerMeaning, setExplanationSentences, setFabLocked, setFlexibleFields, setLemmaForm, setPrefetchPersian, setPromptVersion, setQueueLimit, setShowPersian, setShowQuickPersian, setShowQuickSignOut, setShowQuickTheme, setSubtitleLines, setSubtitleMode, setSubtitleTap, setTemperature, setTheme, setThinkingLevel, setWordsPerPage } from './settingsSlice'
 
 const THEME_OPTIONS: { value: ThemeChoice; label: string }[] = [
   { value: 'light', label: 'Light' },
@@ -82,6 +82,32 @@ const MODEL_OPTIONS = GEMINI_MODELS.map((model) => ({
   value: model.id,
   label: model.label,
 }))
+
+const SUBTITLE_MODE_OPTIONS: { value: SubtitleMode; label: string }[] = [
+  { value: 'overlay', label: 'On the video' },
+  { value: 'lines', label: 'Lines below' },
+]
+
+const SUBTITLE_LINES_OPTIONS = [
+  { value: '1', label: '1 line' },
+  { value: '2', label: '2 lines' },
+  { value: '3', label: '3 lines' },
+  { value: '4', label: '4 lines' },
+  { value: '5', label: '5 lines' },
+]
+
+const SUBTITLE_TAP_OPTIONS: { value: SubtitleTap; label: string }[] = [
+  { value: 'persian', label: 'Instant Persian' },
+  { value: 'queue', label: 'Queue only' },
+  { value: 'ask', label: 'Ask me' },
+]
+
+const QUEUE_LIMIT_OPTIONS = [
+  { value: '20', label: '20 words' },
+  { value: '50', label: '50 words' },
+  { value: '100', label: '100 words' },
+  { value: '200', label: '200 words' },
+]
 
 /**
  * A switch with a "?" help dialog beside it. The help lives outside the
@@ -180,6 +206,91 @@ export default function SettingsPage() {
               dispatch(setWordsPerPage(value === 'all' ? -1 : (Number(value) as WordsPerPage)))
             }
           />
+        </section>
+
+        <section className="card" aria-labelledby="settings-video">
+          <h2 id="settings-video" className="muted-label mb-3">
+            Video
+          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <RowLabel label="Subtitles">
+              <p>
+                On the video shows one synced, tappable line over the picture. Lines
+                below shows the recent lines under the player instead.
+              </p>
+            </RowLabel>
+            <SegmentedControl
+              name="subtitle-mode"
+              label="Subtitles"
+              options={SUBTITLE_MODE_OPTIONS}
+              value={settings.subtitleMode}
+              onChange={(value) => dispatch(setSubtitleMode(value))}
+            />
+          </div>
+          <div className="mt-3">
+            <SelectField
+              label="Subtitle lines"
+              value={String(settings.subtitleLines)}
+              options={SUBTITLE_LINES_OPTIONS}
+              onChange={(value) =>
+                dispatch(setSubtitleLines(Number(value) as 1 | 2 | 3 | 4 | 5))
+              }
+              help={
+                <FieldHelp label="Subtitle lines">
+                  <p>
+                    How many recent subtitle lines stay visible below the video. Only
+                    used in lines-below mode.
+                  </p>
+                </FieldHelp>
+              }
+            />
+          </div>
+          <div className="mt-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <RowLabel label="Word tap">
+                <p>
+                  Instant Persian shows just the Persian meaning over the word and
+                  queues it. Queue only collects words silently. Ask me shows a menu
+                  with both choices.
+                </p>
+              </RowLabel>
+              <SegmentedControl
+                name="subtitle-tap"
+                label="Word tap"
+                options={SUBTITLE_TAP_OPTIONS}
+                value={settings.subtitleTap}
+                onChange={(value) => dispatch(setSubtitleTap(value))}
+              />
+            </div>
+          </div>
+          <div className="mt-3">
+            <SelectField
+              label="Queue limit"
+              value={String(settings.queueLimit)}
+              options={QUEUE_LIMIT_OPTIONS}
+              onChange={(value) => dispatch(setQueueLimit(Number(value) as QueueLimit))}
+              help={
+                <FieldHelp label="Queue limit">
+                  <p>
+                    How many tapped words the Watch queue holds. Once full, new
+                    taps are ignored until you clear it or raise the limit.
+                  </p>
+                </FieldHelp>
+              }
+            />
+          </div>
+          <div className="mt-3">
+            <ToggleRow
+              label="Fetch Persian meaning when queuing"
+              checked={settings.prefetchPersian}
+              onChange={(checked) => dispatch(setPrefetchPersian(checked))}
+            >
+              <p>
+                Looks up each queued word in the background and shows its Persian
+                meaning under the queue entry, so instant views open faster.
+              </p>
+            </ToggleRow>
+          </div>
         </section>
 
         <section className="card" aria-labelledby="settings-ai">

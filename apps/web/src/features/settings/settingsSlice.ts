@@ -5,7 +5,10 @@ import {
   type ExampleLength,
   type LemmaForm,
   type PromptVersion,
+  type QueueLimit,
   type Settings,
+  type SubtitleMode,
+  type SubtitleTap,
   type ThemeChoice,
   type ThinkingLevel,
   type WordsPerPage,
@@ -87,8 +90,23 @@ const settingsSlice = createSlice({
     setExplanationSentences(state, action: PayloadAction<1 | 2 | 3>) {
       state.explanationSentences = action.payload
     },
+    setSubtitleMode(state, action: PayloadAction<SubtitleMode>) {
+      state.subtitleMode = action.payload
+    },
+    setSubtitleLines(state, action: PayloadAction<1 | 2 | 3 | 4 | 5>) {
+      state.subtitleLines = action.payload
+    },
+    setSubtitleTap(state, action: PayloadAction<SubtitleTap>) {
+      state.subtitleTap = action.payload
+    },
     setWordsPerPage(state, action: PayloadAction<WordsPerPage>) {
       state.wordsPerPage = action.payload
+    },
+    setQueueLimit(state, action: PayloadAction<QueueLimit>) {
+      state.queueLimit = action.payload
+    },
+    setPrefetchPersian(state, action: PayloadAction<boolean>) {
+      state.prefetchPersian = action.payload
     },
     replaceSettings(_state, action: PayloadAction<Settings>) {
       // Server payloads from older versions may miss newer keys.
@@ -100,7 +118,7 @@ const settingsSlice = createSlice({
   },
 })
 
-export const { setTheme, setShowPersian, setDefaultModel, setAskForProofread, setLemmaForm, setFlexibleFields, setFabLocked, setShowQuickTheme, setShowQuickPersian, setShowQuickSignOut, setAiBatchSize, setTemperature, setThinkingLevel, setPromptVersion, setExamplesPerMeaning, setExampleLength, setExplanationSentences, setWordsPerPage, replaceSettings } =
+export const { setTheme, setShowPersian, setDefaultModel, setAskForProofread, setLemmaForm, setFlexibleFields, setFabLocked, setShowQuickTheme, setShowQuickPersian, setShowQuickSignOut, setAiBatchSize, setTemperature, setThinkingLevel, setPromptVersion, setExamplesPerMeaning, setExampleLength, setExplanationSentences, setSubtitleMode, setSubtitleLines, setSubtitleTap, setWordsPerPage, setQueueLimit, setPrefetchPersian, replaceSettings } =
   settingsSlice.actions
 export const settingsReducer = settingsSlice.reducer
 

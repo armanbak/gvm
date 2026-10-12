@@ -11,6 +11,7 @@ const WordEditorPage = lazy(() => import('./features/words/WordEditorPage'))
 const CategoriesPage = lazy(() => import('./features/categories/CategoriesPage'))
 const SettingsPage = lazy(() => import('./features/settings/SettingsPage'))
 const ImportPage = lazy(() => import('./features/import/ImportPage'))
+const WatchPage = lazy(() => import('./features/video/WatchPage'))
 
 /** Route-level code splitting: every destination is its own chunk. */
 export const router = createBrowserRouter(
@@ -31,6 +32,7 @@ export const router = createBrowserRouter(
         { path: 'lab', element: <LabPage /> },
         { path: 'review', element: <ReviewPage /> },
         { path: 'import', element: <ImportPage /> },
+        { path: 'watch', element: <WatchPage /> },
         { path: 'settings', element: <SettingsPage /> },
       ],
     },

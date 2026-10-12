@@ -119,6 +119,16 @@ describe('translate_from_persian', () => {  it('builds a task block carrying the
     expect(block).toContain('German translations')
   })
 
+  it('tells selections to recombine separable verbs', () => {
+    const block = taskBlock('meaning_for_selection', {
+      selection: 'fange',
+      context: 'Ich fange morgen an',
+    })
+    expect(block).toContain('SELECTION: fange')
+    expect(block).toContain('SEPARABLE RULE')
+    expect(block).toContain('anfangen')
+  })
+
   it('requires a Persian word in the request schema', () => {
     expect(
       aiRequestSchema.safeParse({ task: 'translate_from_persian', persian: 'زیبا' }).success,
