@@ -77,8 +77,8 @@ export interface Settings {
   wordsPerPage: WordsPerPage
   /** Words the video lookup queue holds before new taps are ignored. */
   queueLimit: QueueLimit
-  /** Fetch the Persian meaning in the background as words are queued. */
-  prefetchPersian: boolean
+  /** Queued words per automatic full-entry fetch in Watch. */
+  autoFetchBatchSize: 3 | 5 | 10
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -104,7 +104,7 @@ export const DEFAULT_SETTINGS: Settings = {
   subtitleTap: 'ask',
   wordsPerPage: 10,
   queueLimit: 20,
-  prefetchPersian: false,
+  autoFetchBatchSize: 5,
 }
 
 /**
@@ -114,6 +114,10 @@ export const DEFAULT_SETTINGS: Settings = {
  */
 export function normalizeSettings(raw: Partial<Settings>): Settings {
   const merged = { ...DEFAULT_SETTINGS, ...raw }
+  // Drop the removed background-prefetch flag from old browsers/DB rows.
+  delete (merged as unknown as Record<string, unknown>)['prefetchPersian']
+  // Drop the short-lived audio-only playback flag the same way.
+  delete (merged as unknown as Record<string, unknown>)['playbackMode']
   if (
     raw.lemmaForm !== 'input' &&
     raw.lemmaForm !== 'infinitive' &&
@@ -173,8 +177,8 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
   if (raw.queueLimit !== 20 && raw.queueLimit !== 50 && raw.queueLimit !== 100 && raw.queueLimit !== 200) {
     merged.queueLimit = DEFAULT_SETTINGS.queueLimit
   }
-  if (typeof raw.prefetchPersian !== 'boolean') {
-    merged.prefetchPersian = DEFAULT_SETTINGS.prefetchPersian
+  if (raw.autoFetchBatchSize !== 3 && raw.autoFetchBatchSize !== 5 && raw.autoFetchBatchSize !== 10) {
+    merged.autoFetchBatchSize = DEFAULT_SETTINGS.autoFetchBatchSize
   }
   return merged
 }

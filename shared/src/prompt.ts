@@ -414,6 +414,7 @@ export type AiTask =
   | 'generate'
   | 'regenerate'
   | 'meaning_for_selection'
+  | 'persian_only'
   | 'derive_noun_from_verb'
   | 'derive_verb_from_noun'
   | 'derive_adjective'
@@ -425,6 +426,8 @@ export type AiTask =
 
 export interface TaskParams {
   words?: string[]
+  /** Per-word context sentences for `generate`, aligned by position with `words`. */
+  contexts?: (string | undefined)[]
   lemma?: string
   type?: string
   hint?: string
@@ -532,21 +535,42 @@ export function lengthOverrides(params: TaskParams): string | null {
   )
 }
 
+/**
+ * Minimal system prompt for the instant Persian bubble in Watch. It keeps the
+ * exactness rules of the full dictionary prompt but asks for a single tiny
+ * JSON object (persian + optional persianNote) instead of a full entry with
+ * explanations and examples — far fewer input and output tokens.
+ */
+export const PERSIAN_ONLY_SYSTEM_PROMPT = `You are a native-level Persian (Farsi) translator for Persian-speaking learners of German. Accuracy matters most. Translate the SENSE IN THE SENTENCE, never the dictionary default.
+
+OUTPUT RULES
+1. Your entire reply must be exactly one JSON object that JSON.parse can parse as-is: {"persian": string|null, "persianNote": string|null}. No markdown fences, no prose before or after, no trailing text. The last character must be "}".
+2. Write Persian fields in Persian script (Farsi, not Arabic letters such as ي or ك; use ی and ک).
+3. If you cannot translate the selection confidently, return {"persian": null, "persianNote": null}.
+
+PERSIAN MEANING RULES (the most important part)
+1. "persian" must be the exact, natural, common modern Persian equivalent for the selection AS USED IN THE CONTEXT SENTENCE. First read the whole sentence, decide which sense fits here (polysemy, idiom, phrasal/separable verb, pronoun reference, tense and person), then translate only that sense. Ask silently: "Would a Persian speaker use exactly this word in this situation?" Do not translate word by word. Do not fall back to the most common dictionary meaning when the sentence clearly uses another sense. Do not use a rare or literary word when a common one exists.
+2. Conjugated verb forms, separable-verb splits ("fange … an" = "anfangen"), noun cases, adjective endings and idioms must be resolved from the sentence before translating. When SELECTION is already the infinitive but SURFACE shows the split form, translate the infinitive's sense in this sentence.
+3. One short Persian equivalent only. Use "،" between synonyms only when truly interchangeable in this sentence.
+4. If the Persian word alone is broader, narrower, or feels different than the German in this sentence, set "persianNote" in clear Persian: the core idea here, how it differs from the Persian word, and the most confusable German word with the difference. If the register (formal, informal, slang, regional, rude) matters, say so in "persianNote". Otherwise null.
+5. Never explain in German and never add examples.
+
+JSON SCHEMA
+{"persian": string|null, "persianNote": string|null}`
+
 /** Builds the `contents` part of a Gemini request for one of the tasks. */
 export function taskBlock(task: AiTask, params: TaskParams = {}): string {
   let text = baseTaskBlock(task, params)
+  if (task === 'persian_only' || task === 'review_text' || task === 'explain_grammar') return text
   const lemmaForm = params.lemmaForm ?? (params.verbsToInfinitive ? 'infinitive' : undefined)
   if (lemmaForm === 'infinitive') text += `\n\n${INFINITIVE_RULE}`
   else if (lemmaForm === 'base') text += `\n\n${BASE_FORM_RULE}`
   else if (lemmaForm === 'input') text += `\n\n${STRICT_INPUT_RULE}`
   if (params.flexibleFields === true) text += `\n\n${FLEXIBILITY_RULE}`
-  // Lengths only make sense for word entries: the examiner and tutor prompts
-  // have no examples-per-meaning. The classic prompt stays byte-identical.
-  if (
-    task !== 'review_text' &&
-    task !== 'explain_grammar' &&
-    params.promptVersion !== 'classic'
-  ) {
+  // Lengths only make sense for word entries: the examiner, tutor and
+  // Persian-only prompts have no examples-per-meaning. The classic prompt
+  // stays byte-identical.
+  if (params.promptVersion !== 'classic') {
     const lengths = lengthOverrides(params)
     if (lengths) text += `\n\n${lengths}`
   }
@@ -555,12 +579,27 @@ export function taskBlock(task: AiTask, params: TaskParams = {}): string {
 
 function baseTaskBlock(task: AiTask, params: TaskParams): string {
   switch (task) {
-    case 'generate':
-      return `TASK: Create entries for these German words or phrases. Detect the type of each yourself. WORDS: ${(params.words ?? []).join(', ')}`
+    case 'generate': {
+      const words = params.words ?? []
+      const contexts = params.contexts ?? []
+      const hasAnyContext = words.some((_, i) => (contexts[i] ?? '').trim().length > 0)
+      // Context-free batches keep the legacy single-line format byte-identical;
+      // only context-carrying batches (Watch queue) use the numbered layout.
+      if (!hasAnyContext) {
+        return `TASK: Create entries for these German words or phrases. Detect the type of each yourself. WORDS: ${words.join(', ')}`
+      }
+      const withContext = words.map((word, i) => {
+        const sentence = (contexts[i] ?? '').trim()
+        return sentence ? `${i + 1}. ${word} — context: ${sentence}` : `${i + 1}. ${word}`
+      })
+      return `TASK: Create entries for these German words or phrases. Detect the type of each yourself. Each numbered context sentence shows where that word was heard: use it to pick the correct sense for that word (polysemy, idiom, separable-verb split, conjugation). WORDS:\n${withContext.join('\n')}`
+    }
     case 'regenerate':
       return `TASK: Recreate the entry for this word and improve it. If the word has a fixed type, keep it. WORD: ${params.lemma ?? ''} TYPE: ${params.type ?? 'unknown'} USER HINT: ${params.hint?.trim() || 'none'}`
     case 'meaning_for_selection':
       return `TASK: Explain this selected German text as a word or phrase entry. SELECTION: ${params.selection ?? ''} CONTEXT SENTENCE (may be empty): ${params.context ?? ''} SEPARABLE RULE: If the selection is a split separable verb (its prefix stands at the end of the clause, for example "fange … an"), return the entry for the full infinitive ("anfangen") and name the split form in "reviewNote".`
+    case 'persian_only':
+      return `TASK: Give only the exact Persian equivalent of this German selection AS USED IN ITS CONTEXT SENTENCE. Read the full sentence first and translate the sense that fits here — not the most common dictionary meaning. Resolve polysemy, idioms, separable-verb splits, conjugation, case and pronoun reference from the sentence. SELECTION: ${params.selection ?? ''} CONTEXT SENTENCE (may be empty): ${params.context ?? ''} SEPARABLE RULE: If the selection is a split separable verb (its prefix stands at the end of the clause, for example "fange … an"), translate the full infinitive ("anfangen") in this sentence's sense. The client may already have recombined the verb for you — verify it against the sentence and overrule a bad guess.`
     case 'derive_noun_from_verb':
       return `TASK: Create the noun entry that is derived from this verb (for example "Abgabe" from "abgeben"). If several nouns exist, choose the most common one. VERB: ${params.lemma ?? ''}`
     case 'derive_verb_from_noun':
@@ -590,6 +629,7 @@ function baseTaskBlock(task: AiTask, params: TaskParams): string {
 export function systemPromptFor(task: AiTask, promptVersion: PromptVersion = 'detailed'): string {
   if (task === 'review_text') return REVIEW_SYSTEM_PROMPT
   if (task === 'explain_grammar') return GRAMMAR_SYSTEM_PROMPT
+  if (task === 'persian_only') return PERSIAN_ONLY_SYSTEM_PROMPT
   return promptVersion === 'classic' ? CLASSIC_SYSTEM_PROMPT : SYSTEM_PROMPT
 }
 

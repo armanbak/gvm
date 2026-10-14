@@ -9,6 +9,7 @@ import { grammarRoutes } from './grammar'
 import { importRoutes } from './import'
 import { categoriesRoutes } from './categories'
 import { meRoutes } from './me'
+import { playlistsRoutes } from './playlists'
 import { sectionsRoutes } from './sections'
 import { usersRoutes } from './users'
 import { videosRoutes } from './videos'
@@ -33,6 +34,7 @@ api.route('/words', wordsRoutes)
 api.route('/ai', aiRoutes)
 api.route('/captions', captionsRoutes)
 api.route('/videos', videosRoutes)
+api.route('/playlists', playlistsRoutes)
 api.route('/grammar', grammarRoutes)
 api.route('/backup', backupRoutes)
 api.route('/export', exportRoutes)

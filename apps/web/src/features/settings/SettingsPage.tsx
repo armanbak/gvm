@@ -1,10 +1,9 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FileArrowUp, FileCsv } from '@phosphor-icons/react'
 import type { ExampleLength, LemmaForm, PromptVersion, QueueLimit, SubtitleMode, SubtitleTap, ThemeChoice, ThinkingLevel, WordsPerPage } from '@wortschatz/shared'
 import { GEMINI_MODELS } from '@wortschatz/shared'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
-import { FieldHelp } from '../../components/ui/FieldHelp'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { SegmentedControl } from '../../components/ui/SegmentedControl'
 import { SelectField } from '../../components/ui/FormField'
@@ -12,7 +11,7 @@ import { Toggle } from '../../components/ui/Toggle'
 import { ExportDialog } from '../export/ExportDialog'
 import type { ExportFormat } from '../export/exportDownload'
 import { AccountSection } from './AccountSection'
-import { setAiBatchSize, setAskForProofread, setDefaultModel, setExampleLength, setExamplesPerMeaning, setExplanationSentences, setFabLocked, setFlexibleFields, setLemmaForm, setPrefetchPersian, setPromptVersion, setQueueLimit, setShowPersian, setShowQuickPersian, setShowQuickSignOut, setShowQuickTheme, setSubtitleLines, setSubtitleMode, setSubtitleTap, setTemperature, setTheme, setThinkingLevel, setWordsPerPage } from './settingsSlice'
+import { setAiBatchSize, setAskForProofread, setAutoFetchBatchSize, setDefaultModel, setExampleLength, setExamplesPerMeaning, setExplanationSentences, setFabLocked, setFlexibleFields, setLemmaForm, setPromptVersion, setQueueLimit, setShowPersian, setShowQuickPersian, setShowQuickSignOut, setShowQuickTheme, setSubtitleLines, setSubtitleMode, setSubtitleTap, setTemperature, setTheme, setThinkingLevel, setWordsPerPage } from './settingsSlice'
 
 const THEME_OPTIONS: { value: ThemeChoice; label: string }[] = [
   { value: 'light', label: 'Light' },
@@ -109,41 +108,11 @@ const QUEUE_LIMIT_OPTIONS = [
   { value: '200', label: '200 words' },
 ]
 
-/**
- * A switch with a "?" help dialog beside it. The help lives outside the
- * switch button itself — a button inside a button is invalid HTML and would
- * toggle the setting when the help is tapped.
- */
-function ToggleRow({
-  label,
-  checked,
-  onChange,
-  children,
-}: {
-  label: string
-  checked: boolean
-  onChange: (checked: boolean) => void
-  children: ReactNode
-}) {
-  return (
-    <div className="flex items-center gap-2">
-      <FieldHelp label={label}>{children}</FieldHelp>
-      <div className="min-w-0 flex-1">
-        <Toggle label={label} checked={checked} onChange={onChange} />
-      </div>
-    </div>
-  )
-}
-
-/** A segmented row label with its "?" help dialog inline. */
-function RowLabel({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <span className="flex min-w-0 items-center gap-1.5">
-      <FieldHelp label={label}>{children}</FieldHelp>
-      <span className="text-md">{label}</span>
-    </span>
-  )
-}
+const AUTO_FETCH_OPTIONS = [
+  { value: '3', label: 'Every 3 words' },
+  { value: '5', label: 'Every 5 words' },
+  { value: '10', label: 'Every 10 words' },
+]
 
 /** User preferences: appearance, Persian visibility, AI defaults and account. */
 export default function SettingsPage() {
@@ -181,16 +150,11 @@ export default function SettingsPage() {
             />
           </div>
           <div className="mt-3">
-            <ToggleRow
+            <Toggle
               label="Lock action button to bottom-right"
               checked={settings.fabLocked}
               onChange={(checked) => dispatch(setFabLocked(checked))}
-            >
-              <p>
-                When off, the library + button can be dragged anywhere like an
-                accessibility shortcut.
-              </p>
-            </ToggleRow>
+            />
           </div>
         </section>
 
@@ -213,12 +177,7 @@ export default function SettingsPage() {
             Video
           </h2>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <RowLabel label="Subtitles">
-              <p>
-                On the video shows one synced, tappable line over the picture. Lines
-                below shows the recent lines under the player instead.
-              </p>
-            </RowLabel>
+            <span className="text-md">Subtitles</span>
             <SegmentedControl
               name="subtitle-mode"
               label="Subtitles"
@@ -235,25 +194,11 @@ export default function SettingsPage() {
               onChange={(value) =>
                 dispatch(setSubtitleLines(Number(value) as 1 | 2 | 3 | 4 | 5))
               }
-              help={
-                <FieldHelp label="Subtitle lines">
-                  <p>
-                    How many recent subtitle lines stay visible below the video. Only
-                    used in lines-below mode.
-                  </p>
-                </FieldHelp>
-              }
             />
           </div>
           <div className="mt-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <RowLabel label="Word tap">
-                <p>
-                  Instant Persian shows just the Persian meaning over the word and
-                  queues it. Queue only collects words silently. Ask me shows a menu
-                  with both choices.
-                </p>
-              </RowLabel>
+              <span className="text-md">Word tap</span>
               <SegmentedControl
                 name="subtitle-tap"
                 label="Word tap"
@@ -269,27 +214,17 @@ export default function SettingsPage() {
               value={String(settings.queueLimit)}
               options={QUEUE_LIMIT_OPTIONS}
               onChange={(value) => dispatch(setQueueLimit(Number(value) as QueueLimit))}
-              help={
-                <FieldHelp label="Queue limit">
-                  <p>
-                    How many tapped words the Watch queue holds. Once full, new
-                    taps are ignored until you clear it or raise the limit.
-                  </p>
-                </FieldHelp>
-              }
             />
           </div>
           <div className="mt-3">
-            <ToggleRow
-              label="Fetch Persian meaning when queuing"
-              checked={settings.prefetchPersian}
-              onChange={(checked) => dispatch(setPrefetchPersian(checked))}
-            >
-              <p>
-                Looks up each queued word in the background and shows its Persian
-                meaning under the queue entry, so instant views open faster.
-              </p>
-            </ToggleRow>
+            <SelectField
+              label="Auto-fetch full meanings"
+              value={String(settings.autoFetchBatchSize)}
+              options={AUTO_FETCH_OPTIONS}
+              onChange={(value) =>
+                dispatch(setAutoFetchBatchSize(Number(value) as 3 | 5 | 10))
+              }
+            />
           </div>
         </section>
 
@@ -297,26 +232,30 @@ export default function SettingsPage() {
           <h2 id="settings-ai" className="muted-label mb-3">
             AI
           </h2>
-          <SelectField
-            label="Default model"
-            value={settings.defaultModel}
-            options={MODEL_OPTIONS}
-            onChange={(value) => dispatch(setDefaultModel(value))}
-          />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="text-md">Prompt version</span>
+            <SegmentedControl
+              name="prompt-version"
+              label="Prompt version"
+              options={PROMPT_OPTIONS}
+              value={settings.promptVersion}
+              onChange={(value) => dispatch(setPromptVersion(value))}
+            />
+          </div>
+          <div className="mt-3">
+            <SelectField
+              label="Default model"
+              value={settings.defaultModel}
+              options={MODEL_OPTIONS}
+              onChange={(value) => dispatch(setDefaultModel(value))}
+            />
+          </div>
           <div className="mt-3">
             <SelectField
               label="Words per AI request"
               value={String(settings.aiBatchSize)}
               options={BATCH_SIZE_OPTIONS}
               onChange={(value) => dispatch(setAiBatchSize(Number(value)))}
-              help={
-                <FieldHelp label="Words per AI request">
-                  <p>
-                    Fewer words per request means fewer cut-off answers. Invalid retries
-                    always go one by one.
-                  </p>
-                </FieldHelp>
-              }
             />
           </div>
           {settings.promptVersion === 'detailed' && (
@@ -359,47 +298,17 @@ export default function SettingsPage() {
               value={String(settings.temperature)}
               options={TEMPERATURE_OPTIONS}
               onChange={(value) => dispatch(setTemperature(Number(value)))}
-              help={
-                <FieldHelp label="AI temperature">
-                  <p>
-                    Lower is more exact — best for Persian meanings. Higher is more
-                    creative. Applies to word generation.
-                  </p>
-                </FieldHelp>
-              }
             />
           </div>
           <div className="mt-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <RowLabel label="AI thinking">
-                <p>
-                  How hard the model thinks before writing entries. Higher is better for
-                  Persian nuance but slower. Applies to word generation.
-                </p>
-              </RowLabel>
+              <span className="text-md">AI thinking</span>
               <SegmentedControl
                 name="thinking-level"
                 label="AI thinking"
                 options={THINKING_OPTIONS}
                 value={settings.thinkingLevel}
                 onChange={(value) => dispatch(setThinkingLevel(value))}
-              />
-            </div>
-          </div>
-          <div className="mt-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <RowLabel label="Prompt version">
-                <p>
-                  Detailed writes longer entries with “Don’t confuse with” notes. Classic
-                  is the shorter previous prompt.
-                </p>
-              </RowLabel>
-              <SegmentedControl
-                name="prompt-version"
-                label="Prompt version"
-                options={PROMPT_OPTIONS}
-                value={settings.promptVersion}
-                onChange={(value) => dispatch(setPromptVersion(value))}
               />
             </div>
           </div>
@@ -412,13 +321,7 @@ export default function SettingsPage() {
           </div>
           <div className="mt-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <RowLabel label="Word form from AI">
-                <p>
-                  As typed keeps “ging” as “ging”; infinitive turns conjugated verbs into
-                  “gehen”; base form also strips nouns and adjectives down to their base
-                  form.
-                </p>
-              </RowLabel>
+              <span className="text-md">Word form from AI</span>
               <SegmentedControl
                 name="lemma-form"
                 label="Word form from AI"
@@ -429,16 +332,11 @@ export default function SettingsPage() {
             </div>
           </div>
           <div className="mt-3">
-            <ToggleRow
+            <Toggle
               label="Accept empty fields from AI"
               checked={settings.flexibleFields}
               onChange={(checked) => dispatch(setFlexibleFields(checked))}
-            >
-              <p>
-                When on, words with fields that do not exist — like an adjective without
-                a superlative — are kept instead of rejected.
-              </p>
-            </ToggleRow>
+            />
           </div>
         </section>
 

@@ -324,6 +324,76 @@ describe('runGemini', () => {
     expect(malformed).toHaveBeenCalledTimes(1)
   })
 
+  it('fails the Persian bubble over to the next keys on quota', async () => {
+    const success = new Response(
+      JSON.stringify({
+        candidates: [
+          { content: { parts: [{ text: JSON.stringify({ persian: 'شروع کردن', persianNote: null }) }] } },
+        ],
+      }),
+    )
+    const seen: string[] = []
+    let calls = 0
+    const fetchImpl = responder((_, init) => {
+      const key = new Headers(init.headers).get('x-goog-api-key') ?? ''
+      seen.push(key)
+      calls += 1
+      // Fail whichever key is tried first, so the failover path is exercised
+      // regardless of the random start slot.
+      if (calls === 1) return new Response('quota exceeded', { status: 429 })
+      return success.clone()
+    })
+    const result = await runGemini(
+      options({
+        keys: 'k0,k1',
+        task: 'persian_only',
+        params: { selection: 'anfangen', context: 'Ich fange morgen an' },
+        fetchImpl,
+      }),
+    )
+    expect(result.ok).toBe(true)
+    expect(seen).toHaveLength(2)
+    expect(new Set(seen)).toEqual(new Set(['k0', 'k1']))
+    if (result.ok && 'persian' in result.data) {
+      expect(result.data.persian).toBe('شروع کردن')
+      expect(result.slot.count).toBe(2)
+      expect([...result.slot.tried].sort()).toEqual([0, 1])
+      expect(result.slot.index).toBe(result.slot.tried[result.slot.tried.length - 1])
+    } else {
+      expect.unreachable('expected a Persian answer')
+    }
+  })
+
+  it('tries every key for meaning_for_selection before reporting quota', async () => {
+    const quota = responder(() => new Response('quota exceeded', { status: 429 }))
+    const result = await runGemini(
+      options({
+        keys: 'k0,k1',
+        task: 'meaning_for_selection',
+        params: { selection: 'anfangen', context: 'Ich fange morgen an' },
+        fetchImpl: quota,
+      }),
+    )
+    expect(result.ok).toBe(false)
+    expect(result.ok === false && result.error.kind).toBe('quota')
+    expect(quota).toHaveBeenCalledTimes(2)
+    if (result.ok === false && result.slot) {
+      expect(result.slot.count).toBe(2)
+      expect([...result.slot.tried].sort()).toEqual([0, 1])
+    } else {
+      expect.unreachable('expected a disclosed slot')
+    }
+  })
+
+  it('keeps single-attempt behaviour for non-interactive unbatched tasks', async () => {
+    const quota = responder(() => new Response('quota exceeded', { status: 429 }))
+    const result = await runGemini(
+      options({ keys: 'k0,k1', task: 'generate', params: { words: ['Bahnhof'] }, fetchImpl: quota }),
+    )
+    expect(result.ok).toBe(false)
+    expect(quota).toHaveBeenCalledTimes(1)
+  })
+
   it('salvages valid words and names the rejected positions', async () => {
     const mixed = {
       words: [

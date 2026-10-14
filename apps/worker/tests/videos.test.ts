@@ -111,4 +111,80 @@ describe('video library', () => {
         .status,
     ).toBe(400)
   })
+
+  it('renames the filed section when the video name changes', async () => {
+    const cookie = await signUp('VideoSectionSync')
+    const created = await json<{ group: Group }>(
+      await post('/api/videos/groups', { name: 'Filme' }, { cookie }),
+    )
+    const saved = await json<{ video: Video }>(
+      await post(
+        '/api/videos/videos',
+        { groupId: created.group.id, videoId: 'dQw4w9WgXcQ', title: 'Mein Video' },
+        { cookie },
+      ),
+    )
+    // Sections are filed lazily at lookup time; mimic one by creating it.
+    await json(
+      await post(
+        '/api/sections',
+        { categoryId: created.group.categoryId, name: 'Mein Video' },
+        { cookie },
+      ),
+    )
+    const renamed = await json<{ video: Video; sectionRenamed: boolean }>(
+      await put(`/api/videos/videos/${saved.video.id}`, { title: 'Neuer Name' }, { cookie }),
+    )
+    expect(renamed.video.title).toBe('Neuer Name')
+    expect(renamed.sectionRenamed).toBe(true)
+    const sections = await json<{ sections: { name: string; categoryId: string }[] }>(
+      await get('/api/sections', cookie),
+    )
+    const names = sections.sections
+      .filter((s) => s.categoryId === created.group.categoryId)
+      .map((s) => s.name)
+    expect(names).toContain('Neuer Name')
+    expect(names).not.toContain('Mein Video')
+  })
+
+  it('leaves sections alone when the target name is taken', async () => {
+    const cookie = await signUp('VideoSectionClash')
+    const created = await json<{ group: Group }>(
+      await post('/api/videos/groups', { name: 'Serien' }, { cookie }),
+    )
+    const saved = await json<{ video: Video }>(
+      await post(
+        '/api/videos/videos',
+        { groupId: created.group.id, videoId: 'dQw4w9WgXcQ', title: 'Erstes Video' },
+        { cookie },
+      ),
+    )
+    await json(
+      await post(
+        '/api/sections',
+        { categoryId: created.group.categoryId, name: 'Erstes Video' },
+        { cookie },
+      ),
+    )
+    await json(
+      await post(
+        '/api/sections',
+        { categoryId: created.group.categoryId, name: 'Zweites Video' },
+        { cookie },
+      ),
+    )
+    const renamed = await json<{ video: Video; sectionRenamed: boolean }>(
+      await put(`/api/videos/videos/${saved.video.id}`, { title: 'Zweites Video' }, { cookie }),
+    )
+    expect(renamed.video.title).toBe('Zweites Video')
+    expect(renamed.sectionRenamed).toBe(false)
+    const sections = await json<{ sections: { name: string; categoryId: string }[] }>(
+      await get('/api/sections', cookie),
+    )
+    const names = sections.sections
+      .filter((s) => s.categoryId === created.group.categoryId)
+      .map((s) => s.name)
+    expect(names).toContain('Erstes Video')
+    expect(names).toContain('Zweites Video')
+  })
 })

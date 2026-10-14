@@ -134,4 +134,39 @@ describe('runBatches', () => {
     expect(calls).toBe(1)
     expect(outcome.failures).toHaveLength(1)
   })
+
+  it('lets callers build context-carrying requests per batch', async () => {
+    const seen: AiRequest[] = []
+    const send: Send = async (request) => {
+      seen.push(request)
+      return { words: (request.words ?? []).map(WORD) }
+    }
+    const outcome = await runBatches({
+      queue: ['anfangen', 'Bank'],
+      batchSize: 1,
+      model: 'gemini-3.8-flash',
+      send,
+      makeRequest: (batch, index, batchCount, keyOffset, model) => ({
+        task: 'generate',
+        model,
+        words: batch,
+        contexts: batch.map((word) => `Satz zu ${word}`),
+        batchIndex: index,
+        batchCount,
+        keyOffset,
+      }),
+    })
+    expect(outcome.found).toHaveLength(2)
+    expect(seen).toHaveLength(2)
+    expect(seen[0]).toMatchObject({
+      task: 'generate',
+      words: ['anfangen'],
+      contexts: ['Satz zu anfangen'],
+      model: 'gemini-3.8-flash',
+      batchIndex: 0,
+      batchCount: 2,
+    })
+    expect(seen[1]).toMatchObject({ words: ['Bank'], contexts: ['Satz zu Bank'] })
+    expect(seen[0]?.keyOffset).toBe(seen[1]?.keyOffset)
+  })
 })

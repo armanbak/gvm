@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  fetchPlaylistPage,
   fetchPlaylistVideos,
   fetchTrackCues,
   fetchTrackList,
@@ -371,5 +372,86 @@ describe('fetchPlaylistVideos', () => {
       { videoId: 'dQw4w9WgXcQ', title: 'Eins' },
       { videoId: 'aaaaaaaaaaa', title: 'Zwei' },
     ])
+  })
+})
+
+describe('fetchPlaylistPage', () => {
+  it('returns videos with the continuation token and the playlist title', async () => {
+    const browse = {
+      metadata: { playlistMetadataRenderer: { title: 'Deutschkurs' } },
+      contents: {
+        twoColumnBrowseResultsRenderer: {
+          tabs: [
+            {
+              tabRenderer: {
+                content: {
+                  sectionListRenderer: {
+                    contents: [
+                      {
+                        itemSectionRenderer: {
+                          contents: [
+                            {
+                              playlistVideoListRenderer: {
+                                contents: [
+                                  {
+                                    playlistVideoRenderer: {
+                                      videoId: 'dQw4w9WgXcQ',
+                                      title: { runs: [{ text: 'Eins' }] },
+                                    },
+                                  },
+                                ],
+                                continuations: [{ nextContinuationData: { continuation: 'TOKEN-1' } }],
+                              },
+                            },
+                          ],
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+            },
+          ],
+        },
+      },
+    }
+    const fetchImpl = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      const body = JSON.parse(String((init?.body as string) ?? '{}'))
+      if (body.continuation === 'TOKEN-1') {
+        return jsonResponse({
+          continuationContents: {
+            playlistVideoListContinuation: {
+              contents: [
+                { playlistVideoRenderer: { videoId: 'aaaaaaaaaaa', title: { runs: [{ text: 'Zwei' }] } } },
+              ],
+            },
+          },
+        })
+      }
+      return jsonResponse(browse)
+    })
+    const first = await fetchPlaylistPage(
+      'PL12345678901234567890123456789012',
+      null,
+      fetchImpl as unknown as typeof fetch,
+    )
+    expect(first.videos).toEqual([{ videoId: 'dQw4w9WgXcQ', title: 'Eins' }])
+    expect(first.nextCursor).toBe('TOKEN-1')
+    expect(first.title).toBe('Deutschkurs')
+
+    const bodies = fetchImpl.mock.calls.map((call) => JSON.parse(String((call[1] as RequestInit)?.body ?? '{}')))
+    expect(bodies[0]).toMatchObject({ browseId: 'VLPL12345678901234567890123456789012' })
+
+    const second = await fetchPlaylistPage(
+      'PL12345678901234567890123456789012',
+      first.nextCursor,
+      fetchImpl as unknown as typeof fetch,
+    )
+    expect(second.videos).toEqual([{ videoId: 'aaaaaaaaaaa', title: 'Zwei' }])
+    expect(second.nextCursor).toBeNull()
+    const secondBodies = fetchImpl.mock.calls.map((call) =>
+      JSON.parse(String((call[1] as RequestInit)?.body ?? '{}')),
+    )
+    expect(secondBodies[1]).toMatchObject({ continuation: 'TOKEN-1' })
   })
 })

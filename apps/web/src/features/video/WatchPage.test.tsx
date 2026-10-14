@@ -72,8 +72,33 @@ beforeEach(() => {
 })
 
 describe('WatchPage', () => {
+  /**
+   * Radix activates a tab on pointer/mouse-down, not on click, so all three
+   * have to be sent for a programmatic activation to look like a real press.
+   */
+  function openPlayer(): void {
+    const trigger = screen.getByRole('tab', { name: 'Player' })
+    fireEvent.pointerDown(trigger)
+    fireEvent.mouseDown(trigger)
+    fireEvent.click(trigger)
+  }
+
+  it('opens on My videos first with Player one tap away', () => {
+    renderPage()
+
+    expect(screen.getByRole('heading', { name: 'Watch' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'My videos' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    openPlayer()
+    expect(screen.getByLabelText('YouTube link')).toBeInTheDocument()
+    expect(screen.getByText('No video yet')).toBeInTheDocument()
+  })
+
   it('starts with an empty state and source controls', () => {
     renderPage()
+    openPlayer()
 
     expect(screen.getByRole('heading', { name: 'Watch' })).toBeInTheDocument()
     expect(screen.getByLabelText('YouTube link')).toBeInTheDocument()
@@ -82,6 +107,7 @@ describe('WatchPage', () => {
 
   it('rejects links that are not YouTube urls', () => {
     renderPage()
+    openPlayer()
 
     fireEvent.change(screen.getByLabelText('YouTube link'), { target: { value: 'hello' } })
     fireEvent.click(screen.getByRole('button', { name: 'Load video' }))
@@ -91,6 +117,7 @@ describe('WatchPage', () => {
 
   it('loads a player facade for a YouTube video', async () => {
     renderPage()
+    openPlayer()
 
     fireEvent.change(screen.getByLabelText('YouTube link'), {
       target: { value: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
@@ -101,6 +128,20 @@ describe('WatchPage', () => {
     expect(await screen.findByRole('heading', { name: 'Deutsch lernen' })).toBeInTheDocument()
   })
 
+  it('overlays YouTube subtitles on the video when that mode is set', async () => {
+    renderPage()
+    openPlayer()
+
+    fireEvent.change(screen.getByLabelText('YouTube link'), {
+      target: { value: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Load video' }))
+
+    expect(await screen.findByRole('heading', { name: 'Deutsch lernen' })).toBeInTheDocument()
+    // Overlay mode: no lines list below the player (it used to always show).
+    expect(screen.queryByRole('list', { name: 'Subtitles' })).toBeNull()
+  })
+
   it('falls back to pasted subtitles when fetching fails', async () => {    fetchMock.mockImplementation(async (input) => {
       const url = requestUrl(input)
       if (url.includes('/api/captions/')) {
@@ -109,6 +150,7 @@ describe('WatchPage', () => {
       return jsonResponse({})
     })
     renderPage()
+    openPlayer()
 
     fireEvent.change(screen.getByLabelText('YouTube link'), {
       target: { value: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
@@ -127,6 +169,7 @@ describe('WatchPage', () => {
 
   it('needs a subtitle file next to the uploaded video', () => {
     renderPage()
+    openPlayer()
 
     const video = new File(['bytes'], 'clip.mp4', { type: 'video/mp4' })
     fireEvent.change(screen.getByLabelText('Video file'), { target: { files: [video] } })
@@ -139,6 +182,7 @@ describe('WatchPage', () => {
 
   it('plays an uploaded video with its subtitles', async () => {
     renderPage()
+    openPlayer()
 
     const video = new File(['bytes'], 'clip.mp4', { type: 'video/mp4' })
     fireEvent.change(screen.getByLabelText('Video file'), { target: { files: [video] } })
@@ -160,6 +204,7 @@ describe('WatchPage', () => {
 
   it('queues a tapped word from the upload', async () => {
     const store = renderPage({ subtitleMode: 'lines' })
+    openPlayer()
 
     const video = new File(['bytes'], 'clip.mp4', { type: 'video/mp4' })
     fireEvent.change(screen.getByLabelText('Video file'), { target: { files: [video] } })
@@ -180,6 +225,39 @@ describe('WatchPage', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Add to queue' }))
     expect(store.getState().videoQueue.map((entry) => entry.surface)).toEqual(['Hallo'])
     expect(await screen.findByText('Queue')).toBeInTheDocument()
+  })
+
+  it('pauses the upload while a bubble is open and resumes on close', async () => {
+    renderPage({ subtitleMode: 'lines', subtitleTap: 'persian' })
+    openPlayer()
+
+    const video = new File(['bytes'], 'clip.mp4', { type: 'video/mp4' })
+    fireEvent.change(screen.getByLabelText('Video file'), { target: { files: [video] } })
+    const subtitles = new File(
+      ['WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHallo Welt'],
+      'clip.vtt',
+      { type: 'text/vtt' },
+    )
+    fireEvent.change(screen.getByLabelText('Subtitle file (.vtt/.srt)'), {
+      target: { files: [subtitles] },
+    })
+    await waitFor(() => {
+      expect(document.querySelector('video')).toBeInTheDocument()
+    })
+
+    const pauseSpy = vi.spyOn(window.HTMLMediaElement.prototype, 'pause')
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Show Persian meaning of Hallo' }))
+      expect(
+        await screen.findByRole('dialog', { name: 'Persian meaning of Hallo' }),
+      ).toBeInTheDocument()
+      expect(pauseSpy).toHaveBeenCalled()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Close meaning' }))
+      expect(screen.queryByRole('dialog')).toBeNull()
+    } finally {
+      pauseSpy.mockRestore()
+    }
   })
 
   it('respects the subtitle-lines setting for YouTube videos', async () => {
@@ -206,7 +284,8 @@ describe('WatchPage', () => {
       return jsonResponse({})
     })
     // Default settings show 3 lines: only the first three cues render.
-    renderPage()
+    renderPage({ subtitleMode: 'lines' })
+    openPlayer()
 
     fireEvent.change(screen.getByLabelText('YouTube link'), {
       target: { value: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
@@ -266,7 +345,8 @@ describe('WatchPage', () => {
         }
         return jsonResponse({})
       })
-      renderPage()
+      renderPage({ subtitleMode: 'lines' })
+      openPlayer()
 
       fireEvent.change(screen.getByLabelText('YouTube link'), {
         target: { value: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
@@ -295,7 +375,6 @@ describe('WatchPage', () => {
       await waitFor(() => expect(seekTo).toHaveBeenCalledWith(21.01, true))
       expect(await screen.findByRole('button', { name: 'Look up Drei' })).toBeInTheDocument()
     } finally {
-      // @ts-expect-error test cleanup
       delete window.YT
     }
   })

@@ -35,14 +35,16 @@ describe('videoQueue', () => {
     expect(store.getState().videoQueue).toHaveLength(MAX_QUEUE_ITEMS)
   })
 
-  it('tracks silently prefetched Persian meanings by surface', () => {
+  it('tracks instant-lookup Persian meanings by surface', () => {
     const store = configureStore({ reducer: { videoQueue: queueReducer } })
     store.dispatch(enqueue(item('Haus')))
     store.dispatch(persianLoading('haus'))
     expect(store.getState().videoQueue[0]?.persianStatus).toBe('loading')
-    store.dispatch(persianReady({ surface: 'HAUS', persian: 'خانه' }))
+    store.dispatch(persianReady({ surface: 'HAUS', persian: 'خانه', persianNote: 'یادداشت', sentence: 'Ein Satz.' }))
     expect(store.getState().videoQueue[0]?.persianStatus).toBe('ready')
     expect(store.getState().videoQueue[0]?.persian).toBe('خانه')
+    expect(store.getState().videoQueue[0]?.persianNote).toBe('یادداشت')
+    expect(store.getState().videoQueue[0]?.persianSentence).toBe('Ein Satz.')
     // A ready meaning is never overwritten by a later failure.
     store.dispatch(persianFailed('Haus'))
     expect(store.getState().videoQueue[0]?.persianStatus).toBe('ready')

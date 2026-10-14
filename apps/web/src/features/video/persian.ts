@@ -1,8 +1,9 @@
 import { detailsFor, statusOf } from '../account/apiError'
 
-/** One instant-Persian answer: the meaning, or why it missed. */
+/** One instant-Persian answer: the meaning, its nuance note, or why it missed. */
 export interface PersianResult {
   persian: string | null
+  persianNote: string | null
   error: string | null
 }
 
@@ -25,5 +26,5 @@ export function persianErrorMessage(error: unknown): string {
 
 /** The model answered but carried no usable Persian meaning. */
 export function emptyPersianResult(): PersianResult {
-  return { persian: null, error: 'Nothing came back for this word.' }
+  return { persian: null, persianNote: null, error: 'Nothing came back for this word.' }
 }

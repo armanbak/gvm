@@ -43,6 +43,18 @@ export interface BatchRunnerOptions {
     invalid?: AiInvalidWord[]
     slot?: AiSlot
   }>
+  /**
+   * Builds the request for one batch. Defaults to a context-free `generate`
+   * call (bulk import). The Watch queue passes one that attaches per-word
+   * context sentences plus the model, keeping every word's sentence sense.
+   */
+  makeRequest?: (
+    batch: string[],
+    index: number,
+    batchCount: number,
+    keyOffset: number,
+    model: string | undefined,
+  ) => AiRequest
   /** Called as batches complete; waitSeconds ticks down during backoff. */
   onProgress?: (done: number, total: number, waitSeconds: number | null) => void
   isAborted?: () => boolean
@@ -74,7 +86,7 @@ function waitSecondsFor(error: unknown): number | null {
  * recorded as missed like any other failure. No silent retries, ever.
  */
 export async function runBatches(options: BatchRunnerOptions): Promise<BatchOutcome> {
-  const { queue, batchSize = BATCH_SIZE, model, send, onProgress, isAborted } = options
+  const { queue, batchSize = BATCH_SIZE, model, send, makeRequest, onProgress, isAborted } = options
   const keyOffset = options.keyOffset ?? Math.floor(Math.random() * 4096)
   const batches: string[][] = []
   for (let i = 0; i < queue.length; i += batchSize) batches.push(queue.slice(i, i + batchSize))
@@ -94,14 +106,18 @@ export async function runBatches(options: BatchRunnerOptions): Promise<BatchOutc
     while (!answered) {
       if (isAborted?.()) break
       try {
-        const answer = await send({
-          task: 'generate',
-          model,
-          words: batch,
-          batchIndex: index,
-          batchCount: batches.length,
-          keyOffset,
-        })
+        const answer = await send(
+          makeRequest
+            ? makeRequest(batch, index, batches.length, keyOffset, model)
+            : {
+                task: 'generate',
+                model,
+                words: batch,
+                batchIndex: index,
+                batchCount: batches.length,
+                keyOffset,
+              },
+        )
         if (isAborted?.()) break
         answered = true
         found.push(...answer.words)

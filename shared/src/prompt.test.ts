@@ -129,6 +129,40 @@ describe('translate_from_persian', () => {  it('builds a task block carrying the
     expect(block).toContain('anfangen')
   })
 
+  it('tells the Persian bubble to translate the sense in the sentence', () => {
+    const block = taskBlock('persian_only', {
+      selection: 'anfangen',
+      context: 'Ich fange morgen an',
+    })
+    expect(block).toContain('AS USED IN ITS CONTEXT SENTENCE')
+    expect(block).toContain('SEPARABLE RULE')
+    expect(block).toContain('overrule')
+  })
+
+  it('lists per-word contexts for batched generate requests', () => {
+    const block = taskBlock('generate', {
+      words: ['anfangen', 'Bank'],
+      contexts: ['Ich fange morgen an', 'Ich sitze auf der Bank'],
+    })
+    expect(block).toContain('1. anfangen — context: Ich fange morgen an')
+    expect(block).toContain('2. Bank — context: Ich sitze auf der Bank')
+    expect(block).toContain('pick the correct sense')
+  })
+
+  it('keeps the legacy word list when no contexts travel along', () => {
+    expect(taskBlock('generate', { words: ['Haus', 'Baum'] })).toContain('WORDS: Haus, Baum')
+  })
+
+  it('accepts aligned contexts and rejects ragged ones', () => {
+    expect(
+      aiRequestSchema.safeParse({ task: 'generate', words: ['Haus'], contexts: ['Ein Satz.'] }).success,
+    ).toBe(true)
+    expect(aiRequestSchema.safeParse({ task: 'generate', words: ['Haus'] }).success).toBe(true)
+    expect(
+      aiRequestSchema.safeParse({ task: 'generate', words: ['Haus', 'Baum'], contexts: ['Nur einer.'] }).success,
+    ).toBe(false)
+  })
+
   it('requires a Persian word in the request schema', () => {
     expect(
       aiRequestSchema.safeParse({ task: 'translate_from_persian', persian: 'زیبا' }).success,

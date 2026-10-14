@@ -237,6 +237,29 @@ export const libraryVideos = sqliteTable(
 )
 
 /**
+ * Saved YouTube playlists: per-user references with an optional link to the
+ * video group selected videos are imported into. Videos stay ephemeral
+ * (fetched live with pagination) so huge playlists never flood the database.
+ */
+export const savedPlaylists = sqliteTable(
+  'saved_playlists',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    playlistId: text('playlist_id').notNull(),
+    title: text('title').notNull(),
+    groupId: text('group_id').references(() => videoGroups.id, { onDelete: 'set null' }),
+    ...timestamps,
+  },
+  (table) => [
+    index('saved_playlists_user_idx').on(table.userId, table.createdAt),
+    uniqueIndex('saved_playlists_user_playlist_idx').on(table.userId, table.playlistId),
+  ],
+)
+
+/**
  * FTS5 shadow of the words table. The words repository keeps it in sync on every
  * insert/update/delete; `word_id` is unindexed so it never participates in
  * token matching.

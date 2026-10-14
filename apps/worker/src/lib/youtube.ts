@@ -361,6 +361,11 @@ export async function fetchVideoCaptions(
 
 interface BrowseResponse {
   contents?: unknown
+  continuationContents?: unknown
+  onResponseReceivedActions?: unknown
+  metadata?: unknown
+  header?: unknown
+  title?: unknown
 }
 
 /** Finds every playlistVideoRenderer anywhere in a browse response. */
@@ -385,23 +390,99 @@ function collectPlaylistVideos(node: unknown, out: PlaylistVideo[]): void {
   for (const value of Object.values(record)) collectPlaylistVideos(value, out)
 }
 
-/** Every video of a playlist (first page, up to a few hundred entries). */
-export async function fetchPlaylistVideos(
+/** Finds the first nextContinuationData token anywhere in a response. */
+function collectContinuation(node: unknown): string | null {
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      const found = collectContinuation(item)
+      if (found) return found
+    }
+    return null
+  }
+  if (typeof node !== 'object' || node === null) return null
+  const record = node as Record<string, unknown>
+  const next = record['nextContinuationData'] as { continuation?: unknown } | undefined
+  if (next && typeof next.continuation === 'string' && next.continuation.length > 0) {
+    return next.continuation
+  }
+  for (const value of Object.values(record)) {
+    const found = collectContinuation(value)
+    if (found) return found
+  }
+  return null
+}
+
+function readRunsText(node: unknown): string | null {
+  if (typeof node !== 'object' || node === null) return null
+  const runs = (node as { runs?: { text?: unknown }[] }).runs
+  const first = runs?.[0]?.text
+  return typeof first === 'string' && first.length > 0 ? first.slice(0, 300) : null
+}
+
+/** Best-effort playlist title from a browse response. */
+function collectPlaylistTitle(data: BrowseResponse): string | null {
+  const stack: unknown[] = [data]
+  while (stack.length > 0) {
+    const node = stack.pop()
+    if (Array.isArray(node)) {
+      stack.push(...node)
+      continue
+    }
+    if (typeof node !== 'object' || node === null) continue
+    const record = node as Record<string, unknown>
+    const meta = record['playlistMetadataRenderer'] as
+      | { title?: unknown }
+      | undefined
+    if (meta && typeof meta.title === 'string' && meta.title.length > 0) {
+      return meta.title.slice(0, 300)
+    }
+    const header = record['playlistHeaderRenderer'] as { title?: unknown } | undefined
+    if (header) {
+      const text = readRunsText(header.title)
+      if (text) return text
+    }
+    stack.push(...Object.values(record))
+  }
+  return null
+}
+
+export interface PlaylistPage {
+  videos: PlaylistVideo[]
+  nextCursor: string | null
+  title: string | null
+}
+
+/**
+ * One page of a playlist. Pass the previous page's `nextCursor` to continue.
+ * Videos are deduped within the page; callers dedupe across pages.
+ */
+export async function fetchPlaylistPage(
   playlistId: string,
+  cursor: string | null,
   fetchImpl: typeof fetch = fetch,
-): Promise<PlaylistVideo[]> {
+): Promise<PlaylistPage> {
   let data: BrowseResponse
   try {
     data = (await postInnertube(
       'browse',
-      { browseId: `VL${playlistId}` },
+      cursor ? { continuation: cursor } : { browseId: `VL${playlistId}` },
       fetchImpl,
     )) as BrowseResponse
   } catch {
     throw new Error('unreachable')
   }
   const videos: PlaylistVideo[] = []
-  collectPlaylistVideos(data?.contents, videos)
+  collectPlaylistVideos(data?.contents ?? data, videos)
   const seen = new Set<string>()
-  return videos.filter((v) => (seen.has(v.videoId) ? false : (seen.add(v.videoId), true)))
+  const deduped = videos.filter((v) => (seen.has(v.videoId) ? false : (seen.add(v.videoId), true)))
+  return { videos: deduped, nextCursor: collectContinuation(data), title: collectPlaylistTitle(data) }
+}
+
+/** Every video of a playlist (first page, up to a few hundred entries). */
+export async function fetchPlaylistVideos(
+  playlistId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<PlaylistVideo[]> {
+  const page = await fetchPlaylistPage(playlistId, null, fetchImpl)
+  return page.videos
 }

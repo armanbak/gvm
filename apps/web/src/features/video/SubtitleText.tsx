@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import { ListPlus, Sparkle, X } from '@phosphor-icons/react'
-import { recombineSeparableVerb, type SubtitleTap } from '@wortschatz/shared'
+import { detectSeparableVerb, type SubtitleTap } from '@wortschatz/shared'
 import { useAppSelector } from '../../app/hooks'
 import { Spinner } from '../../components/ui/Spinner'
 import { type PersianResult } from './persian'
@@ -45,6 +45,13 @@ interface SubtitleTextProps {
   onQueue: (surface: string, sentence: string) => void
   /** Main-meaning Persian for the bubble; error names the miss with a retry. */
   onExplainPersian: (surface: string, sentence: string) => Promise<PersianResult>
+  /**
+   * The key of the single open bubble owned by the parent (null when none).
+   * Only the owning instance renders its bubble, so opening one closes the
+   * others — including bubbles in other cues.
+   */
+  openBubbleKey: string | null
+  onBubbleKeyChange: (key: string | null) => void
 }
 
 const ITEM =
@@ -53,7 +60,10 @@ const ITEM =
 interface Bubble {
   word: string
   selection: string
+  /** Split display, e.g. "fange … an → anfangen"; null when no split found. */
+  splitLabel: string | null
   persian: string | null
+  persianNote: string | null
   error: string | null
   loading: boolean
 }
@@ -63,22 +73,54 @@ interface Bubble {
  * recombined before any lookup, with the sentence as context so the AI can
  * overrule a bad guess.
  */
-export function SubtitleText({ text, sentence, tap, onLookup, onQueue, onExplainPersian }: SubtitleTextProps) {
+export function SubtitleText({ text, sentence, tap, onLookup, onQueue, onExplainPersian, openBubbleKey, onBubbleKeyChange }: SubtitleTextProps) {
   const [bubble, setBubble] = useState<Bubble | null>(null)
-  // Silently prefetched meanings land here; the bubble reads them first so
+  // Unique per rendered cue: the parent matches it against the single open
+  // key, so only one instance's bubble is ever visible.
+  const bubbleKey = useId()
+  const isOpen = openBubbleKey === bubbleKey
+  // Looked-up meanings land here; the bubble reads them first so
   // repeat taps open instantly without another network round-trip.
   const queuedPersian = useAppSelector((state) => state.videoQueue)
 
+  // A bubble outliving its cue (seek unmounts it) must not wedge the video
+  // paused: closing on unmount resumes playback.
+  const onBubbleKeyChangeRef = useRef(onBubbleKeyChange)
+  onBubbleKeyChangeRef.current = onBubbleKeyChange
+  const openRef = useRef(false)
+  openRef.current = isOpen && bubble !== null
+  useEffect(
+    () => () => {
+      if (openRef.current) onBubbleKeyChangeRef.current(null)
+    },
+    [],
+  )
+
+  function closeBubble(): void {
+    setBubble(null)
+    onBubbleKeyChange(null)
+  }
+
   function recombined(word: string): string {
-    return recombineSeparableVerb(word, sentence)
+    return detectSeparableVerb(word, sentence)?.infinitive ?? word
+  }
+
+  /** "fange … an → anfangen" when a split verb is detected, else null. */
+  function splitLabelFor(word: string): string | null {
+    const detected = detectSeparableVerb(word, sentence)
+    if (!detected || detected.infinitive.toLowerCase() === word.toLowerCase()) return null
+    return `${detected.surface} … ${detected.particle} → ${detected.infinitive}`
   }
 
   function explainWord(word: string, selection: string): void {
-    setBubble({ word, selection, persian: null, error: null, loading: true })
+    const splitLabel = splitLabelFor(word)
+    setBubble({ word, selection, splitLabel, persian: null, persianNote: null, error: null, loading: true })
+    // Opening here replaces any other open bubble (single-bubble rule).
+    onBubbleKeyChange(bubbleKey)
     void onExplainPersian(selection, sentence).then((result) =>
       setBubble((current) =>
         current && current.word === word
-          ? { word, selection, persian: result.persian, error: result.error, loading: false }
+          ? { word, selection, splitLabel, persian: result.persian, persianNote: result.persianNote, error: result.error, loading: false }
           : current,
       ),
     )
@@ -95,8 +137,12 @@ export function SubtitleText({ text, sentence, tap, onLookup, onQueue, onExplain
       const hit = queuedPersian.find(
         (item) => item.surface.toLowerCase() === word.toLowerCase(),
       )
-      if (hit?.persianStatus === 'ready' && hit.persian) {
-        setBubble({ word, selection, persian: hit.persian, error: null, loading: false })
+      // Cached meanings are sentence-bound: polysemous words must not reuse a
+      // translation from a different sentence.
+      const fresh = hit && (!hit.persianSentence || hit.persianSentence === sentence) ? hit : null
+      if (fresh?.persianStatus === 'ready' && fresh.persian) {
+        setBubble({ word, selection, splitLabel: splitLabelFor(word), persian: fresh.persian, persianNote: fresh.persianNote ?? null, error: null, loading: false })
+        onBubbleKeyChange(bubbleKey)
         return
       }
       explainWord(word, selection)
@@ -164,19 +210,19 @@ export function SubtitleText({ text, sentence, tap, onLookup, onQueue, onExplain
           </span>
         )
       })}
-      {bubble && (
+      {isOpen && bubble && (
         <span
           role="dialog"
           aria-label={`Persian meaning of ${bubble.word}`}
           className="absolute bottom-full left-1/2 z-10 mb-2 block w-56 -translate-x-1/2 rounded-control border border-border bg-surface p-3 text-left shadow-card"
         >
           <span className="flex items-start justify-between gap-2">
-            <span className="min-w-0 flex-1 truncate font-semibold">{bubble.word}</span>
+            <span className="min-w-0 flex-1 truncate font-semibold" title={bubble.splitLabel ?? undefined}>{bubble.splitLabel ?? bubble.word}</span>
             <button
               type="button"
               className="icon-btn h-7 w-7 shrink-0"
               aria-label="Close meaning"
-              onClick={() => setBubble(null)}
+              onClick={closeBubble}
             >
               <X size={14} />
             </button>
@@ -186,9 +232,16 @@ export function SubtitleText({ text, sentence, tap, onLookup, onQueue, onExplain
               <Spinner size={18} />
             </span>
           ) : bubble.persian ? (
-            <span dir="rtl" lang="fa" className="fa mt-1 block text-right">
-              {bubble.persian}
-            </span>
+            <>
+              <span dir="rtl" lang="fa" className="fa mt-1 block text-right">
+                {bubble.persian}
+              </span>
+              {bubble.persianNote && (
+                <span dir="rtl" lang="fa" className="fa mt-1 block text-right text-sm text-muted">
+                  {bubble.persianNote}
+                </span>
+              )}
+            </>
           ) : (
             <>
               <span className="mt-1 block text-sm text-muted italic">
@@ -209,7 +262,7 @@ export function SubtitleText({ text, sentence, tap, onLookup, onQueue, onExplain
             className="btn btn-ghost mt-2 min-h-9 w-full px-2 text-sm"
             onClick={() => {
               onLookup(bubble.selection, sentence)
-              setBubble(null)
+              closeBubble()
             }}
           >
             Full meaning

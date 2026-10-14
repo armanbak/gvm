@@ -107,6 +107,15 @@ export async function createVideo(
   return row
 }
 
+export async function getVideo(db: Db, userId: string, id: string) {
+  const rows = await db
+    .select()
+    .from(t.libraryVideos)
+    .where(and(eq(t.libraryVideos.userId, userId), eq(t.libraryVideos.id, id)))
+    .limit(1)
+  return rows[0] ?? null
+}
+
 export async function updateVideo(
   db: Db,
   userId: string,

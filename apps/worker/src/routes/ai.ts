@@ -57,11 +57,12 @@ aiRoutes.post('/', requireUser, async (c) => {
     task: input.task,
     // Bulk generate batches pin each batch to its own key slot server-side
     // (fixed round-robin from the run's offset). Single-word tasks omit this
-    // and stay random.
+    // and start from a random slot, with quota/auth failover across keys.
     keyIndex: input.batchIndex,
     keyOffset: input.keyOffset,
     params: {
       words: input.words,
+      contexts: input.contexts,
       lemma: input.lemma,
       type: input.type,
       hint: input.hint,
@@ -90,13 +91,20 @@ aiRoutes.post('/', requireUser, async (c) => {
     logAiFailure(input.model ?? 'default', input.task, result.error, input.batchIndex)
     throw aiError(result.error, result.slot)
   }
-  // Review and grammar answers carry their own payload, not a word list —
-  // same envelope shape, different payload key. `'words' in data` narrows
-  // the GeminiResult union.
+  // Review, grammar and Persian-only answers carry their own payload, not a
+  // word list — same envelope shape, different payload key. `'words' in data`
+  // narrows the GeminiResult union.
   if (!('words' in result.data)) {
     if ('quiz' in result.data) {
       return c.json(
         { grammar: result.data, invalid: result.invalid, slot: result.slot },
+        200,
+        { 'Cache-Control': 'no-store' },
+      )
+    }
+    if ('persian' in result.data) {
+      return c.json(
+        { persian: result.data.persian, persianNote: result.data.persianNote ?? null, invalid: result.invalid, slot: result.slot },
         200,
         { 'Cache-Control': 'no-store' },
       )

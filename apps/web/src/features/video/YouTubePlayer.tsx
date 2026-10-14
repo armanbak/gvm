@@ -9,12 +9,16 @@ interface YouTubePlayerProps {
   onTime?: (time: number) => void
   /** True while the video is actually playing (pauses stop subtitle drift). */
   onPlayingChange?: (playing: boolean) => void
+  /** While true the video stays paused (e.g. a Persian bubble is open). */
+  paused?: boolean
 }
 
 interface YTPlayer {
   getCurrentTime: () => number
   seekTo: (seconds: number, allowSeekAhead: boolean) => void
   loadVideoById: (videoId: string) => void
+  pauseVideo?: () => void
+  playVideo?: () => void
   destroy: () => void
 }
 
@@ -86,12 +90,16 @@ function loadYouTubeApi(): Promise<YTNamespace> {
  * playback position (play/pause/seek/buffering included). The thumbnail
  * facade stays: no API script or iframe exists until the reader taps play.
  */
-export function YouTubePlayer({ videoId, seekSignal, onTime, onPlayingChange }: YouTubePlayerProps) {
+export function YouTubePlayer({ videoId, seekSignal, onTime, onPlayingChange, paused = false }: YouTubePlayerProps) {
   const [started, setStarted] = useState(false)
   const [thumbFailed, setThumbFailed] = useState(false)
   const [failed, setFailed] = useState(false)
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
   const playerRef = useRef<YTPlayer | null>(null)
+  // Remembers whether playback was running when the pause arrived, so closing
+  // the bubble resumes only what was actually playing.
+  const playingRef = useRef(false)
+  const autoResumeRef = useRef(false)
   const onTimeRef = useRef(onTime)
   const onPlayingChangeRef = useRef(onPlayingChange)
   onTimeRef.current = onTime
@@ -157,6 +165,7 @@ export function YouTubePlayer({ videoId, seekSignal, onTime, onPlayingChange }: 
             onStateChange: (event) => {
               if (cancelled) return
               const playing = event.data === yt.PlayerState.PLAYING
+              playingRef.current = playing
               onPlayingChangeRef.current?.(playing)
               // Snap the clock on every transition so pauses never drift.
               try {
@@ -195,6 +204,29 @@ export function YouTubePlayer({ videoId, seekSignal, onTime, onPlayingChange }: 
       playerRef.current = null
     }
   }, [started, videoId])
+
+  // A Persian bubble holds the video still while it is open, then hands
+  // playback back — but only if it was playing when the bubble arrived.
+  useEffect(() => {
+    const player = playerRef.current
+    if (paused) {
+      autoResumeRef.current = playingRef.current
+      if (playingRef.current) {
+        try {
+          player?.pauseVideo?.()
+        } catch {
+          /* frame tearing down */
+        }
+      }
+    } else if (autoResumeRef.current) {
+      autoResumeRef.current = false
+      try {
+        player?.playVideo?.()
+      } catch {
+        /* frame tearing down */
+      }
+    }
+  }, [paused])
 
   if (!started) {
     return (

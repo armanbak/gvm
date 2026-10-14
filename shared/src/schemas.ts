@@ -252,7 +252,7 @@ export const settingsSchema = z.object({
     z.literal(-1),
   ]).default(10),
   queueLimit: z.union([z.literal(20), z.literal(50), z.literal(100), z.literal(200)]).default(20),
-  prefetchPersian: z.boolean().default(false),
+  autoFetchBatchSize: z.union([z.literal(3), z.literal(5), z.literal(10)]).default(5),
 })
 
 export const createUserSchema = z.object({ name: userNameSchema })

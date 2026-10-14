@@ -21,6 +21,7 @@ import type {
   ListQuery,
   PlaylistVideo,
   SavedGrammar,
+  SavedPlaylist,
   SaveGrammarInput,
   Section,
   Settings,
@@ -56,7 +57,7 @@ export const apiSlice = createApi({
       return headers
     },
   }),
-  tagTypes: ['Users', 'Session', 'Categories', 'Sections', 'Words', 'Grammar', 'VideoLibrary'],
+  tagTypes: ['Users', 'Session', 'Categories', 'Sections', 'Words', 'Grammar', 'VideoLibrary', 'Playlists'],
   endpoints: (builder) => ({
     /* ---------- account ---------- */
     listUsers: builder.query<{ users: User[] }, void>({
@@ -182,6 +183,12 @@ export const apiSlice = createApi({
     >({
       query: (body) => ({ url: '/ai', method: 'POST', body }),
     }),
+    generatePersianOnly: builder.mutation<
+      { persian: string | null; persianNote?: string | null; slot?: AiSlot },
+      { selection: string; context?: string; model?: string }
+    >({
+      query: (body) => ({ url: '/ai', method: 'POST', body: { task: 'persian_only', ...body } }),
+    }),
     getCaptions: builder.query<
       { videoId: string; title: string; track: CaptionTrack; cached: boolean },
       string
@@ -189,10 +196,43 @@ export const apiSlice = createApi({
       query: (videoId) => `/captions/${encodeURIComponent(videoId)}`,
     }),
     getPlaylist: builder.query<
-      { playlistId: string; videos: PlaylistVideo[] },
-      string
+      { playlistId: string; title: string | null; videos: PlaylistVideo[]; nextCursor: string | null },
+      { id: string; q?: string; limit?: number; cursor?: string | null }
     >({
-      query: (playlistId) => `/captions/playlist/${encodeURIComponent(playlistId)}`,
+      query: ({ id, q, limit, cursor }) => ({
+        url: `/captions/playlist/${encodeURIComponent(id)}`,
+        params: {
+          ...(q ? { q } : {}),
+          ...(limit ? { limit: String(limit) } : {}),
+          ...(cursor ? { cursor } : {}),
+        },
+      }),
+    }),
+    listPlaylists: builder.query<{ playlists: SavedPlaylist[] }, void>({
+      query: () => '/playlists',
+      providesTags: ['Playlists'],
+    }),
+    savePlaylist: builder.mutation<
+      { playlist: SavedPlaylist },
+      { playlistId: string; title?: string; groupId?: string; groupName?: string }
+    >({
+      query: (body) => ({ url: '/playlists', method: 'POST', body }),
+      invalidatesTags: ['Playlists', 'VideoLibrary', 'Categories'],
+    }),
+    importPlaylistVideos: builder.mutation<
+      { added: number; skipped: number },
+      { id: string; groupId: string; videos: { videoId: string; title: string }[] }
+    >({
+      query: ({ id, ...body }) => ({
+        url: `/playlists/${encodeURIComponent(id)}/import`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['VideoLibrary'],
+    }),
+    deletePlaylist: builder.mutation<{ ok: boolean }, string>({
+      query: (id) => ({ url: `/playlists/${encodeURIComponent(id)}`, method: 'DELETE' }),
+      invalidatesTags: ['Playlists'],
     }),
     listLibrary: builder.query<{ groups: (VideoGroup & { videos: LibraryVideo[] })[] }, void>({
       query: () => '/videos/library',
@@ -226,7 +266,7 @@ export const apiSlice = createApi({
         method: 'PUT',
         body: patch,
       }),
-      invalidatesTags: ['VideoLibrary'],
+      invalidatesTags: ['VideoLibrary', 'Sections'],
     }),
     deleteLibraryVideo: builder.mutation<{ ok: boolean }, string>({
       query: (id) => ({ url: `/videos/videos/${encodeURIComponent(id)}`, method: 'DELETE' }),
@@ -292,10 +332,15 @@ export const {
   useDeleteWordMutation,
   useRunWordActionMutation,
   useGenerateWordsMutation,
+  useGeneratePersianOnlyMutation,
   useGetCaptionsQuery,
   useLazyGetCaptionsQuery,
   useGetPlaylistQuery,
   useLazyGetPlaylistQuery,
+  useListPlaylistsQuery,
+  useSavePlaylistMutation,
+  useImportPlaylistVideosMutation,
+  useDeletePlaylistMutation,
   useListLibraryQuery,
   useCreateVideoGroupMutation,
   useRenameVideoGroupMutation,

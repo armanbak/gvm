@@ -47,9 +47,19 @@ async function bodyOf(request: Request): Promise<unknown> {
   return JSON.parse(await request.text()) as unknown
 }
 
+function openFabMenu(): void {
+  fireEvent.click(screen.getByRole('button', { name: 'Add group or video' }))
+}
+
+async function expandGroup(): Promise<void> {
+  const toggle = await screen.findByRole('button', { name: /videos of Deutsch/ })
+  if (toggle.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle)
+}
+
 beforeEach(() => {
   fetchMock.mockReset()
   vi.stubGlobal('fetch', fetchMock)
+  localStorage.clear()
   library = { groups: [{ ...GROUP, videos: [VIDEO] }] }
   posts = []
   fetchMock.mockImplementation(async (input, init) => {
@@ -81,18 +91,36 @@ beforeEach(() => {
 })
 
 describe('VideoLibrary', () => {
-  it('lists groups with their videos', async () => {
+  it('lists groups collapsed with their counts', async () => {
     renderLibrary()
 
-    expect(await screen.findByRole('heading', { name: 'Deutsch' })).toBeInTheDocument()
-    expect(screen.getByText('Mein Video')).toBeInTheDocument()
+    expect(await screen.findByText('Deutsch')).toBeInTheDocument()
     expect(screen.getByText('1 video')).toBeInTheDocument()
+    // Collapsed by default: the video shows after expanding.
+    expect(screen.queryByText('Mein Video')).toBeNull()
+    await expandGroup()
+    expect(screen.getByText('Mein Video')).toBeInTheDocument()
   })
 
-  it('creates a group', async () => {
+  it('collapses and expands groups', async () => {
     renderLibrary()
 
-    await screen.findByRole('heading', { name: 'Deutsch' })
+    const toggle = await screen.findByRole('button', { name: /videos of Deutsch/ })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('Mein Video')).toBeInTheDocument()
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText('Mein Video')).toBeNull()
+  })
+
+  it('creates a group through the + button', async () => {
+    renderLibrary()
+
+    await screen.findByText('Deutsch')
+    openFabMenu()
+    fireEvent.click(screen.getByRole('button', { name: 'Add group' }))
     fireEvent.change(screen.getByLabelText('Group name'), { target: { value: 'Filme' } })
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
 
@@ -105,6 +133,7 @@ describe('VideoLibrary', () => {
     const onPlay = vi.fn()
     renderLibrary(onPlay)
 
+    await expandGroup()
     await screen.findByText('Mein Video')
     fireEvent.click(screen.getByRole('button', { name: 'Play Mein Video' }))
     expect(onPlay).toHaveBeenCalledWith(expect.objectContaining({ id: 'v1' }), 'c1')
@@ -113,7 +142,9 @@ describe('VideoLibrary', () => {
   it('saves a video with the YouTube title when no name is typed', async () => {
     renderLibrary()
 
-    await screen.findByRole('heading', { name: 'Deutsch' })
+    await screen.findByText('Deutsch')
+    openFabMenu()
+    fireEvent.click(screen.getByRole('button', { name: 'Add video' }))
     fireEvent.change(screen.getByLabelText('YouTube link'), {
       target: { value: 'https://www.youtube.com/watch?v=aaaaaaaaaaa' },
     })
@@ -128,6 +159,7 @@ describe('VideoLibrary', () => {
   it('renames and removes a video', async () => {
     renderLibrary()
 
+    await expandGroup()
     await screen.findByText('Mein Video')
     fireEvent.click(screen.getByRole('button', { name: 'Rename Mein Video' }))
     fireEvent.change(screen.getByLabelText('Video name'), { target: { value: 'Neuer Name' } })
@@ -152,7 +184,7 @@ describe('VideoLibrary', () => {
   it('deletes a group with confirmation', async () => {
     renderLibrary()
 
-    await screen.findByRole('heading', { name: 'Deutsch' })
+    await screen.findByText('Deutsch')
     fireEvent.click(screen.getByRole('button', { name: 'Delete group Deutsch' }))
     const dialog = await screen.findByRole('alertdialog')
     expect(dialog).toHaveTextContent('learned words stay in your library')
@@ -163,7 +195,7 @@ describe('VideoLibrary', () => {
     })
   })
 
-  it('keeps the create forms usable when the list fails to load', async () => {
+  it('keeps the create forms behind the + button when the list fails to load', async () => {
     fetchMock.mockImplementation(async (input) => {
       if (requestUrl(input).includes('/api/videos/library')) {
         return jsonResponse({ error: 'nope' }, 500)
@@ -173,7 +205,8 @@ describe('VideoLibrary', () => {
     renderLibrary()
 
     expect(await screen.findByText('Your videos could not be loaded.')).toBeInTheDocument()
+    openFabMenu()
+    fireEvent.click(screen.getByRole('button', { name: 'Add group' }))
     expect(screen.getByLabelText('Group name')).toBeInTheDocument()
-    expect(screen.getByLabelText('YouTube link')).toBeInTheDocument()
   })
 })

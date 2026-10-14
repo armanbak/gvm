@@ -105,8 +105,8 @@ const settingsSlice = createSlice({
     setQueueLimit(state, action: PayloadAction<QueueLimit>) {
       state.queueLimit = action.payload
     },
-    setPrefetchPersian(state, action: PayloadAction<boolean>) {
-      state.prefetchPersian = action.payload
+    setAutoFetchBatchSize(state, action: PayloadAction<3 | 5 | 10>) {
+      state.autoFetchBatchSize = action.payload
     },
     replaceSettings(_state, action: PayloadAction<Settings>) {
       // Server payloads from older versions may miss newer keys.
@@ -118,7 +118,7 @@ const settingsSlice = createSlice({
   },
 })
 
-export const { setTheme, setShowPersian, setDefaultModel, setAskForProofread, setLemmaForm, setFlexibleFields, setFabLocked, setShowQuickTheme, setShowQuickPersian, setShowQuickSignOut, setAiBatchSize, setTemperature, setThinkingLevel, setPromptVersion, setExamplesPerMeaning, setExampleLength, setExplanationSentences, setSubtitleMode, setSubtitleLines, setSubtitleTap, setWordsPerPage, setQueueLimit, setPrefetchPersian, replaceSettings } =
+export const { setTheme, setShowPersian, setDefaultModel, setAskForProofread, setLemmaForm, setFlexibleFields, setFabLocked, setShowQuickTheme, setShowQuickPersian, setShowQuickSignOut, setAiBatchSize, setTemperature, setThinkingLevel, setPromptVersion, setExamplesPerMeaning, setExampleLength, setExplanationSentences, setSubtitleMode, setSubtitleLines, setSubtitleTap, setWordsPerPage, setQueueLimit, setAutoFetchBatchSize, replaceSettings } =
   settingsSlice.actions
 export const settingsReducer = settingsSlice.reducer
 

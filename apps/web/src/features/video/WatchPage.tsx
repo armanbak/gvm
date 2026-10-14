@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import * as Tabs from '@radix-ui/react-tabs'
 import { Link as LinkIcon, UploadSimple } from '@phosphor-icons/react'
 import type { CaptionCue, LibraryVideo } from '@wortschatz/shared'
-import { recombineSeparableVerb } from '@wortschatz/shared'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { TextArea, TextField } from '../../components/ui/FormField'
@@ -10,7 +9,13 @@ import { Spinner } from '../../components/ui/Spinner'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { parseSubtitleFile, parseVideoLink } from '../../lib/captions'
 import { AiDialog } from '../ai/AiDialog'
-import { useGenerateWordsMutation, useGetCaptionsQuery, useGetPlaylistQuery } from '../api/apiSlice'
+import {
+  useDeletePlaylistMutation,
+  useGeneratePersianOnlyMutation,
+  useGetCaptionsQuery,
+  useListPlaylistsQuery,
+} from '../api/apiSlice'
+import { PlaylistPanel } from './PlaylistPanel'
 import { QueuePanel } from './QueuePanel'
 import { emptyPersianResult, persianErrorMessage, type PersianResult } from './persian'
 import { SubtitleView } from './SubtitleView'
@@ -43,10 +48,10 @@ export default function WatchPage() {
   const subtitleLines = useAppSelector((state) => state.settings.subtitleLines)
   const subtitleTap = useAppSelector((state) => state.settings.subtitleTap)
   const queueLimit = useAppSelector((state) => state.settings.queueLimit)
-  const prefetchPersian = useAppSelector((state) => state.settings.prefetchPersian)
+  const defaultModel = useAppSelector((state) => state.settings.defaultModel)
   const queue = useAppSelector((state) => state.videoQueue)
   const [queueFull, setQueueFull] = useState(false)
-  const [generatePersian] = useGenerateWordsMutation()
+  const [generatePersianOnly] = useGeneratePersianOnlyMutation()
 
   const [link, setLink] = useState('')
   const [source, setSource] = useState<Source>({ kind: 'none' })
@@ -66,13 +71,28 @@ export default function WatchPage() {
     sectionIds: string[]
     sectionName?: string
   } | null>(null)
-  const [tab, setTab] = useState<'player' | 'videos'>('player')
+  const [tab, setTab] = useState<'player' | 'videos'>('videos')
   /** Library shelf of the playing video; null means ad-hoc (My Videos at save). */
-  const [playing, setPlaying] = useState<{ groupId: string; categoryId: string } | null>(null)
+  const [playing, setPlaying] = useState<{
+    groupId: string
+    categoryId: string
+    videoId: string
+    title: string
+  } | null>(null)
+  /** Playlist/shown title for ad-hoc videos, used before captions arrive. */
+  const [adHocTitle, setAdHocTitle] = useState<string | null>(null)
+  /**
+   * Key of the single open Persian bubble (null when none). One slot for the
+   * whole page: opening a bubble anywhere closes the others, and while one is
+   * open both players stay paused.
+   */
+  const [openBubbleKey, setOpenBubbleKey] = useState<string | null>(null)
+  const bubbleOpen = openBubbleKey !== null
 
   const youtubeId = source.kind === 'youtube' ? source.videoId : activeVideoId
   const captionsQuery = useGetCaptionsQuery(youtubeId ?? '', { skip: !youtubeId })
-  const playlistQuery = useGetPlaylistQuery(playlistId ?? '', { skip: !playlistId })
+  const { data: savedPlaylists } = useListPlaylistsQuery()
+  const [deletePlaylist] = useDeletePlaylistMutation()
 
   // Switching sources restarts playback position and lookup state.
   useEffect(() => {
@@ -109,8 +129,21 @@ export default function WatchPage() {
     setProblem(null)
     setPlaylistId(null)
     setActiveVideoId(null)
-    setPlaying({ groupId: video.groupId, categoryId })
+    setAdHocTitle(null)
+    // Keep the user-chosen library name: learned words file under it, not
+    // under the live YouTube title (which may differ or change).
+    setPlaying({ groupId: video.groupId, categoryId, videoId: video.videoId, title: video.title })
     setSource({ kind: 'youtube', videoId: video.videoId })
+    setTab('player')
+  }
+
+  /** Play a playlist video ad-hoc: words file under the playlist's title. */
+  function playPlaylistVideo(videoId: string, title: string): void {
+    setProblem(null)
+    setPlaying(null)
+    setAdHocTitle(title)
+    setSource({ kind: 'none' })
+    setActiveVideoId(videoId)
     setTab('player')
   }
 
@@ -118,6 +151,7 @@ export default function WatchPage() {
     setProblem(null)
     setPlaylistId(null)
     setActiveVideoId(null)
+    setAdHocTitle(null)
     setPlaying(null)
     if (parsed.kind === 'video') {
       setSource({ kind: 'youtube', videoId: parsed.videoId })
@@ -185,11 +219,13 @@ export default function WatchPage() {
       // The section resolves first so the word files under the video's name.
       void (async () => {
         const title =
-          source.kind === 'youtube'
+          playing?.title ??
+          adHocTitle ??
+          (source.kind === 'youtube'
             ? (captionsQuery.data?.title ?? 'Video words')
             : source.kind === 'upload'
               ? source.name
-              : 'Video words'
+              : 'Video words')
         const dest = await resolveVideoSection({
           groupId: playing?.groupId ?? null,
           categoryId: playing?.categoryId ?? null,
@@ -208,31 +244,38 @@ export default function WatchPage() {
 
   const handleExplainPersian = useCallback(
     async (surface: string, sentence: string): Promise<PersianResult> => {
+      dispatch(persianLoading(surface))
       try {
-        const answer = await generatePersian({
-          task: 'meaning_for_selection',
+        const answer = await generatePersianOnly({
           selection: surface,
           context: sentence,
+          model: defaultModel,
         }).unwrap()
-        const meanings = answer.words[0]?.meanings ?? []
-        const main = meanings.find((meaning) => meaning.isMain) ?? meanings[0]
-        if (!main?.persian) return emptyPersianResult()
-        return { persian: main.persian, error: null }
+        if (!answer.persian) {
+          dispatch(persianFailed(surface))
+          return emptyPersianResult()
+        }
+        const persianNote = typeof answer.persianNote === 'string' ? answer.persianNote : null
+        dispatch(persianReady({ surface, persian: answer.persian, persianNote, sentence }))
+        return { persian: answer.persian, persianNote, error: null }
       } catch (error) {
-        return { persian: null, error: persianErrorMessage(error) }
+        dispatch(persianFailed(surface))
+        return { persian: null, persianNote: null, error: persianErrorMessage(error) }
       }
     },
-    [generatePersian],
+    [dispatch, generatePersianOnly, defaultModel],
   )
 
   const handleQueue = useCallback(
     (surface: string, sentence: string) => {
       const title =
-        source.kind === 'youtube'
+        playing?.title ??
+        adHocTitle ??
+        (source.kind === 'youtube'
           ? (captionsQuery.data?.title ?? null)
           : source.kind === 'upload'
             ? source.name
-            : null
+            : null)
       const normalized = surface.toLowerCase()
       const existing = queue.find((item) => item.surface.toLowerCase() === normalized)
       if (!existing && queue.length >= queueLimit) {
@@ -251,37 +294,16 @@ export default function WatchPage() {
           categoryId: playing?.categoryId ?? null,
         }),
       )
-      // Silent prefetch: look the meaning up in the background so the queue
-      // row and the next instant bubble already carry it. Failures stay
-      // silent — the bubble and Look up all surface them with a retry.
-      const status = existing?.persianStatus ?? 'idle'
-      if (prefetchPersian && status !== 'ready' && status !== 'loading') {
-        const selection = recombineSeparableVerb(surface, sentence)
-        dispatch(persianLoading(surface))
-        void generatePersian({
-          task: 'meaning_for_selection',
-          selection,
-          context: sentence,
-        })
-          .unwrap()
-          .then((answer) => {
-            const meanings = answer.words[0]?.meanings ?? []
-            const main = meanings.find((meaning) => meaning.isMain) ?? meanings[0]
-            if (main?.persian) dispatch(persianReady({ surface, persian: main.persian }))
-            else dispatch(persianFailed(surface))
-          })
-          .catch(() => {
-            dispatch(persianFailed(surface))
-          })
-      }
     },
-    [dispatch, source, captionsQuery.data, youtubeId, time, playing, queue, queueLimit, prefetchPersian, generatePersian],
+    [dispatch, source, captionsQuery.data, youtubeId, time, playing, queue, queueLimit],
   )
 
   const cues: CaptionCue[] | null =
     source.kind === 'upload' ? source.cues : (captionsQuery.data?.track.cues ?? null)
   const title =
-    source.kind === 'upload' ? source.name : (captionsQuery.data?.title ?? 'YouTube video')
+    source.kind === 'upload'
+      ? source.name
+      : (playing?.title ?? adHocTitle ?? captionsQuery.data?.title ?? 'YouTube video')
   const captionsError = (() => {
     const error = captionsQuery.error as { data?: { error?: unknown; message?: unknown } } | undefined
     const detail = error?.data?.error ?? error?.data?.message
@@ -301,18 +323,22 @@ export default function WatchPage() {
           className="flex flex-wrap gap-1 rounded-control border border-border bg-surface-2 p-1"
         >
           <Tabs.Trigger
-            value="player"
-            className="rounded-control px-3 py-2 text-sm font-semibold data-[state=active]:bg-surface data-[state=active]:shadow-card"
-          >
-            Player
-          </Tabs.Trigger>
-          <Tabs.Trigger
             value="videos"
             className="rounded-control px-3 py-2 text-sm font-semibold data-[state=active]:bg-surface data-[state=active]:shadow-card"
           >
             My videos
           </Tabs.Trigger>
+          <Tabs.Trigger
+            value="player"
+            className="rounded-control px-3 py-2 text-sm font-semibold data-[state=active]:bg-surface data-[state=active]:shadow-card"
+          >
+            Player
+          </Tabs.Trigger>
         </Tabs.List>
+
+        <Tabs.Content value="videos" className="focus:outline-none">
+          <VideoLibrary onPlay={playLibraryVideo} />
+        </Tabs.Content>
 
         <Tabs.Content value="player" className="focus:outline-none">
       <section className="card mt-3" aria-label="Video source">
@@ -374,45 +400,45 @@ export default function WatchPage() {
         )}
       </section>
 
-      {playlistId && (
-        <section className="card mt-3" aria-label="Playlist">
-          <h2 className="text-lg font-bold">Playlist</h2>
-          {playlistQuery.isLoading && (
-            <div className="flex justify-center py-6">
-              <Spinner size={24} />
-            </div>
-          )}
-          {playlistQuery.data && playlistQuery.data.videos.length === 0 && (
-            <p className="mt-2 text-base text-muted">That playlist has no playable videos.</p>
-          )}
-          {playlistQuery.data && playlistQuery.data.videos.length > 0 && (
-            <ul className="mt-2 space-y-1.5">
-              {playlistQuery.data.videos.map((video) => (
-                <li key={video.videoId}>
-                  <button
-                    type="button"
-                    className={[
-                      'flex w-full items-center gap-2 rounded-control border px-3 py-2 text-left text-md',
-                      activeVideoId === video.videoId
-                        ? 'border-accent bg-accent-soft/40'
-                        : 'border-border hover:border-accent',
-                    ].join(' ')}
-                    onClick={() => {
-                      setSource({ kind: 'none' })
-                      setActiveVideoId(video.videoId)
-                    }}
-                  >
-                    <span className="min-w-0 flex-1 truncate">{video.title}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {playlistQuery.error && (
-            <p role="alert" className="mt-2 text-base text-danger">
-              That playlist could not be read. Try its videos one by one.
-            </p>
-          )}
+      {playlistId && <PlaylistPanel playlistId={playlistId} onPlay={playPlaylistVideo} />}
+
+      {!playlistId && (savedPlaylists?.playlists?.length ?? 0) > 0 && (
+        <section className="card mt-3" aria-label="Saved playlists">
+          <h2 className="text-lg font-bold">Saved playlists</h2>
+          <ul className="mt-2 space-y-1.5">
+            {savedPlaylists?.playlists.map((saved) => (
+              <li
+                key={saved.id}
+                className="flex min-w-0 items-center gap-2 rounded-control border border-border px-3 py-2"
+              >
+                <button
+                  type="button"
+                  className="min-w-0 flex-1 truncate text-left text-md font-semibold hover:underline"
+                  onClick={() => {
+                    setLink('')
+                    setProblem(null)
+                    setSource({ kind: 'none' })
+                    setActiveVideoId(null)
+                    setAdHocTitle(null)
+                    setPlaying(null)
+                    setPlaylistId(saved.playlistId)
+                  }}
+                >
+                  {saved.title}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost min-h-9 shrink-0 px-2 text-sm"
+                  aria-label={`Remove ${saved.title} from saved playlists`}
+                  onClick={() => {
+                    void deletePlaylist(saved.id)
+                  }}
+                >
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 
@@ -472,6 +498,7 @@ export default function WatchPage() {
                     src={source.videoUrl}
                     onTime={setTime}
                     seekSignal={seekSignal}
+                    paused={bubbleOpen}
                   />
                 )}
                 {subtitleMode === 'overlay' && (
@@ -485,6 +512,8 @@ export default function WatchPage() {
                     onQueue={handleQueue}
                     onExplainPersian={handleExplainPersian}
                     onSeek={seekTo}
+                    openBubbleKey={openBubbleKey}
+                    onBubbleKeyChange={setOpenBubbleKey}
                   />
                 )}
               </div>
@@ -499,6 +528,8 @@ export default function WatchPage() {
                   onQueue={handleQueue}
                   onExplainPersian={handleExplainPersian}
                   onSeek={seekTo}
+                  openBubbleKey={openBubbleKey}
+                  onBubbleKeyChange={setOpenBubbleKey}
                 />
               )}
             </VideoFullscreen>
@@ -507,12 +538,30 @@ export default function WatchPage() {
           {youtubeId && captionsQuery.data && !captionsQuery.error && (
             <>
               <VideoFullscreen label={title}>
-                <YouTubePlayer
-                  videoId={youtubeId}
-                  seekSignal={seekSignal}
-                  onTime={setTime}
-                />
-                {cues && (
+                <div className="relative">
+                  <YouTubePlayer
+                    videoId={youtubeId}
+                    seekSignal={seekSignal}
+                    onTime={setTime}
+                    paused={bubbleOpen}
+                  />
+                  {subtitleMode === 'overlay' && cues && (
+                    <SubtitleView
+                      cues={cues}
+                      time={time}
+                      mode="overlay"
+                      lines={subtitleLines}
+                      tap={subtitleTap}
+                      onLookup={handleLookup}
+                      onQueue={handleQueue}
+                      onExplainPersian={handleExplainPersian}
+                      onSeek={seekTo}
+                      openBubbleKey={openBubbleKey}
+                      onBubbleKeyChange={setOpenBubbleKey}
+                    />
+                  )}
+                </div>
+                {subtitleMode === 'lines' && cues && (
                   <SubtitleView
                     cues={cues}
                     time={time}
@@ -523,6 +572,8 @@ export default function WatchPage() {
                     onQueue={handleQueue}
                     onExplainPersian={handleExplainPersian}
                     onSeek={seekTo}
+                    openBubbleKey={openBubbleKey}
+                    onBubbleKeyChange={setOpenBubbleKey}
                   />
                 )}
               </VideoFullscreen>
@@ -552,10 +603,6 @@ export default function WatchPage() {
       )}
 
       <QueuePanel />
-        </Tabs.Content>
-
-        <Tabs.Content value="videos" className="focus:outline-none">
-          <VideoLibrary onPlay={playLibraryVideo} />
         </Tabs.Content>
       </Tabs.Root>
 

@@ -40,8 +40,21 @@ describe('normalizeSettings', () => {
     expect(normalizeSettings({}).queueLimit).toBe(20)
     expect(normalizeSettings({ queueLimit: 100 }).queueLimit).toBe(100)
     expect(normalizeSettings({ queueLimit: 7 as never }).queueLimit).toBe(20)
-    expect(normalizeSettings({}).prefetchPersian).toBe(false)
-    expect(normalizeSettings({ prefetchPersian: true }).prefetchPersian).toBe(true)
+  })
+
+  it('defaults the auto-fetch batch size and keeps valid choices', () => {
+    expect(normalizeSettings({}).autoFetchBatchSize).toBe(5)
+    expect(normalizeSettings({ autoFetchBatchSize: 3 }).autoFetchBatchSize).toBe(3)
+    expect(normalizeSettings({ autoFetchBatchSize: 10 }).autoFetchBatchSize).toBe(10)
+    expect(normalizeSettings({ autoFetchBatchSize: 7 as never }).autoFetchBatchSize).toBe(5)
+  })
+
+  it('drops the removed background-prefetch flag from old payloads', () => {
+    expect('prefetchPersian' in normalizeSettings({})).toBe(false)
+    expect(
+      'prefetchPersian' in
+        normalizeSettings({ prefetchPersian: true } as unknown as Record<string, boolean>),
+    ).toBe(false)
   })
 
   it('caps batches larger than five back to the default', () => {

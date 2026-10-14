@@ -9,6 +9,7 @@ import {
   geminiSchemaFrom,
   isModelId,
   mapGeminiError,
+  persianOnlyResponseSchema,
   salvageGrammar,
   salvageReview,
   stripJsonFences,
@@ -24,6 +25,7 @@ import {
   type AiSlot,
   type AiTask,
   type AiWord,
+  type PersianOnlyResponse,
   type TaskParams,
 } from '@wortschatz/shared'
 
@@ -39,6 +41,7 @@ export type GeminiResult =
   | { ok: true; data: AiResponse; invalid: AiInvalidWord[]; slot: AiSlot }
   | { ok: true; data: AiReviewResponse; invalid: AiReviewInvalid[]; slot: AiSlot }
   | { ok: true; data: AiGrammarResponse; invalid: AiGrammarInvalid[]; slot: AiSlot }
+  | { ok: true; data: PersianOnlyResponse; invalid: []; slot: AiSlot }
   | { ok: false; error: AiErrorInfo; slot?: AiSlot }
 
 export interface GeminiOptions {
@@ -107,11 +110,16 @@ export async function runGemini(options: GeminiOptions): Promise<GeminiResult> {
 
   // Batched bulk generate pins each batch to its own slot (fixed round-robin,
   // cycling via modulo, starting from the run's random offset).
-  // Everything else keeps the random pick.
+  // Single-word interactive tasks (`persian_only` bubble, `meaning_for_selection`)
+  // fail over across all keys too: a quota/auth failure tries the next unused
+  // key in order with every attempt disclosed. Everything else keeps the
+  // random single-attempt pick.
   // On quota/key-auth failure the next unused keys are tried in order and
   // every attempt is disclosed — an explicit, visible failover, never silent.
   const batched =
     typeof options.keyIndex === 'number' && Number.isInteger(options.keyIndex) && options.keyIndex >= 0
+  const interactiveFailover = options.task === 'persian_only' || options.task === 'meaning_for_selection'
+  const failover = batched || interactiveFailover
   const offset =
     typeof options.keyOffset === 'number' && Number.isInteger(options.keyOffset) && options.keyOffset >= 0
       ? options.keyOffset
@@ -119,9 +127,10 @@ export async function runGemini(options: GeminiOptions): Promise<GeminiResult> {
   const startSlot = batched
     ? ((((options.keyIndex as number) + offset) % keys.length) + keys.length) % keys.length
     : Math.floor(Math.random() * keys.length)
-  // Batched quota/auth failures walk the remaining keys; unbatched single
-  // calls keep the historic single-attempt behaviour.
-  const attempts = batched ? keys.length : 1
+  // Batched quota/auth failures walk the remaining keys, and so do the
+  // interactive single-word tasks; unbatched bulk calls keep the historic
+  // single-attempt behaviour.
+  const attempts = failover ? keys.length : 1
 
   const tried: number[] = []
   let lastError: AiErrorInfo | null = null
@@ -134,7 +143,7 @@ export async function runGemini(options: GeminiOptions): Promise<GeminiResult> {
     const info: AiSlot = { index: slot, count: keys.length, tried: [...tried] }
     if (result.ok) return { ...result, slot: info }
     lastError = result.error
-    if (!batched || !isFailoverError(result.error)) {
+    if (!failover || !isFailoverError(result.error)) {
       return { ok: false, error: result.error, slot: info }
     }
   }
@@ -156,14 +165,17 @@ async function attemptGemini(
   | { ok: true; data: AiResponse; invalid: AiInvalidWord[] }
   | { ok: true; data: AiReviewResponse; invalid: AiReviewInvalid[] }
   | { ok: true; data: AiGrammarResponse; invalid: AiGrammarInvalid[] }
+  | { ok: true; data: PersianOnlyResponse; invalid: [] }
   | { ok: false; error: AiErrorInfo }
 > {
   const isReview = options.task === 'review_text'
   const isGrammar = options.task === 'explain_grammar'
+  const isPersianOnly = options.task === 'persian_only'
   const isStructured = isReview || isGrammar
   // Word tasks run cool and think a little: exact Persian choices need
   // determinism plus room for nuance. Review and grammar keep the model
   // defaults so examiner/tutor behaviour never shifts under a setting.
+  // The instant Persian bubble honors the same temperature/thinking settings.
   const isWordTask = !isReview && !isGrammar
   const temperature =
     typeof options.params.temperature === 'number' && Number.isFinite(options.params.temperature)
@@ -190,7 +202,9 @@ async function attemptGemini(
             ? geminiSchemaFrom(aiReviewResponseSchema)
             : isGrammar
               ? geminiSchemaFrom(aiGrammarResponseSchema)
-              : geminiResponseSchema(),
+              : isPersianOnly
+                ? geminiSchemaFrom(persianOnlyResponseSchema)
+                : geminiResponseSchema(),
           ...(isWordTask
             ? { temperature, thinkingConfig: { thinkingLevel } }
             : {}),
@@ -253,6 +267,12 @@ async function attemptGemini(
     // failing the whole explanation.
     const salvaged = salvageGrammar(json)
     if (salvaged) return { ok: true, data: salvaged.grammar, invalid: salvaged.invalid }
+    return { ok: false, error: mapGeminiError({ malformed: true }) }
+  }
+
+  if (isPersianOnly) {
+    const parsed = persianOnlyResponseSchema.safeParse(json)
+    if (parsed.success) return { ok: true, data: parsed.data, invalid: [] }
     return { ok: false, error: mapGeminiError({ malformed: true }) }
   }
 

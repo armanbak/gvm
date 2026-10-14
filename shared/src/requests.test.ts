@@ -29,6 +29,7 @@ describe('settings shape', () => {
     expect(Object.keys(DEFAULT_SETTINGS).sort()).toEqual([
       'aiBatchSize',
       'askForProofread',
+      'autoFetchBatchSize',
       'defaultModel',
       'exampleLength',
       'examplesPerMeaning',
@@ -36,7 +37,6 @@ describe('settings shape', () => {
       'fabLocked',
       'flexibleFields',
       'lemmaForm',
-      'prefetchPersian',
       'promptVersion',
       'queueLimit',
       'showPersian',

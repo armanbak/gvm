@@ -9,12 +9,14 @@ import { parseJsonText } from '../lib/parse'
 import { requireUser } from '../middleware/guards'
 import { createCategory, deleteCategory, updateCategory } from '../repositories/categories'
 import { getDb } from '../repositories/db'
+import { renameSectionByName } from '../repositories/sections'
 import {
   createGroup,
   createVideo,
   deleteGroup,
   deleteVideo,
   getGroup,
+  getVideo,
   listLibrary,
   renameGroup,
   updateVideo,
@@ -83,9 +85,30 @@ videosRoutes.put('/videos/:id', requireUser, async (c) => {
   if (input.title === undefined && input.groupId === undefined) {
     throw new HttpError(400, 'bad_request', 'Nothing to change.')
   }
-  const video = await updateVideo(getDb(c.env), c.get('userId')!, c.req.param('id'), input)
+  const db = getDb(c.env)
+  const userId = c.get('userId')!
+  const before = await getVideo(db, userId, c.req.param('id'))
+  if (!before) throw notFound('That video no longer exists.')
+  const video = await updateVideo(db, userId, c.req.param('id'), input)
   if (!video) throw notFound('That video no longer exists.')
-  return c.json({ video }, 200, { 'Cache-Control': 'no-store' })
+  // Keep the library section in sync when the user-chosen name changes and
+  // the video stays in the same group: sections are named after the video
+  // (truncated to the 60-char section limit, like the client files them).
+  let sectionRenamed = false
+  if (input.title !== undefined && input.title.trim() !== before.title.trim()) {
+    const group = await getGroup(db, userId, video.groupId)
+    if (group && video.groupId === before.groupId) {
+      const renamed = await renameSectionByName(
+        db,
+        userId,
+        group.categoryId,
+        before.title.slice(0, 60),
+        input.title.trim().slice(0, 60),
+      )
+      sectionRenamed = renamed !== null
+    }
+  }
+  return c.json({ video, sectionRenamed }, 200, { 'Cache-Control': 'no-store' })
 })
 
 videosRoutes.delete('/videos/:id', requireUser, async (c) => {

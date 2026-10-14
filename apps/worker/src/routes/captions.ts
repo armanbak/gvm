@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { videoCaptionsSchema } from '@wortschatz/shared'
 import { HttpError, notFound } from '../lib/http'
-import { fetchPlaylistVideos, fetchVideoCaptions } from '../lib/youtube'
+import { fetchPlaylistPage, fetchVideoCaptions } from '../lib/youtube'
 import { getCachedCaptions, saveCaptions } from '../repositories/captions'
 import { getDb } from '../repositories/db'
 import { requireUser } from '../middleware/guards'
@@ -23,9 +23,34 @@ captionsRoutes.get('/playlist/:playlistId', requireUser, async (c) => {
   if (!PLAYLIST_ID_PATTERN.test(playlistId)) {
     throw new HttpError(400, 'bad_request', 'That is not a YouTube playlist link.')
   }
+  // Paginated + searchable: `?q=filter&limit=25&cursor=token`. Large playlists
+  // walk at most a few continuation pages per request so the worker never
+  // stalls; the client appends pages with "Load more".
+  const q = (c.req.query('q') ?? '').trim().toLowerCase()
+  const limit = Math.min(50, Math.max(1, Number(c.req.query('limit')) || 25))
+  const cursor = c.req.query('cursor') || null
   try {
-    const videos = await fetchPlaylistVideos(playlistId)
-    return c.json({ playlistId, videos }, 200, { 'Cache-Control': 'no-store' })
+    const videos: { videoId: string; title: string }[] = []
+    const seen = new Set<string>()
+    let nextCursor: string | null = cursor
+    let title: string | null = null
+    // Without a search, one page per request keeps "Load more" predictable.
+    // With a search, scan a few pages to fill the page with matches.
+    const maxFetches = q ? 4 : 1
+    for (let round = 0; round < maxFetches; round += 1) {
+      const page = await fetchPlaylistPage(playlistId, nextCursor)
+      if (!title && page.title) title = page.title
+      for (const video of page.videos) {
+        if (seen.has(video.videoId)) continue
+        seen.add(video.videoId)
+        if (q && !video.title.toLowerCase().includes(q)) continue
+        videos.push(video)
+        if (videos.length >= limit) break
+      }
+      nextCursor = page.nextCursor
+      if (videos.length >= limit || !nextCursor) break
+    }
+    return c.json({ playlistId, title, videos, nextCursor }, 200, { 'Cache-Control': 'no-store' })
   } catch {
     throw new HttpError(502, 'bad_gateway', 'That playlist could not be read. Try its videos one by one.')
   }

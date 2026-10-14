@@ -1,13 +1,30 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Checks, ListPlus, Sparkle, X } from '@phosphor-icons/react'
-import { aiWordToWord, recombineSeparableVerb, type AiWord } from '@wortschatz/shared'
+import {
+  aiWordToWord,
+  normalizeGermanLemma,
+  recombineSeparableVerb,
+  type AiWord,
+} from '@wortschatz/shared'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
 import { Toast } from '../../components/ui/Toast'
-import { Spinner } from '../../components/ui/Spinner'
 import { AiDialog } from '../ai/AiDialog'
+import { AiLoadingSkeleton } from '../ai/AiLoadingSkeleton'
 import { AiResults } from '../ai/AiResults'
+import {
+  runBatches,
+  type BatchFailure,
+  type InvalidReport,
+} from '../ai/batchFetch'
+import { BatchProblems } from '../ai/BatchProblems'
 import { useCreateWordMutation, useGenerateWordsMutation } from '../api/apiSlice'
 import { persianErrorMessage } from './persian'
+import {
+  linkCachedResults,
+  loadCachedResults,
+  persistCachedResults,
+  removeCachedResults,
+} from './queueResults'
 import { clearQueue, dequeue, type QueueItem } from './queueSlice'
 import { useVideoSection } from './useVideoSection'
 
@@ -21,6 +38,95 @@ interface LookupFailure {
   message: string
 }
 
+/** Long lists go out in small batches: one big request almost always comes back broken. */
+function clampBatchSize(value: unknown): number {
+  const size = typeof value === 'number' ? Math.round(value) : Number.NaN
+  if (!Number.isFinite(size)) return 5
+  return Math.min(5, Math.max(1, size))
+}
+
+/**
+ * Matches one batched `generate` answer back to the queue items that asked
+ * for it. Exact normalized-lemma matches win (including the `sich ` both-ways
+ * tolerance and separable recombines like `fange` → `anfangen`); leftovers
+ * pair up in queue order, mirroring the worker's rename-tolerant shortfall
+ * rule. Batch-level errors become per-item reasons; validation rejects keep
+ * their item for the one-by-one retry.
+ */
+function matchLookup(
+  target: QueueItem[],
+  found: AiWord[],
+  missedWords: string[],
+  batchFailures: BatchFailure[],
+  invalid: InvalidReport[],
+): { looked: LookedUp[]; missed: LookupFailure[]; invalidItems: QueueItem[] } {
+  const buckets = new Map<string, QueueItem[]>()
+  for (const item of target) {
+    const key = normalizeGermanLemma(recombineSeparableVerb(item.surface, item.sentence))
+    const bucket = buckets.get(key) ?? []
+    bucket.push(item)
+    buckets.set(key, bucket)
+  }
+  const consumed = new Set<string>()
+  const takeFrom = (bucket: QueueItem[] | undefined): QueueItem | null => {
+    while (bucket && bucket.length > 0) {
+      const item = bucket.shift()!
+      if (!consumed.has(item.id)) {
+        consumed.add(item.id)
+        return item
+      }
+    }
+    return null
+  }
+  const takeForLemma = (lemma: string): QueueItem | null => {
+    const key = normalizeGermanLemma(lemma)
+    const direct = takeFrom(buckets.get(key))
+    if (direct) return direct
+    const alt = key.startsWith('sich ') ? key.slice(5) : `sich ${key}`
+    return takeFrom(buckets.get(alt))
+  }
+  const rest = (): QueueItem[] => target.filter((item) => !consumed.has(item.id))
+
+  const looked: LookedUp[] = []
+  const leftovers: AiWord[] = []
+  for (const word of found) {
+    const item = takeForLemma(word.lemma)
+    if (item) looked.push({ item, word })
+    else leftovers.push(word)
+  }
+  for (const word of leftovers) {
+    const item = rest()[0]
+    if (!item) break
+    consumed.add(item.id)
+    looked.push({ item, word })
+  }
+
+  const errorByWord = new Map<string, unknown>()
+  for (const failure of batchFailures) {
+    for (const word of failure.words) errorByWord.set(normalizeGermanLemma(word), failure.error)
+  }
+  const missed: LookupFailure[] = []
+  for (const surface of missedWords) {
+    const item = takeForLemma(surface) ?? rest()[0]
+    if (!item) continue
+    consumed.add(item.id)
+    const error = errorByWord.get(normalizeGermanLemma(surface))
+    missed.push({
+      item,
+      message: error !== undefined ? persianErrorMessage(error) : 'Nothing came back for this word.',
+    })
+  }
+
+  const invalidItems: QueueItem[] = []
+  for (const report of invalid) {
+    const item = (report.lemma ? takeForLemma(report.lemma) : null) ?? rest()[0]
+    if (!item) continue
+    consumed.add(item.id)
+    invalidItems.push(item)
+  }
+  return { looked, missed, invalidItems }
+}
+
 /**
  * The lookup queue: words tapped in subtitles wait here until they are
  * explained one by one or all at once, then saved into the library.
@@ -29,6 +135,9 @@ export function QueuePanel() {
   const dispatch = useAppDispatch()
   const queue = useAppSelector((state) => state.videoQueue)
   const queueLimit = useAppSelector((state) => state.settings.queueLimit)
+  const autoFetchBatchSize = useAppSelector((state) => state.settings.autoFetchBatchSize)
+  const defaultModel = useAppSelector((state) => state.settings.defaultModel)
+  const batchSizeSetting = clampBatchSize(useAppSelector((state) => state.settings.aiBatchSize))
   const [generate] = useGenerateWordsMutation()
   const [createWord] = useCreateWordMutation()
   const { resolveVideoSection } = useVideoSection()
@@ -37,13 +146,48 @@ export function QueuePanel() {
     sectionIds: string[]
     sectionName?: string
   } | null>(null)
-  const [results, setResults] = useState<LookedUp[]>([])
+  const [results, setResults] = useState<LookedUp[]>(() =>
+    linkCachedResults(loadCachedResults(), queue),
+  )
   const [failures, setFailures] = useState<LookupFailure[]>([])
+  const [invalid, setInvalid] = useState<InvalidReport[]>([])
+  const [invalidItems, setInvalidItems] = useState<QueueItem[]>([])
+  const [notices, setNotices] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
+  const [progress, setProgress] = useState<{ done: number; total: number; wait: number | null } | null>(null)
   const [status, setStatus] = useState<string | null>(null)
+  // Guards the auto-fetch effect against double-firing before `busy` flips.
+  const autoFetchingRef = useRef(false)
+  const abortRef = useRef<AbortController | null>(null)
 
-  if (queue.length === 0 && results.length === 0) return null
+  // Abort a running lookup when the panel unmounts (e.g. leaving Watch).
+  useEffect(() => () => abortRef.current?.abort(), [])
+
+  // Mirror fetched meanings to localStorage, pruned to queued ids so removing
+  // a word (or clearing the queue) drops its cached meaning too.
+  useEffect(() => {
+    persistCachedResults(linkCachedResults(results, queue))
+  }, [results, queue])
+
+  // Dropping a queued word drops everything fetched for it: meanings, misses
+  // and validation rejects. The reports reference batch positions of the run
+  // they came from, so once an item is gone the whole invalid box is cleared.
+  useEffect(() => {
+    const ids = new Set(queue.map((item) => item.id))
+    setResults((previous) => {
+      const next = previous.filter((entry) => ids.has(entry.item.id))
+      return next.length === previous.length ? previous : next
+    })
+    setFailures((previous) => {
+      const next = previous.filter((failure) => ids.has(failure.item.id))
+      return next.length === previous.length ? previous : next
+    })
+    const remaining = invalidItems.filter((item) => ids.has(item.id))
+    if (remaining.length !== invalidItems.length) {
+      setInvalidItems(remaining)
+      setInvalid([])
+    }
+  }, [queue, invalidItems])
 
   function selectionFor(item: QueueItem): string {
     return recombineSeparableVerb(item.surface, item.sentence)
@@ -63,52 +207,102 @@ export function QueuePanel() {
   }
 
   /**
-   * Looks every queued word up one by one. One bad word no longer aborts the
-   * run: successes are kept, misses are listed with their reason and a retry.
+   * Looks every given word up in small `generate` batches — the same runner
+   * bulk import uses: one shared key offset per run (separate key per batch),
+   * visible rate-limit backoffs, per-word context sentences so every entry
+   * keeps its cue's sense, and the Settings AI model. Answers are matched
+   * back to queue items; one bad word no longer aborts the run.
    */
-  async function lookUpItems(items: QueueItem[]): Promise<void> {
-    if (busy || items.length === 0) return
-    setBusy(true)
-    setStatus(null)
-    const found: LookedUp[] = []
-    const missed: LookupFailure[] = []
-    try {
-      let done = 0
-      setProgress({ done: 0, total: items.length })
-      for (const item of items) {
-        try {
-          const answer = await generate({
-            task: 'meaning_for_selection',
-            selection: selectionFor(item),
-            context: item.sentence,
-          }).unwrap()
-          const word = answer.words[0]
-          if (word) found.push({ item, word })
-          else missed.push({ item, message: 'Nothing came back for this word.' })
-        } catch (error) {
-          missed.push({ item, message: persianErrorMessage(error) })
+  const lookUpItems = useCallback(
+    async (
+      items: QueueItem[],
+      auto = false,
+      batchSize: number = batchSizeSetting,
+    ): Promise<{ found: number; missed: number }> => {
+      if (busy || items.length === 0) return { found: 0, missed: 0 }
+      setBusy(true)
+      setStatus(null)
+      const controller = new AbortController()
+      abortRef.current = controller
+      try {
+        const outcome = await runBatches({
+          queue: items.map((item) => selectionFor(item)),
+          batchSize,
+          model: defaultModel,
+          send: (request) => generate(request).unwrap(),
+          makeRequest: (batch, index, batchCount, keyOffset, model) => ({
+            task: 'generate',
+            model,
+            words: batch,
+            contexts: batch.map((_, position) => items[index * batchSize + position]?.sentence ?? ''),
+            batchIndex: index,
+            batchCount,
+            keyOffset,
+          }),
+          onProgress: (done, total, waitSeconds) => {
+            if (controller.signal.aborted) return
+            setProgress({ done, total, wait: waitSeconds })
+          },
+          isAborted: () => controller.signal.aborted,
+        })
+        if (controller.signal.aborted) {
+          setStatus('Lookup stopped.')
+          return { found: 0, missed: 0 }
         }
-        done += 1
-        setProgress({ done, total: items.length })
+        const matched = matchLookup(items, outcome.found, outcome.missed, outcome.failures, outcome.invalid)
+        setResults((previous) => {
+          const seen = new Set(previous.map((entry) => entry.item.id))
+          return [...previous, ...matched.looked.filter((entry) => !seen.has(entry.item.id))]
+        })
+        setFailures((previous) => {
+          const words = new Set(items.map((item) => item.surface.toLowerCase()))
+          return [...previous.filter((entry) => !words.has(entry.item.surface.toLowerCase())), ...matched.missed]
+        })
+        setInvalid(outcome.invalid)
+        setInvalidItems(matched.invalidItems)
+        setNotices(outcome.notices)
+        const foundCount = matched.looked.length
+        const missedCount = matched.missed.length
+        if (foundCount === 0 && missedCount > 0) {
+          setStatus('Nothing came back. Check the reasons below and retry.')
+        } else if (missedCount > 0) {
+          setStatus(`Looked up ${foundCount} of ${items.length} — the rest are listed below.`)
+        } else if (auto && foundCount > 0) {
+          setStatus(
+            `Fetched ${foundCount === 1 ? '1 word' : `${foundCount} words`} automatically — review below.`,
+          )
+        }
+        return { found: foundCount, missed: missedCount }
+      } finally {
+        if (abortRef.current === controller) abortRef.current = null
+        setBusy(false)
+        setProgress(null)
       }
-      setResults((previous) => {
-        const seen = new Set(previous.map((entry) => entry.item.id))
-        return [...previous, ...found.filter((entry) => !seen.has(entry.item.id))]
-      })
-      setFailures((previous) => {
-        const words = new Set(items.map((item) => item.surface.toLowerCase()))
-        return [...previous.filter((entry) => !words.has(entry.item.surface.toLowerCase())), ...missed]
-      })
-      if (found.length === 0 && missed.length > 0) {
-        setStatus('Nothing came back. Check the reasons below and retry.')
-      } else if (missed.length > 0) {
-        setStatus(`Looked up ${found.length} of ${items.length} — the rest are listed below.`)
-      }
-    } finally {
-      setBusy(false)
-      setProgress(null)
-    }
-  }
+    },
+    [busy, generate, batchSizeSetting, defaultModel],
+  )
+
+  /**
+   * Automatic full-entry fetch: once N queued words have no entry yet, their
+   * complete meanings are fetched into the results below without a tap.
+   * Already fetched, failed (manual retry owns those) and removed words are
+   * skipped, so batches never repeat and never loop.
+   */
+  useEffect(() => {
+    if (busy || autoFetchingRef.current) return
+    const seen = new Set([
+      ...results.map((entry) => entry.item.id),
+      ...failures.map((failure) => failure.item.id),
+      // Validation rejects wait for the manual one-by-one retry, like failures.
+      ...invalidItems.map((item) => item.id),
+    ])
+    const pending = queue.filter((item) => !seen.has(item.id))
+    if (pending.length < autoFetchBatchSize) return
+    autoFetchingRef.current = true
+    void lookUpItems(pending.slice(0, autoFetchBatchSize), true).finally(() => {
+      autoFetchingRef.current = false
+    })
+  }, [busy, queue, results, failures, invalidItems, autoFetchBatchSize, lookUpItems])
 
   async function lookUpAll(): Promise<void> {
     await lookUpItems(queue)
@@ -116,6 +310,11 @@ export function QueuePanel() {
 
   async function retryFailures(): Promise<void> {
     await lookUpItems(failures.map((failure) => failure.item))
+  }
+
+  /** Tricky entries get the model's full attention: one word per request. */
+  async function retryInvalid(): Promise<void> {
+    await lookUpItems(invalidItems, false, 1)
   }
 
   async function saveAll(): Promise<void> {
@@ -148,6 +347,8 @@ export function QueuePanel() {
       }
       setResults([])
       const savedIds = new Set(results.map(({ item }) => item.id))
+      // Saved meanings must not come back on refresh.
+      removeCachedResults(savedIds)
       setFailures((previous) => previous.filter((failure) => !savedIds.has(failure.item.id)))
       setStatus(saved === 1 ? 'Saved 1 word.' : `Saved ${saved} words.`)
     } catch {
@@ -157,9 +358,10 @@ export function QueuePanel() {
     }
   }
 
+  if (queue.length === 0 && results.length === 0) return null
+
   return (
-    <section className="card mt-4" aria-label="Lookup queue">
-      <div className="flex items-center justify-between gap-2">
+    <section className="card mt-4" aria-label="Lookup queue">      <div className="flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-lg font-bold">
           <ListPlus size={20} weight="bold" />
           Queue
@@ -211,17 +413,6 @@ export function QueuePanel() {
                   <X size={18} />
                 </button>
               </span>
-              {item.persianStatus === 'loading' && (
-                <span className="mt-1 flex items-center gap-2 text-sm text-muted">
-                  <Spinner size={14} />
-                  Looking up the Persian meaning…
-                </span>
-              )}
-              {item.persianStatus === 'ready' && item.persian && (
-                <span dir="rtl" lang="fa" className="fa mt-1 block text-right text-sm">
-                  {item.persian}
-                </span>
-              )}
             </li>
           ))}
         </ul>
@@ -234,12 +425,44 @@ export function QueuePanel() {
           disabled={busy}
           onClick={() => void lookUpAll()}
         >
-          {busy && progress
-            ? `Looking up ${progress.done + 1} of ${progress.total}…`
-            : busy
-              ? 'Looking up…'
-              : `Look up all ${queue.length}`}
+          {busy ? 'Looking up…' : `Look up all ${queue.length}`}
         </button>
+      )}
+
+      {progress && (
+        <>
+          <AiLoadingSkeleton done={progress.done} total={progress.total} waitSeconds={progress.wait} />
+          <button
+            type="button"
+            className="btn btn-outline mt-3 w-full"
+            onClick={() => abortRef.current?.abort()}
+          >
+            Cancel
+          </button>
+        </>
+      )}
+
+      {invalid.length > 0 && progress === null && (
+        <div className="mt-3 rounded-control border border-border bg-surface-2 p-3">
+          <p className="text-base">
+            {invalid.length} {invalid.length === 1 ? 'entry' : 'entries'} failed validation.
+          </p>
+          <p className="mt-1 text-sm text-muted">
+            Tricky words do better alone — each is resent on its own.
+          </p>
+          <button
+            type="button"
+            className="btn btn-soft mt-2 w-full"
+            disabled={busy}
+            onClick={() => void retryInvalid()}
+          >
+            Retry invalid one by one
+          </button>
+        </div>
+      )}
+
+      {progress === null && (
+        <BatchProblems failures={[]} invalid={invalid} notices={notices} />
       )}
 
       {results.length > 0 && (

@@ -6,6 +6,8 @@ function installYtMock(current: { value: number }, events: { onStateChange?: (ev
   const seekTo = vi.fn((seconds: number) => {
     current.value = seconds
   })
+  const pauseVideo = vi.fn()
+  const playVideo = vi.fn()
   const instances: unknown[] = []
   const PlayerMock = vi.fn(function (
     this: unknown,
@@ -18,6 +20,8 @@ function installYtMock(current: { value: number }, events: { onStateChange?: (ev
       getCurrentTime: () => current.value,
       seekTo,
       loadVideoById: vi.fn(),
+      pauseVideo,
+      playVideo,
       destroy: vi.fn(),
     }
   })
@@ -29,11 +33,10 @@ function installYtMock(current: { value: number }, events: { onStateChange?: (ev
     configurable: true,
     writable: true,
   })
-  return { seekTo, PlayerMock }
+  return { seekTo, pauseVideo, playVideo, PlayerMock }
 }
 
 afterEach(() => {
-  // @ts-expect-error test cleanup
   delete window.YT
   vi.useRealTimers()
 })
@@ -106,5 +109,41 @@ describe('YouTubePlayer', () => {
     expect(img).not.toBeNull()
     fireEvent.error(img!)
     expect(screen.getByText('YouTube thumbnail blocked')).toBeInTheDocument()
+  })
+
+  it('pauses while a bubble is open and resumes on close', async () => {
+    const current = { value: 0 }
+    const events: { onStateChange?: (event: { data: number }) => void } = {}
+    const { pauseVideo, playVideo } = installYtMock(current, events)
+    const { rerender } = render(<YouTubePlayer videoId="dQw4w9WgXcQ" seekSignal={null} paused={false} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Load the YouTube player' }))
+    await screen.findByTitle('YouTube video')
+    // The frame reports playback starting.
+    await act(async () => {
+      events.onStateChange?.({ data: 1 })
+    })
+
+    rerender(<YouTubePlayer videoId="dQw4w9WgXcQ" seekSignal={null} paused />)
+    await waitFor(() => expect(pauseVideo).toHaveBeenCalled())
+
+    rerender(<YouTubePlayer videoId="dQw4w9WgXcQ" seekSignal={null} paused={false} />)
+    await waitFor(() => expect(playVideo).toHaveBeenCalled())
+  })
+
+  it('stays paused on close when it was already paused', async () => {
+    const current = { value: 0 }
+    const events: { onStateChange?: (event: { data: number }) => void } = {}
+    const { pauseVideo, playVideo } = installYtMock(current, events)
+    const { rerender } = render(<YouTubePlayer videoId="dQw4w9WgXcQ" seekSignal={null} paused={false} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Load the YouTube player' }))
+    await screen.findByTitle('YouTube video')
+
+    rerender(<YouTubePlayer videoId="dQw4w9WgXcQ" seekSignal={null} paused />)
+    expect(pauseVideo).not.toHaveBeenCalled()
+
+    rerender(<YouTubePlayer videoId="dQw4w9WgXcQ" seekSignal={null} paused={false} />)
+    expect(playVideo).not.toHaveBeenCalled()
   })
 })

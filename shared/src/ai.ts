@@ -161,6 +161,17 @@ export type AiResponse = z.infer<typeof aiResponseSchema>
 export type AiWord = z.infer<typeof aiWordSchema>
 
 /**
+ * Tiny answer for the instant Persian bubble in Watch: just the exact Persian
+ * equivalent (plus an optional note), no explanations or examples. Keeps both
+ * input and output tokens small while reusing the exactness rules.
+ */
+export const persianOnlyResponseSchema = z.object({
+  persian: z.string().trim().min(1).max(300).nullable(),
+  persianNote: z.string().trim().max(600).nullable().default(null),
+})
+export type PersianOnlyResponse = z.infer<typeof persianOnlyResponseSchema>
+
+/**
  * One model entry that failed validation while its batch siblings passed.
  * The worker salvages valid words instead of discarding the whole batch, and
  * reports exactly which positions were unusable and why — so the UI can offer
@@ -377,6 +388,7 @@ export const AI_TASKS = [
   'generate',
   'regenerate',
   'meaning_for_selection',
+  'persian_only',
   'derive_noun_from_verb',
   'derive_verb_from_noun',
   'derive_adjective',
@@ -420,6 +432,13 @@ export const aiRequestSchema = z
     hint: z.string().max(600).optional(),
     selection: z.string().max(600).optional(),
     context: z.string().max(600).optional(),
+    /**
+     * Per-word context sentences for bulk `generate`, aligned by position
+     * with `words` (e.g. Watch queue items each carry the cue they were
+     * heard in). Lets one batched request keep every word's sentence sense.
+     * Absent = legacy context-free batch, used by the import flow.
+     */
+    contexts: z.array(z.string().max(600)).max(20).optional(),
     persian: z.string().max(120).optional(),
     entries: z.unknown().optional(),
     /**
@@ -443,6 +462,11 @@ export const aiRequestSchema = z
     }
     if (value.task === 'generate') {
       needs((value.words ?? []).length > 0, 'At least one word is required.', 'words')
+      needs(
+        value.contexts === undefined || value.contexts.length === (value.words ?? []).length,
+        'Contexts must align one-to-one with words.',
+        'contexts',
+      )
     }
     if (
       value.task === 'regenerate' ||
@@ -453,7 +477,7 @@ export const aiRequestSchema = z
     ) {
       needs(Boolean(value.lemma?.trim()), 'A lemma is required.', 'lemma')
     }
-    if (value.task === 'meaning_for_selection') {
+    if (value.task === 'meaning_for_selection' || value.task === 'persian_only') {
       needs(Boolean(value.selection?.trim()), 'A selection is required.', 'selection')
     }
     if (value.task === 'translate_from_persian') {

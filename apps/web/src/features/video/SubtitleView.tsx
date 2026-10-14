@@ -16,6 +16,9 @@ interface SubtitleViewProps {
   onQueue: (surface: string, sentence: string) => void
   onExplainPersian: (surface: string, sentence: string) => Promise<PersianResult>
   onSeek: (time: number) => void
+  /** Key of the single open Persian bubble (null when none). Owned by the page. */
+  openBubbleKey: string | null
+  onBubbleKeyChange: (key: string | null) => void
 }
 
 /**
@@ -23,7 +26,7 @@ interface SubtitleViewProps {
  * N lines below it. Both render tappable words; both are selectable so the
  * global selection toolbar explains dragged phrases with sentence context.
  */
-export function SubtitleView({ cues, time, mode, lines, tap, onLookup, onQueue, onExplainPersian, onSeek }: SubtitleViewProps) {
+export function SubtitleView({ cues, time, mode, lines, tap, onLookup, onQueue, onExplainPersian, onSeek, openBubbleKey, onBubbleKeyChange }: SubtitleViewProps) {
   const active = cueAtTime(cues, time)
   const currentRef = useRef<HTMLLIElement | null>(null)
 
@@ -39,7 +42,7 @@ export function SubtitleView({ cues, time, mode, lines, tap, onLookup, onQueue, 
         data-selectable
         className="pointer-events-none absolute inset-x-3 bottom-3 flex justify-center"
       >
-        <p className="pointer-events-auto max-w-full rounded-control bg-black/70 px-3 py-2 text-center text-[17px] leading-snug text-white">
+        <p className="pointer-events-auto max-w-full rounded-control bg-black/60 px-3 py-2 text-center text-[17px] leading-snug text-white backdrop-blur-md">
           <SubtitleText
             text={cue.text}
             sentence={cueContext(cues, active)}
@@ -47,6 +50,8 @@ export function SubtitleView({ cues, time, mode, lines, tap, onLookup, onQueue, 
             onLookup={onLookup}
             onQueue={onQueue}
             onExplainPersian={onExplainPersian}
+            openBubbleKey={openBubbleKey}
+            onBubbleKeyChange={onBubbleKeyChange}
           />
         </p>
       </div>
@@ -65,7 +70,7 @@ export function SubtitleView({ cues, time, mode, lines, tap, onLookup, onQueue, 
             ref={isActive ? currentRef : undefined}
             className={[
               'card cursor-pointer p-3 transition-colors',
-              isActive ? 'border-accent' : 'opacity-80 hover:opacity-100',
+              isActive ? 'border-accent' : '',
             ].join(' ')}
             onClick={(event: MouseEvent<HTMLLIElement>) => {
               // Word taps open the lookup menu; only bare cue taps seek.
@@ -81,6 +86,8 @@ export function SubtitleView({ cues, time, mode, lines, tap, onLookup, onQueue, 
                 onLookup={onLookup}
                 onQueue={onQueue}
                 onExplainPersian={onExplainPersian}
+                openBubbleKey={openBubbleKey}
+                onBubbleKeyChange={onBubbleKeyChange}
               />
             </p>
           </li>

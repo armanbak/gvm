@@ -188,6 +188,22 @@ describe('SettingsPage', () => {
     expect((saves[0]?.body as Settings).wordsPerPage).toBe(-1)
   })
 
+  it('pushes the auto-fetch batch choice to the account', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Settings' })
+
+    fireEvent.change(screen.getByLabelText('Auto-fetch full meanings'), {
+      target: { value: '3' },
+    })
+
+    await waitFor(async () => {
+      const saves = (await mutations()).filter((call) => call.method === 'PUT')
+      expect(saves).toHaveLength(1)
+    })
+    const saves = (await mutations()).filter((call) => call.method === 'PUT')
+    expect((saves[0]?.body as Settings).autoFetchBatchSize).toBe(3)
+  })
+
   it('pushes the temperature and thinking choices to the account', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })
@@ -294,23 +310,11 @@ describe('SettingsPage', () => {
     expect(screen.getByLabelText('Explanation length')).toBeInTheDocument()
   })
 
-  it('explains options in help dialogs instead of inline text', async () => {
+  it('shows no help buttons', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Help: AI temperature' }))
-    expect(await screen.findByText(/Lower is more exact/)).toBeInTheDocument()
-  })
-
-  it('opens toggle help without flipping the switch', async () => {
-    renderPage()
-    await screen.findByRole('heading', { name: 'Settings' })
-
-    const toggle = screen.getByRole('switch', { name: 'Lock action button to bottom-right' })
-    expect(toggle).toHaveAttribute('aria-checked', 'true')
-    fireEvent.click(screen.getByRole('button', { name: 'Help: Lock action button to bottom-right' }))
-    expect(await screen.findByText(/dragged anywhere/)).toBeInTheDocument()
-    expect(toggle).toHaveAttribute('aria-checked', 'true')
+    expect(screen.queryByRole('button', { name: /Help:/ })).toBeNull()
   })
 
   it('hides delete behind the exact profile name', async () => {

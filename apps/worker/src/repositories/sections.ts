@@ -140,3 +140,31 @@ export async function ownedSectionIds(db: Db, userId: string, ids: string[]): Pr
     .where(and(eq(t.sections.userId, userId), inArray(t.sections.id, ids)))
   return rows.map((row) => row.id)
 }
+
+/**
+ * Renames the section filed under `oldName` in one category to `newName`.
+ * Used to keep a video's library section in sync when its user-chosen name
+ * changes. Matching is case-insensitive; when the target name already exists
+ * (or nothing matches) nothing is renamed and null is returned.
+ */
+export async function renameSectionByName(
+  db: Db,
+  userId: string,
+  categoryId: string,
+  oldName: string,
+  newName: string,
+): Promise<Section | null> {
+  const rows = await db
+    .select()
+    .from(t.sections)
+    .where(and(eq(t.sections.userId, userId), eq(t.sections.categoryId, categoryId)))
+  const oldClean = oldName.trim().toLowerCase()
+  const newClean = newName.trim()
+  if (!oldClean || !newClean) return null
+  if (rows.some((row) => row.name.toLowerCase() === newClean.toLowerCase())) return null
+  const match = rows.find((row) => row.name.toLowerCase() === oldClean)
+  if (!match) return null
+  const now = nowIso()
+  await db.update(t.sections).set({ name: newClean, updatedAt: now }).where(eq(t.sections.id, match.id))
+  return { ...toSection(match), name: newClean, updatedAt: now }
+}

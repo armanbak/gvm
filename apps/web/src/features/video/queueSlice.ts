@@ -14,9 +14,12 @@ export interface QueueItem {
   /** Library shelf; nulls resolve through My Videos at save time. */
   groupId: string | null
   categoryId: string | null
-  /** Silently prefetched Persian meaning; absent for words queued before it. */
+  /** Persian meaning from an instant lookup; absent until looked up. */
   persian?: string | null
+  persianNote?: string | null
   persianStatus?: PersianStatus
+  /** Sentence the cached Persian was translated for; guards polysemy reuse. */
+  persianSentence?: string | null
 }
 
 const STORAGE_KEY = 'wortschatz.videoQueue.v1'
@@ -52,6 +55,8 @@ function load(): QueueItem[] {
         groupId: item.groupId ?? null,
         categoryId: item.categoryId ?? null,
         persian: typeof item.persian === 'string' ? item.persian : null,
+        persianNote: typeof item.persianNote === 'string' ? item.persianNote : null,
+        persianSentence: typeof item.persianSentence === 'string' ? item.persianSentence : null,
         persianStatus: item.persianStatus ?? 'idle',
       }))
       .slice(0, MAX_QUEUE_ITEMS)
@@ -87,12 +92,14 @@ const queueSlice = createSlice({
       const item = state.find((entry) => entry.surface.toLowerCase() === action.payload.toLowerCase())
       if (item && item.persianStatus !== 'ready') item.persianStatus = 'loading'
     },
-    persianReady(state, action: PayloadAction<{ surface: string; persian: string }>) {
+    persianReady(state, action: PayloadAction<{ surface: string; persian: string; persianNote?: string | null; sentence?: string | null }>) {
       const item = state.find(
         (entry) => entry.surface.toLowerCase() === action.payload.surface.toLowerCase(),
       )
       if (item) {
         item.persian = action.payload.persian
+        item.persianNote = action.payload.persianNote ?? null
+        if (action.payload.sentence !== undefined) item.persianSentence = action.payload.sentence
         item.persianStatus = 'ready'
       }
     },
