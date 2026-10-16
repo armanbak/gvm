@@ -40,6 +40,8 @@ export const MAX_REVIEW_IMAGE_CHARS = 1_500_000
 export const MAX_REVIEW_TEXT_CHARS = 4000
 /** Findings cap: the model lists the most important ones first. */
 export const MAX_REVIEW_ISSUES = 40
+/** Section cap, mirrored by the salvager: a larger answer cannot be saved. */
+export const MAX_REVIEW_SECTIONS = 8
 
 /** A photo downscaled in the browser, sent inline with the review request. */
 export const aiImageSchema = z.object({
@@ -80,7 +82,7 @@ export const aiReviewResponseSchema = z.object({
   correctedText: z.string().min(1).max(8000),
   summary: z.string().min(1).max(600),
   grade: aiReviewGradeSchema,
-  sections: z.array(aiReviewSectionSchema).max(8),
+  sections: z.array(aiReviewSectionSchema).max(MAX_REVIEW_SECTIONS),
   issues: z.array(aiReviewIssueSchema).max(MAX_REVIEW_ISSUES),
 })
 export type AiReviewResponse = z.infer<typeof aiReviewResponseSchema>
@@ -125,7 +127,9 @@ export function salvageReview(raw: unknown): {
 
   const invalid: AiReviewInvalid[] = []
   const sections: AiReviewSection[] = []
-  for (const [index, entry] of (loose.data.sections ?? []).entries()) {
+  for (const [index, entry] of (loose.data.sections ?? [])
+    .slice(0, MAX_REVIEW_SECTIONS)
+    .entries()) {
     const parsed = aiReviewSectionSchema.safeParse(entry)
     if (parsed.success) {
       sections.push(parsed.data)

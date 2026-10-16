@@ -14,6 +14,10 @@ export interface QueueItem {
   /** Library shelf; nulls resolve through My Videos at save time. */
   groupId: string | null
   categoryId: string | null
+  /** Recombined trennbar infinitive (e.g. "anfangen" for "fange … an"); null when none. */
+  infinitive?: string | null
+  /** Split particle found with the infinitive (e.g. "an"); null when none. */
+  particle?: string | null
   /** Persian meaning from an instant lookup; absent until looked up. */
   persian?: string | null
   persianNote?: string | null
@@ -54,6 +58,8 @@ function load(): QueueItem[] {
         time: item.time ?? null,
         groupId: item.groupId ?? null,
         categoryId: item.categoryId ?? null,
+        infinitive: typeof item.infinitive === 'string' ? item.infinitive : null,
+        particle: typeof item.particle === 'string' ? item.particle : null,
         persian: typeof item.persian === 'string' ? item.persian : null,
         persianNote: typeof item.persianNote === 'string' ? item.persianNote : null,
         persianSentence: typeof item.persianSentence === 'string' ? item.persianSentence : null,
@@ -73,8 +79,15 @@ const queueSlice = createSlice({
   reducers: {
     enqueue(state, action: PayloadAction<Omit<QueueItem, 'id'>>) {
       if (state.length >= MAX_QUEUE_ITEMS) return
-      const { surface } = action.payload
-      if (state.some((item) => item.surface.toLowerCase() === surface.toLowerCase())) return
+      const { surface, sentence } = action.payload
+      // Same surface in a different sentence is a different sense/particle.
+      if (
+        state.some(
+          (item) =>
+            item.surface.toLowerCase() === surface.toLowerCase() && item.sentence === sentence,
+        )
+      )
+        return
       state.push({
         persian: null,
         persianStatus: 'idle',
@@ -88,14 +101,41 @@ const queueSlice = createSlice({
     clearQueue() {
       return []
     },
-    persianLoading(state, action: PayloadAction<string>) {
-      const item = state.find((entry) => entry.surface.toLowerCase() === action.payload.toLowerCase())
+    persianLoading(state, action: PayloadAction<string | { surface: string; sentence?: string | null }>) {
+      const surface = typeof action.payload === 'string' ? action.payload : action.payload.surface
+      const sentence = typeof action.payload === 'string' ? undefined : action.payload.sentence
+      const exact =
+        sentence === undefined
+          ? undefined
+          : state.find(
+              (entry) =>
+                entry.surface.toLowerCase() === surface.toLowerCase() && entry.sentence === sentence,
+            )
+      // Sentence-bound when one is given: a miss must never poke another
+      // sentence's row (only the legacy string payload keeps surface-only).
+      const item =
+        sentence === undefined
+          ? state.find((entry) => entry.surface.toLowerCase() === surface.toLowerCase())
+          : exact
       if (item && item.persianStatus !== 'ready') item.persianStatus = 'loading'
     },
     persianReady(state, action: PayloadAction<{ surface: string; persian: string; persianNote?: string | null; sentence?: string | null }>) {
-      const item = state.find(
-        (entry) => entry.surface.toLowerCase() === action.payload.surface.toLowerCase(),
-      )
+      const exact =
+        action.payload.sentence === undefined || action.payload.sentence === null
+          ? undefined
+          : state.find(
+              (entry) =>
+                entry.surface.toLowerCase() === action.payload.surface.toLowerCase() &&
+                entry.sentence === action.payload.sentence,
+            )
+      // Sentence-bound when one is given; only the legacy no-sentence payload
+      // falls back to the first row with that surface.
+      const item =
+        action.payload.sentence === undefined || action.payload.sentence === null
+          ? state.find(
+              (entry) => entry.surface.toLowerCase() === action.payload.surface.toLowerCase(),
+            )
+          : exact
       if (item) {
         item.persian = action.payload.persian
         item.persianNote = action.payload.persianNote ?? null
@@ -103,8 +143,20 @@ const queueSlice = createSlice({
         item.persianStatus = 'ready'
       }
     },
-    persianFailed(state, action: PayloadAction<string>) {
-      const item = state.find((entry) => entry.surface.toLowerCase() === action.payload.toLowerCase())
+    persianFailed(state, action: PayloadAction<string | { surface: string; sentence?: string | null }>) {
+      const surface = typeof action.payload === 'string' ? action.payload : action.payload.surface
+      const sentence = typeof action.payload === 'string' ? undefined : action.payload.sentence
+      const exact =
+        sentence === undefined
+          ? undefined
+          : state.find(
+              (entry) =>
+                entry.surface.toLowerCase() === surface.toLowerCase() && entry.sentence === sentence,
+            )
+      const item =
+        sentence === undefined
+          ? state.find((entry) => entry.surface.toLowerCase() === surface.toLowerCase())
+          : exact
       if (item && item.persianStatus !== 'ready') item.persianStatus = 'failed'
     },
   },

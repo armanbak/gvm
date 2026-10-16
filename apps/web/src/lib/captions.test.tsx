@@ -44,6 +44,18 @@ describe('parseSubtitleFile', () => {
     ])
   })
 
+  it('ignores WebVTT cue settings after the timestamps', () => {
+    // YouTube auto-caption files carry align/position/line settings; they are
+    // not part of the time and must not make the cue unparsable.
+    const cues = parseSubtitleFile(
+      'WEBVTT\n\n00:00:01.000 --> 00:00:02.000 align:start position:0%\nHallo\n\n00:00:03.000 --> 00:00:04.000 line:90%\nWelt',
+    )
+    expect(cues).toEqual([
+      { start: 1, end: 2, text: 'Hallo' },
+      { start: 3, end: 4, text: 'Welt' },
+    ])
+  })
+
   it('parses SubRip with numeric counters', () => {
     const cues = parseSubtitleFile(
       '1\n00:00:01,000 --> 00:00:03,000\nHallo Welt\n\n2\n00:00:04,000 --> 00:00:06,000\nTschüss',
@@ -75,5 +87,18 @@ describe('cue helpers', () => {
 
   it('builds a lookup context from neighbouring cues', () => {
     expect(cueContext(CUES, 1)).toBe('Hallo Welt Ich fange morgen an Gute Nacht')
+  })
+
+  it('spans sentences split across more than three lines', () => {
+    const cues = [
+      { start: 1, end: 2, text: 'Weil ich' },
+      { start: 3, end: 4, text: 'gestern so spät' },
+      { start: 5, end: 6, text: 'mit dem Training' },
+      { start: 7, end: 8, text: 'angefangen habe' },
+      { start: 9, end: 10, text: 'bin ich müde' },
+    ]
+    expect(cueContext(cues, 2)).toBe(
+      'Weil ich gestern so spät mit dem Training angefangen habe bin ich müde',
+    )
   })
 })

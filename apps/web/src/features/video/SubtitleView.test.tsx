@@ -5,6 +5,7 @@ import { Provider } from 'react-redux'
 import { describe, expect, it, vi } from 'vitest'
 import { SubtitleView } from './SubtitleView'
 import { queueReducer } from './queueSlice'
+import { settingsReducer } from '../settings/settingsSlice'
 
 const CUES = [
   { start: 1, end: 3, text: 'Hallo Welt' },
@@ -17,7 +18,7 @@ function setup(mode: 'overlay' | 'lines' = 'lines', time = 5) {
   const onQueue = vi.fn()
   const onSeek = vi.fn()
   const onExplainPersian = vi.fn(async () => ({ persian: 'خانه', persianNote: null, error: null }))
-  const store = configureStore({ reducer: { videoQueue: queueReducer } })
+  const store = configureStore({ reducer: { settings: settingsReducer, videoQueue: queueReducer } })
   render(
     <Provider store={store}>
       <SubtitleView
@@ -68,7 +69,10 @@ describe('SubtitleView', () => {
 
     fireEvent.keyDown(screen.getByRole('button', { name: 'Look up fange' }), { key: 'Enter' })
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Add to queue' }))
-    expect(onQueue).toHaveBeenCalledWith('fange', 'Hallo Welt Ich fange morgen an Gute Nacht')
+    expect(onQueue).toHaveBeenCalledWith('fange', 'Hallo Welt Ich fange morgen an Gute Nacht', {
+      infinitive: 'anfangen',
+      particle: 'an',
+    })
   })
 
   it('overlays the single active cue on the video', () => {
@@ -79,7 +83,7 @@ describe('SubtitleView', () => {
   })
 
   it('renders nothing over gaps', () => {
-    const store = configureStore({ reducer: { videoQueue: queueReducer } })
+    const store = configureStore({ reducer: { settings: settingsReducer, videoQueue: queueReducer } })
     const { container } = render(
       <Provider store={store}>
         <SubtitleView
@@ -105,7 +109,7 @@ describe('SubtitleView', () => {
     const onLookup = vi.fn()
     function Wrapper() {
       const [openBubbleKey, setOpenBubbleKey] = useState<string | null>(null)
-      const store = configureStore({ reducer: { videoQueue: queueReducer } })
+      const store = configureStore({ reducer: { settings: settingsReducer, videoQueue: queueReducer } })
       return (
         <Provider store={store}>
           <SubtitleView
@@ -127,16 +131,54 @@ describe('SubtitleView', () => {
     render(<Wrapper />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Show Persian meaning of fange' }))
-    expect(onQueue).toHaveBeenCalledWith('fange', 'Hallo Welt Ich fange morgen an Gute Nacht')
+    expect(onQueue).toHaveBeenCalledWith('fange', 'Hallo Welt Ich fange morgen an Gute Nacht', {
+      infinitive: 'anfangen',
+      particle: 'an',
+    })
     expect(await screen.findByText('فردا')).toBeInTheDocument()
     expect(screen.getByRole('dialog', { name: 'Persian meaning of fange' })).toBeInTheDocument()
+  })
+
+  it('reuses a hover prefetch for an instant tap', async () => {
+    const onExplainPersian = vi.fn(async () => ({ persian: 'فردا', persianNote: null, error: null }))
+    function Wrapper() {
+      const [openBubbleKey, setOpenBubbleKey] = useState<string | null>(null)
+      const store = configureStore({ reducer: { settings: settingsReducer, videoQueue: queueReducer } })
+      return (
+        <Provider store={store}>
+          <SubtitleView
+            cues={CUES}
+            time={5}
+            mode="lines"
+            lines={2}
+            tap="persian"
+            onLookup={() => {}}
+            onQueue={() => {}}
+            onExplainPersian={onExplainPersian}
+            onSeek={() => {}}
+            openBubbleKey={openBubbleKey}
+            onBubbleKeyChange={setOpenBubbleKey}
+          />
+        </Provider>
+      )
+    }
+    render(<Wrapper />)
+
+    const button = screen.getByRole('button', { name: 'Show Persian meaning of fange' })
+    fireEvent.mouseEnter(button)
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(onExplainPersian).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(button)
+    expect(await screen.findByText('فردا')).toBeInTheDocument()
+    expect(onExplainPersian).toHaveBeenCalledTimes(1)
   })
 
   it('shows the miss reason with a retry when Persian comes back empty', async () => {
     const onExplainPersian = vi.fn(async () => ({ persian: null, persianNote: null, error: 'Too many lookups.' }))
     function Wrapper() {
       const [openBubbleKey, setOpenBubbleKey] = useState<string | null>(null)
-      const store = configureStore({ reducer: { videoQueue: queueReducer } })
+      const store = configureStore({ reducer: { settings: settingsReducer, videoQueue: queueReducer } })
       return (
         <Provider store={store}>
           <SubtitleView
@@ -165,7 +207,7 @@ describe('SubtitleView', () => {
 
   it('queues without any dialog on queue taps', () => {
     const onQueue = vi.fn()
-    const store = configureStore({ reducer: { videoQueue: queueReducer } })
+    const store = configureStore({ reducer: { settings: settingsReducer, videoQueue: queueReducer } })
     render(
       <Provider store={store}>
         <SubtitleView
@@ -185,14 +227,17 @@ describe('SubtitleView', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Queue fange' }))
-    expect(onQueue).toHaveBeenCalledWith('fange', 'Hallo Welt Ich fange morgen an Gute Nacht')
+    expect(onQueue).toHaveBeenCalledWith('fange', 'Hallo Welt Ich fange morgen an Gute Nacht', {
+      infinitive: 'anfangen',
+      particle: 'an',
+    })
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('closes the first bubble when another word is tapped', async () => {
     function Wrapper() {
       const [openBubbleKey, setOpenBubbleKey] = useState<string | null>(null)
-      const store = configureStore({ reducer: { videoQueue: queueReducer } })
+      const store = configureStore({ reducer: { settings: settingsReducer, videoQueue: queueReducer } })
       return (
         <Provider store={store}>
           <SubtitleView
@@ -225,10 +270,96 @@ describe('SubtitleView', () => {
     expect(screen.queryByRole('dialog', { name: 'Persian meaning of fange' })).toBeNull()
   })
 
+  it('recombines a split verb spread across two subtitle lines', async () => {
+    const cues = [
+      { start: 1, end: 3, text: 'Ich fange morgen' },
+      { start: 4, end: 6, text: 'mit dem Training an' },
+      { start: 7, end: 9, text: 'Gute Nacht' },
+    ]
+    const onQueue = vi.fn()
+    function Wrapper() {
+      const [openBubbleKey, setOpenBubbleKey] = useState<string | null>(null)
+      const store = configureStore({ reducer: { settings: settingsReducer, videoQueue: queueReducer } })
+      return (
+        <Provider store={store}>
+          <SubtitleView
+            cues={cues}
+            time={2}
+            mode="lines"
+            lines={3}
+            tap="persian"
+            onLookup={() => {}}
+            onQueue={onQueue}
+            onExplainPersian={async () => ({ persian: 'شروع کردن', persianNote: null, error: null })}
+            onSeek={() => {}}
+            openBubbleKey={openBubbleKey}
+            onBubbleKeyChange={setOpenBubbleKey}
+          />
+        </Provider>
+      )
+    }
+    render(<Wrapper />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show Persian meaning of fange' }))
+    expect(onQueue).toHaveBeenCalledWith(
+      'fange',
+      'Ich fange morgen mit dem Training an Gute Nacht',
+      { infinitive: 'anfangen', particle: 'an' },
+    )
+    expect(await screen.findByText('fange … an → anfangen')).toBeInTheDocument()
+  })
+
+  it('pauses auto-focus on manual scroll and resumes from the jump button', () => {
+    const scrollSpy = vi.fn()
+    window.HTMLElement.prototype.scrollIntoView = scrollSpy
+    try {
+      const store = configureStore({ reducer: { settings: settingsReducer, videoQueue: queueReducer } })
+      const view = (time: number) => (
+        <Provider store={store}>
+          <SubtitleView
+            cues={CUES}
+            time={time}
+            mode="lines"
+            lines={2}
+            tap="ask"
+            onLookup={() => {}}
+            onQueue={() => {}}
+            onExplainPersian={async () => ({ persian: null, persianNote: null, error: null })}
+            onSeek={() => {}}
+            openBubbleKey={null}
+            onBubbleKeyChange={() => {}}
+          />
+        </Provider>
+      )
+      const { rerender } = render(view(5))
+      // Mounting with a live cue focuses it once.
+      expect(scrollSpy).toHaveBeenCalledTimes(1)
+      expect(store.getState().settings.subtitleFollow).toBe(true)
+
+      // The user takes the scroll: follow pauses and the jump button appears.
+      fireEvent.wheel(screen.getByRole('list', { name: 'Subtitles' }))
+      expect(store.getState().settings.subtitleFollow).toBe(false)
+      expect(screen.getByRole('button', { name: 'Current line' })).toBeInTheDocument()
+
+      // New cues keep rendering but no longer yank the scroll.
+      rerender(view(8))
+      expect(scrollSpy).toHaveBeenCalledTimes(1)
+
+      // The jump button re-enables follow and focuses the live cue.
+      fireEvent.click(screen.getByRole('button', { name: 'Current line' }))
+      expect(store.getState().settings.subtitleFollow).toBe(true)
+      expect(scrollSpy).toHaveBeenCalledTimes(2)
+      expect(screen.queryByRole('button', { name: 'Current line' })).toBeNull()
+    } finally {
+      // jsdom has no scrollIntoView; restore the hole for other tests.
+      delete (window.HTMLElement.prototype as unknown as Record<string, unknown>)['scrollIntoView']
+    }
+  })
+
   it('shows the separable infinitive and the persian note in the bubble', async () => {
     function Wrapper() {
       const [openBubbleKey, setOpenBubbleKey] = useState<string | null>(null)
-      const store = configureStore({ reducer: { videoQueue: queueReducer } })
+      const store = configureStore({ reducer: { settings: settingsReducer, videoQueue: queueReducer } })
       return (
         <Provider store={store}>
           <SubtitleView

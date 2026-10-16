@@ -33,16 +33,35 @@ export const aiSimilarWordSchema = z.object({
   differenceFa: z.string().trim().min(1).max(600),
 })
 
-export const aiMeaningSchema = z.object({
-  isMain: z.boolean(),
-  persian: z.string().min(1).max(300),
-  persianNote: z.string().max(600).nullable().default(null),
-  germanExplanation: z.string().min(1).max(600),
-  preposition: z.string().max(30).nullable().default(null),
-  prepositionCase: z.enum(PREPOSITION_CASES).nullable().default(null),
-  similarWords: z.array(aiSimilarWordSchema).max(3).default([]),
-  examples: z.array(aiExampleSchema).min(2).max(8),
-})
+export const aiMeaningSchema = z
+  .object({
+    isMain: z.boolean(),
+    persian: z.string().min(1).max(300),
+    persianNote: z.string().max(600).nullable().default(null),
+    germanExplanation: z.string().min(1).max(600),
+    preposition: z.string().max(30).nullable().default(null),
+    prepositionCase: z.enum(PREPOSITION_CASES).nullable().default(null),
+    similarWords: z.array(aiSimilarWordSchema).max(3).default([]),
+    examples: z.array(aiExampleSchema).min(2).max(8),
+  })
+  .superRefine((m, ctx) => {
+    // Mirrors `meaningSchema`: an accepted answer must never carry a
+    // preposition without its case, or saving it throws at `aiWordToWord`.
+    if (m.preposition === null && m.prepositionCase !== null) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['prepositionCase'],
+        message: 'A case can only be set together with a preposition.',
+      })
+    }
+    if (m.preposition !== null && m.prepositionCase === null) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['prepositionCase'],
+        message: 'Choose accusative or dative for this preposition.',
+      })
+    }
+  })
 
 /** Every type-specific field in one flat object; refinements decide what a type must supply. */
 export const aiDetailsSchema = z.object({
@@ -204,7 +223,9 @@ export type AiSlot = z.infer<typeof aiSlotSchema>
  * an exact string match cries wolf almost every time.
  */
 export function normalizeGermanLemma(value: string): string {
-  let out = value.toLocaleLowerCase('de').trim().replace(/\s+/g, ' ')
+  // Full casefold: "STRASSE" must reconcile with "Straße", which plain
+  // lowercasing keeps apart.
+  let out = value.toLocaleLowerCase('de').replace(/ß/g, 'ss').trim().replace(/\s+/g, ' ')
   out = out.replace(/^["'„“”'«»([]+/, '').replace(/["'„“”'«»()\].,;:!?]+$/, '')
   out = out.replace(/^(der|die|das|den|dem|des)\s+/u, '')
   return out.trim()

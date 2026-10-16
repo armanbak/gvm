@@ -50,6 +50,30 @@ describe('videoQueue', () => {
     expect(store.getState().videoQueue[0]?.persianStatus).toBe('ready')
   })
 
+  it('keeps sentence-bound meanings apart', () => {
+    const store = configureStore({ reducer: { videoQueue: queueReducer } })
+    store.dispatch(enqueue({ ...item('Bank'), sentence: 'Die Bank ist aus Holz.' }))
+    store.dispatch(enqueue({ ...item('Bank'), sentence: 'Ich sitze auf der Bank.' }))
+
+    // A meaning for the second sentence must not touch the first row.
+    store.dispatch(
+      persianReady({ surface: 'Bank', persian: 'بانک', sentence: 'Ich sitze auf der Bank.' }),
+    )
+    const [first, second] = store.getState().videoQueue
+    expect(first?.persianStatus).toBe('idle')
+    expect(first?.persian).toBeNull()
+    expect(second?.persianStatus).toBe('ready')
+    expect(second?.persian).toBe('بانک')
+
+    // Loading/failed for an unqueued sentence are no-ops, never a wrong row.
+    store.dispatch(persianLoading({ surface: 'Bank', sentence: 'Kein solcher Satz.' }))
+    store.dispatch(persianFailed({ surface: 'Bank', sentence: 'Kein solcher Satz.' }))
+    expect(store.getState().videoQueue.map((entry) => entry.persianStatus)).toEqual([
+      'idle',
+      'ready',
+    ])
+  })
+
   it('removes single items and clears the rest', () => {
     const store = configureStore({ reducer: { videoQueue: queueReducer } })
     store.dispatch(enqueue(item('Haus')))

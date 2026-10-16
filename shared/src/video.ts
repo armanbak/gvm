@@ -238,6 +238,10 @@ function looksLikeVerbForm(surface: string, stemIndex: number): boolean {
 
 /** Reverses the i→ie / a→ä / o→ö / u→ü umlaut of du/er forms. */
 function deUmlaut(stem: string): string {
+  // A word-initial umlaut is lexical ("ändern", "öffnen", "üben"): mutated
+  // strong-verb stems always keep a consonant or prefix before the vowel, so
+  // reversing the first letter would corrupt the infinitive ("abanderen").
+  if (/^[äöü]/u.test(stem)) return stem
   return stem.replace(/ä/g, 'a').replace(/ö/g, 'o').replace(/ü/g, 'u')
 }
 
@@ -258,55 +262,232 @@ function toBaseStem(surfaceLower: string): string | null {
   return null
 }
 
+/**
+ * Present-tense i-stems whose infinitive has e ("gib" → "geben",
+ * "lies" → "lesen"). deUmlaut only reverses umlauts, so without this map
+ * the guesser mangles the most common verbs ("aufgiben", "vorlien").
+ * Keyed by the deUmlauted base stem from toBaseStem.
+ */
+const E_WECHSEL_FIX: Record<string, string> = {
+  gib: 'geb',
+  li: 'les',
+  sieh: 'seh',
+  nimm: 'nehm',
+  trit: 'tret',
+  tritt: 'tret',
+  sprich: 'sprech',
+  hilf: 'helf',
+  triff: 'treff',
+  wirf: 'werf',
+  stirb: 'sterb',
+  brich: 'brech',
+  gil: 'gelt',
+  stiehl: 'stehl',
+  befiehl: 'befehl',
+  empfiehl: 'empfehl',
+  vergis: 'vergess',
+  mis: 'mess',
+  fris: 'fress',
+  is: 'ess',
+  geschieh: 'gescheh',
+}
+
 /** Base stem + particle → infinitive guess ("fang" + "an" → "anfangen"). */
 function toSeparableInfinitive(surface: string, particle: string): string {
   const s = lowerWord(surface.trim())
-  const base = toBaseStem(s)
-  if (!base) return surface
+  const raw = toBaseStem(s)
+  if (!raw) return surface
+  const base = E_WECHSEL_FIX[raw] ?? raw
+  // Word-initial umlauts are the lexical stems of -ern/-eln verbs ("änder" →
+  // "ändern", "ähnel" → "ähneln"): they take only "n". No umlaut-initial
+  // -ieren verb exists, so this cannot bite the "verlier"/"frier" class.
+  if (/^[äöü]/u.test(base) && (base.endsWith('er') || base.endsWith('el'))) {
+    return `${particle}${base}n`
+  }
   return `${particle}${base}en`
 }
 
 /**
- * Finds a separable particle for a verb stem inside one sentence: the last
- * standalone prefix after the stem wins ("Ich fange morgen an" → "an").
- * Safe prefixes match anywhere after the stem; ambiguous prepositions only
- * when clause-final ("Kommst du mit?" → "mit", but "Ich gehe nach Hause"
- * stays null). Returns null when the sentence carries no particle or the
- * tapped word does not look like a verb.
+ * Clause starts that captions often lack commas for: a subordinate clause
+ * after the particle must not hide the stranded prefix ("… an weil ich muss"
+ * is still "anfangen"). Coordinating "und/oder/aber/sondern" likewise ends
+ * the verb bracket ("macht das Licht aus und geht").
  */
-export function findSeparableParticle(stem: string, sentence: string): string | null {
-  return detectSeparableVerb(stem, sentence)?.particle ?? null
+const SUBORDINATE_SPLIT = /\b(dass|weil|wenn|als|ob|obwohl|damit|sodass|so\s*dass|während|bevor|nachdem|bis|seitdem|sobald|falls)\b/iu
+
+const COORD_SPLIT = /\b(und|oder|aber|sondern)\b/iu
+
+/** Words a preposition governs: determiner/possessive before its noun. */
+const DETERMINERS = new Set([
+  'der', 'die', 'das', 'den', 'dem', 'des',
+  'ein', 'eine', 'einen', 'einem', 'einer', 'eines',
+  'mein', 'meine', 'meinen', 'meinem', 'meiner',
+  'dein', 'deine', 'deinen', 'deinem', 'deiner',
+  'sein', 'seine', 'seinen', 'seinem', 'seiner',
+  'ihr', 'ihre', 'ihren', 'ihrem', 'ihrer',
+  'unser', 'unsere', 'unseren', 'unserem',
+  'euer', 'eure', 'euren', 'eurem',
+  'kein', 'keine', 'keinen', 'keinem', 'keiner',
+  'dieser', 'diese', 'diesen', 'diesem', 'dieses',
+  'jeder', 'jede', 'jeden', 'jedem',
+  'alle', 'allen', 'allem',
+  'beim', 'vom', 'zum', 'zur', 'im', 'am', 'ans', 'aufs',
+])
+
+/** Pronouns a preposition governs ("mit dir", "auf dich"). */
+const GOVERNED_PRONOUNS = new Set([
+  'mir', 'mich', 'dir', 'dich', 'ihm', 'ihn', 'ihr', 'sich',
+  'uns', 'euch', 'ihnen', 'sich',
+])
+
+/** Clause boundary words: the verb bracket ends before a new clause. */
+const BOUNDARY_WORDS = new Set([
+  'und', 'oder', 'aber', 'sondern', 'denn',
+  'dass', 'weil', 'wenn', 'als', 'ob', 'obwohl', 'damit', 'sodass',
+  'während', 'bevor', 'nachdem', 'bis', 'seitdem', 'sobald', 'falls',
+])
+
+/** Clause containing the tapped stem: punctuation plus conjunction splits. */
+function clauseContainingStem(sentence: string, stemLower: string): string | null {
+  const chunks = sentence
+    .split(/[,;:.!?]+/u)
+    .flatMap((part) => part.split(SUBORDINATE_SPLIT))
+    .flatMap((part) => part.split(COORD_SPLIT))
+  // `\b` needs a `\w` transition, so it never matches before stems starting
+  // with ä/ö/ü (non-word under JS). Unicode lookarounds work for every stem.
+  const escaped = stemLower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const wordPattern = new RegExp(`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, 'iu')
+  for (const chunk of chunks) {
+    if (wordPattern.test(chunk)) return chunk
+  }
+  return null
+}
+
+/** True when the token after a candidate still belongs to its complement. */
+function hasNominalComplement(next: string | undefined): boolean {
+  if (next === undefined) return false
+  if (DETERMINERS.has(next) || GOVERNED_PRONOUNS.has(next)) return true
+  return false
 }
 
 /**
- * Detects a split separable verb automatically. Returns the particle plus a
+ * Scans one clause chunk for a stranded particle after the stem. A
+ * candidate counts only when nothing of its own clause follows it: end of
+ * chunk, a clause boundary word, or the "zu" of a zu-infinitive ("fang an
+ * zu arbeiten" keeps "an"). A candidate directly governing a determiner
+ * or pronoun ("auf dem Berg", "mit dir") is a preposition, never a
+ * particle. Returns the last valid candidate so an earlier preposition
+ * ("fange mit dem Training an") never steals the true final particle.
+ */
+/** geben-forms of the existential "es gibt" ("there is"), never separable. */
+const EXISTENTIAL_GEBEN = new Set(['gebe', 'gibst', 'gibt', 'gebt', 'geben', 'gib', 'gab', 'gabst', 'gaben', 'gabt'])
+
+function particleInClause(surface: string, clause: string): SeparableDetection | null {
+  const stemLower = lowerWord(surface.trim())
+  const tokens = sentenceTokens(clause)
+  const stemIndex = tokens.indexOf(stemLower)
+  if (stemIndex === -1) return null
+  if (!looksLikeVerbForm(surface, stemIndex)) return null
+  // "Es gibt auf dieser Welt …" is existential ("there is"), not "aufgeben":
+  // a geben-form directly governed by dummy "es" never splits. (True
+  // "aufgeben" has a personal subject: "er gibt das Rauchen auf".)
+  if (EXISTENTIAL_GEBEN.has(stemLower) && tokens[stemIndex - 1] === 'es') return null
+  const safe = new Set<string>(SEPARABLE_PREFIXES)
+  const ambiguous = new Set<string>(AMBIGUOUS_PARTICLES)
+  let found: string | null = null
+  for (let i = stemIndex + 1; i < tokens.length; i += 1) {
+    const token = tokens[i]
+    if (!token || (!safe.has(token) && !ambiguous.has(token))) continue
+    const next = tokens[i + 1]
+    // "zu" before an infinitive verb is the infinitive marker, not a prefix.
+    if (token === 'zu' && next !== undefined && /^(.*en|.*ern|.*eln)$/.test(next)) continue
+    if (next === undefined || BOUNDARY_WORDS.has(next) || next === 'zu') {
+      found = token
+      continue
+    }
+    // Stranded means stranded: a governed noun/pronoun after it disqualifies.
+    if (hasNominalComplement(next)) continue
+    // Any other lowercase follower belongs to the same clause → preposition.
+    continue
+  }
+  if (!found) return null
+  return { surface, particle: found, infinitive: toSeparableInfinitive(surface, found), split: true }
+}
+
+/**
+ * Finds a separable particle for a verb stem: the stranded prefix of the
+ * stem's own clause ("Ich fange morgen an" → "an").
+ * Mid-clause prepositions never count — "Ich stehe auf dem Berg" stays null
+ * even though "auf" is a separable prefix, and "Ich fange mit dem Training
+ * an" still finds "an" despite the earlier "mit". Returns null when the
+ * sentence carries no particle or the tapped word is not verb-like.
+ */
+export function findSeparableParticle(
+  stem: string,
+  sentence: string,
+  cueText?: string,
+  nextCueText?: string,
+): string | null {
+  return detectSeparableVerb(stem, sentence, cueText, nextCueText)?.particle ?? null
+}
+
+/**
+ * Detects a split separable verb automatically. Only a stranded particle
+ * counts for both safe prefixes and ambiguous prepositions ("Kommst du
+ * mit?" → "mit", but "Ich gehe mit dir" and "Ich stehe auf dem Berg" stay
+ * null). Subtitle sentences routinely span several cues, so scopes widen
+ * until one hits: the tapped cue alone, then the tapped cue plus the next
+ * cue (verb and particle split across the line break: "Ich fange morgen" /
+ * "mit dem Training an"), then the full joined context. Narrow scopes win
+ * so trailing neighbour cues ("… an" + "Gute Nacht") or a next sentence
+ * never bury or steal the particle. Returns the particle plus a
  * best-effort infinitive guess, or null when there is no particle (or the
  * tapped word is not verb-like). The AI prompt always carries the full
  * sentence and overrules a bad guess — irregular Präteritum stems such as
  * "fing … an" keep the particle but leave the infinitive to the model.
  */
-export function detectSeparableVerb(surface: string, sentence: string): SeparableDetection | null {
-  const tokens = sentenceTokens(sentence)
+export function detectSeparableVerb(
+  surface: string,
+  sentence: string,
+  cueText?: string,
+  nextCueText?: string,
+): SeparableDetection | null {
   const stemLower = lowerWord(surface.trim())
   if (!stemLower) return null
-  const stemIndex = tokens.indexOf(stemLower)
-  if (stemIndex === -1) return null
-  if (!looksLikeVerbForm(surface, stemIndex)) return null
-  const safe = new Set<string>(SEPARABLE_PREFIXES)
-  const ambiguous = new Set<string>(AMBIGUOUS_PARTICLES)
-  const lastIndex = tokens.length - 1
-  for (let i = lastIndex; i > stemIndex; i -= 1) {
-    const token = tokens[i]
-    if (!token) continue
-    if (safe.has(token)) {
-      return { surface, particle: token, infinitive: toSeparableInfinitive(surface, token), split: true }
+  // Narrowest scope first: the tapped cue alone.
+  if (cueText && cueText.trim()) {
+    const cueClause = clauseContainingStem(cueText, stemLower)
+    if (cueClause) {
+      const hit = particleInClause(surface, cueClause)
+      if (hit) return hit
     }
-    // Ambiguous prepositions only count clause-finally.
-    if (ambiguous.has(token) && i === lastIndex) {
-      return { surface, particle: token, infinitive: toSeparableInfinitive(surface, token), split: true }
+    // Verb and particle split across the line break: the particle lives in
+    // the next cue. Joined without the outer neighbours, so a following
+    // cue ("Gute Nacht") cannot trail the particle here.
+    if (nextCueText && nextCueText.trim()) {
+      const joined = `${cueText} ${nextCueText}`
+      const joinedClause = clauseContainingStem(joined, stemLower)
+      if (joinedClause) {
+        const hit = particleInClause(surface, joinedClause)
+        if (hit) return hit
+      }
     }
   }
-  return null
+  const clause = clauseContainingStem(sentence, stemLower)
+  if (!clause) return null
+  return particleInClause(surface, clause)
+}
+
+/** "fange … an → anfangen" when a split verb is detected, else null. */
+export function separableSplitLabel(
+  surface: string,
+  sentence: string,
+  cueText?: string,
+  nextCueText?: string,
+): string | null {
+  const detected = detectSeparableVerb(surface, sentence, cueText, nextCueText)
+  if (!detected || detected.infinitive.toLowerCase() === surface.toLowerCase()) return null
+  return `${detected.surface} … ${detected.particle} → ${detected.infinitive}`
 }
 
 /**
@@ -314,8 +495,13 @@ export function detectSeparableVerb(surface: string, sentence: string): Separabl
  * "anfangen"). Falls back to the stem unchanged when no particle is found
  * or no verb ending is recognised, letting the AI resolve it from context.
  */
-export function recombineSeparableVerb(stem: string, sentence: string): string {
-  const detected = detectSeparableVerb(stem, sentence)
+export function recombineSeparableVerb(
+  stem: string,
+  sentence: string,
+  cueText?: string,
+  nextCueText?: string,
+): string {
+  const detected = detectSeparableVerb(stem, sentence, cueText, nextCueText)
   if (!detected) return stem
   return detected.infinitive
 }

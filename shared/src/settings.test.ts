@@ -57,9 +57,13 @@ describe('normalizeSettings', () => {
     ).toBe(false)
   })
 
-  it('caps batches larger than five back to the default', () => {
+  it('clamps the batch size into 1-5', () => {
     expect(normalizeSettings({ aiBatchSize: 10 }).aiBatchSize).toBe(5)
     expect(normalizeSettings({ aiBatchSize: 3 }).aiBatchSize).toBe(3)
+    expect(normalizeSettings({ aiBatchSize: 0 }).aiBatchSize).toBe(1)
+    expect(normalizeSettings({ aiBatchSize: -2 }).aiBatchSize).toBe(1)
+    expect(normalizeSettings({ aiBatchSize: 2.6 }).aiBatchSize).toBe(3)
+    expect(normalizeSettings({ aiBatchSize: Number.NaN }).aiBatchSize).toBe(5)
   })
 
   it('clamps the temperature into 0-1 and validates the thinking level', () => {
@@ -80,10 +84,13 @@ describe('normalizeSettings', () => {
   it('defaults video subtitles and falls back for unknown values', () => {
     expect(normalizeSettings({}).subtitleMode).toBe('overlay')
     expect(normalizeSettings({}).subtitleLines).toBe(3)
+    expect(normalizeSettings({}).subtitleFollow).toBe(true)
     expect(normalizeSettings({ subtitleMode: 'lines' }).subtitleMode).toBe('lines')
     expect(normalizeSettings({ subtitleLines: 5 }).subtitleLines).toBe(5)
+    expect(normalizeSettings({ subtitleFollow: false }).subtitleFollow).toBe(false)
     expect(normalizeSettings({ subtitleMode: 'side' as never }).subtitleMode).toBe('overlay')
     expect(normalizeSettings({ subtitleLines: 9 as never }).subtitleLines).toBe(3)
+    expect(normalizeSettings({ subtitleFollow: 'yes' as never }).subtitleFollow).toBe(true)
   })
 
   it('defaults subtitle taps and falls back for unknown values', () => {

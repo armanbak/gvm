@@ -66,6 +66,18 @@ describe('salvageReview', () => {
     expect(salvaged?.invalid[0]).toMatchObject({ index: 1, category: 'grammar' })
   })
 
+  it('caps salvaged sections at the response schema limit', () => {
+    // A larger answer must not salvage into something the schema rejects.
+    const sections = Array.from({ length: 12 }, (_, i) => ({
+      kind: 'grammar',
+      comment: `Punkt ${i}`,
+      cefr: 'B1',
+    }))
+    const salvaged = salvageReview({ ...REVIEW, sections })
+    expect(salvaged?.review.sections).toHaveLength(8)
+    expect(aiReviewResponseSchema.safeParse(salvaged!.review).success).toBe(true)
+  })
+
   it('returns null when the grade or the texts are unusable', () => {
     expect(salvageReview({ ...REVIEW, grade: { score: 500 } })).toBeNull()
     expect(salvageReview({ ...REVIEW, correctedText: '  ' })).toBeNull()

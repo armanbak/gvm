@@ -4,6 +4,7 @@ import {
   aiWordToWord,
   normalizeGermanLemma,
   recombineSeparableVerb,
+  separableSplitLabel,
   type AiWord,
 } from '@wortschatz/shared'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
@@ -62,7 +63,7 @@ function matchLookup(
 ): { looked: LookedUp[]; missed: LookupFailure[]; invalidItems: QueueItem[] } {
   const buckets = new Map<string, QueueItem[]>()
   for (const item of target) {
-    const key = normalizeGermanLemma(recombineSeparableVerb(item.surface, item.sentence))
+    const key = normalizeGermanLemma(item.infinitive ?? recombineSeparableVerb(item.surface, item.sentence))
     const bucket = buckets.get(key) ?? []
     bucket.push(item)
     buckets.set(key, bucket)
@@ -190,7 +191,20 @@ export function QueuePanel() {
   }, [queue, invalidItems])
 
   function selectionFor(item: QueueItem): string {
+    if (item.infinitive) return item.infinitive
     return recombineSeparableVerb(item.surface, item.sentence)
+  }
+
+  /** Stored infinitive first, recomputed fallback for older queued rows. */
+  function infinitiveFor(item: QueueItem): string | null {
+    if (item.infinitive) return item.infinitive
+    const recombined = recombineSeparableVerb(item.surface, item.sentence)
+    return recombined.toLowerCase() !== item.surface.toLowerCase() ? recombined : null
+  }
+
+  function splitLabelForQueue(item: QueueItem): string | null {
+    if (item.infinitive && item.particle) return `${item.surface} … ${item.particle} → ${item.infinitive}`
+    return separableSplitLabel(item.surface, item.sentence)
   }
 
   async function explain(item: QueueItem): Promise<void> {
@@ -394,7 +408,18 @@ export function QueuePanel() {
               className="min-w-0 rounded-control border border-border bg-surface-2 px-3 py-2"
             >
               <span className="flex min-w-0 items-center gap-2">
-                <span className="min-w-0 flex-1 truncate font-semibold">{item.surface}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold">{item.surface}</span>
+                  {(() => {
+                    const infinitive = infinitiveFor(item)
+                    if (!infinitive) return null
+                    return (
+                      <span className="block truncate text-sm text-muted" title={splitLabelForQueue(item) ?? infinitive}>
+                        {splitLabelForQueue(item) ?? infinitive}
+                      </span>
+                    )
+                  })()}
+                </span>
                 <button
                   type="button"
                   className="btn btn-ghost min-h-9 shrink-0 gap-1 px-2 text-sm"

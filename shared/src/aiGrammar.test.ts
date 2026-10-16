@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { aiRequestSchema } from './ai'
-import { salvageGrammar } from './aiGrammar'
+import { aiGrammarResponseSchema, salvageGrammar } from './aiGrammar'
 import { systemPromptFor, taskBlock } from './prompt'
 
 function validGrammar(): Record<string, unknown> {
@@ -69,6 +69,18 @@ describe('salvageGrammar', () => {
     expect(salvaged).not.toBeNull()
     expect(salvaged!.grammar.quiz).toHaveLength(5)
     expect(salvaged!.invalid).toHaveLength(1)
+  })
+
+  it('caps salvaged examples at the response schema limit', () => {
+    // A bigger answer must not salvage into something the save route rejects.
+    const raw = validGrammar()
+    ;(raw.examples as unknown[]).push(
+      ...Array.from({ length: 8 }, (_, i) => ({ de: `Extra ${i}`, note: null })),
+    )
+    const salvaged = salvageGrammar(raw)
+    expect(salvaged).not.toBeNull()
+    expect(salvaged!.grammar.examples).toHaveLength(10)
+    expect(aiGrammarResponseSchema.safeParse(salvaged!.grammar).success).toBe(true)
   })
 
   it('rejects answers without a title, explanation or enough examples', () => {

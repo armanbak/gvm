@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import * as Tabs from '@radix-ui/react-tabs'
 import { Link as LinkIcon, UploadSimple } from '@phosphor-icons/react'
-import type { CaptionCue, LibraryVideo } from '@wortschatz/shared'
+import { detectSeparableVerb, type CaptionCue, type LibraryVideo } from '@wortschatz/shared'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { TextArea, TextField } from '../../components/ui/FormField'
@@ -54,6 +54,8 @@ export default function WatchPage() {
   const [generatePersianOnly] = useGeneratePersianOnlyMutation()
 
   const [link, setLink] = useState('')
+  const [playlistLink, setPlaylistLink] = useState('')
+  const [playlistProblem, setPlaylistProblem] = useState<string | null>(null)
   const [source, setSource] = useState<Source>({ kind: 'none' })
   const [playlistId, setPlaylistId] = useState<string | null>(null)
   const [activeVideoId, setActiveVideoId] = useState<string | null>(null)
@@ -71,7 +73,7 @@ export default function WatchPage() {
     sectionIds: string[]
     sectionName?: string
   } | null>(null)
-  const [tab, setTab] = useState<'player' | 'videos'>('videos')
+  const [tab, setTab] = useState<'player' | 'videos' | 'playlists'>('videos')
   /** Library shelf of the playing video; null means ad-hoc (My Videos at save). */
   const [playing, setPlaying] = useState<{
     groupId: string
@@ -158,9 +160,42 @@ export default function WatchPage() {
     } else if (parsed.kind === 'playlist') {
       setSource({ kind: 'none' })
       setPlaylistId(parsed.playlistId)
+      setPlaylistLink(link)
+      setPlaylistProblem(null)
+      setLink('')
+      setTab('playlists')
     } else {
       setProblem('That does not look like a YouTube link. Paste a video or playlist URL.')
     }
+  }
+
+  /** Load a playlist URL from the Playlists tab input. */
+  function loadPlaylistLink(): void {
+    const parsed = parseVideoLink(playlistLink)
+    setPlaylistProblem(null)
+    if (parsed.kind === 'playlist') {
+      setProblem(null)
+      setSource({ kind: 'none' })
+      setActiveVideoId(null)
+      setAdHocTitle(null)
+      setPlaying(null)
+      setPlaylistId(parsed.playlistId)
+    } else if (parsed.kind === 'video') {
+      setPlaylistProblem('That looks like a single video — paste it in the Player tab instead.')
+    } else {
+      setPlaylistProblem('That does not look like a YouTube playlist link. Paste a playlist URL.')
+    }
+  }
+
+  /** Open a saved playlist for browsing without disturbing the Player. */
+  function openSavedPlaylist(playlistIdToOpen: string): void {
+    setPlaylistProblem(null)
+    setProblem(null)
+    setSource({ kind: 'none' })
+    setActiveVideoId(null)
+    setAdHocTitle(null)
+    setPlaying(null)
+    setPlaylistId(playlistIdToOpen)
   }
 
   /** Pasted subtitles for a video YouTube keeps locked: study without a player. */
@@ -243,23 +278,25 @@ export default function WatchPage() {
   )
 
   const handleExplainPersian = useCallback(
-    async (surface: string, sentence: string): Promise<PersianResult> => {
-      dispatch(persianLoading(surface))
+    async (word: string, selection: string, sentence: string): Promise<PersianResult> => {
+      // Queue cache is keyed by the tapped surface form; the AI request carries
+      // the recombined infinitive so trennbar verbs translate correctly.
+      dispatch(persianLoading({ surface: word, sentence }))
       try {
         const answer = await generatePersianOnly({
-          selection: surface,
+          selection,
           context: sentence,
           model: defaultModel,
         }).unwrap()
         if (!answer.persian) {
-          dispatch(persianFailed(surface))
+          dispatch(persianFailed({ surface: word, sentence }))
           return emptyPersianResult()
         }
         const persianNote = typeof answer.persianNote === 'string' ? answer.persianNote : null
-        dispatch(persianReady({ surface, persian: answer.persian, persianNote, sentence }))
+        dispatch(persianReady({ surface: word, persian: answer.persian, persianNote, sentence }))
         return { persian: answer.persian, persianNote, error: null }
       } catch (error) {
-        dispatch(persianFailed(surface))
+        dispatch(persianFailed({ surface: word, sentence }))
         return { persian: null, persianNote: null, error: persianErrorMessage(error) }
       }
     },
@@ -267,7 +304,7 @@ export default function WatchPage() {
   )
 
   const handleQueue = useCallback(
-    (surface: string, sentence: string) => {
+    (surface: string, sentence: string, tapped?: { infinitive: string; particle: string } | null) => {
       const title =
         playing?.title ??
         adHocTitle ??
@@ -277,12 +314,25 @@ export default function WatchPage() {
             ? source.name
             : null)
       const normalized = surface.toLowerCase()
-      const existing = queue.find((item) => item.surface.toLowerCase() === normalized)
+      const existing = queue.find(
+        (item) => item.surface.toLowerCase() === normalized && item.sentence === sentence,
+      )
       if (!existing && queue.length >= queueLimit) {
         setQueueFull(true)
         return
       }
       setQueueFull(false)
+      if (existing) return
+      // Prefer the tap-time detection: it saw the cue line break, which the
+      // joined sentence alone no longer carries.
+      const detected = detectSeparableVerb(surface, sentence)
+      const infinitive =
+        tapped && tapped.infinitive.toLowerCase() !== normalized
+          ? tapped.infinitive
+          : detected && detected.infinitive.toLowerCase() !== normalized
+            ? detected.infinitive
+            : null
+      const particle = tapped?.particle ?? detected?.particle ?? null
       dispatch(
         enqueue({
           surface,
@@ -292,6 +342,8 @@ export default function WatchPage() {
           time,
           groupId: playing?.groupId ?? null,
           categoryId: playing?.categoryId ?? null,
+          infinitive,
+          particle,
         }),
       )
     },
@@ -317,7 +369,12 @@ export default function WatchPage() {
         description="Learn German from videos with tappable subtitles."
       />
 
-      <Tabs.Root value={tab} onValueChange={(value) => setTab(value === 'videos' ? 'videos' : 'player')}>
+      <Tabs.Root
+        value={tab}
+        onValueChange={(value) =>
+          setTab(value === 'playlists' ? 'playlists' : value === 'player' ? 'player' : 'videos')
+        }
+      >
         <Tabs.List
           aria-label="Watch sections"
           className="flex flex-wrap gap-1 rounded-control border border-border bg-surface-2 p-1"
@@ -329,6 +386,12 @@ export default function WatchPage() {
             My videos
           </Tabs.Trigger>
           <Tabs.Trigger
+            value="playlists"
+            className="rounded-control px-3 py-2 text-sm font-semibold data-[state=active]:bg-surface data-[state=active]:shadow-card"
+          >
+            Playlists
+          </Tabs.Trigger>
+          <Tabs.Trigger
             value="player"
             className="rounded-control px-3 py-2 text-sm font-semibold data-[state=active]:bg-surface data-[state=active]:shadow-card"
           >
@@ -338,6 +401,82 @@ export default function WatchPage() {
 
         <Tabs.Content value="videos" className="focus:outline-none">
           <VideoLibrary onPlay={playLibraryVideo} />
+        </Tabs.Content>
+
+        <Tabs.Content value="playlists" className="focus:outline-none">
+          <section className="card mt-3" aria-label="Playlist source">
+            <div className="flex flex-col gap-2">
+              <TextField
+                label="Playlist link"
+                value={playlistLink}
+                placeholder="Paste a YouTube playlist URL…"
+                onChange={setPlaylistLink}
+              />
+              <button type="button" className="btn btn-primary w-full" onClick={loadPlaylistLink}>
+                <LinkIcon size={18} weight="bold" />
+                Load playlist
+              </button>
+            </div>
+            {playlistProblem && (
+              <p role="alert" className="mt-3 text-base text-danger">
+                {playlistProblem}
+              </p>
+            )}
+          </section>
+
+          {playlistId && (
+            <>
+              <PlaylistPanel playlistId={playlistId} onPlay={playPlaylistVideo} />
+              <button
+                type="button"
+                className="btn btn-ghost mt-3 min-h-9 px-2 text-sm"
+                onClick={() => setPlaylistId(null)}
+              >
+                Close playlist
+              </button>
+            </>
+          )}
+
+          {(savedPlaylists?.playlists?.length ?? 0) > 0 && (
+            <section className="card mt-3" aria-label="Saved playlists">
+              <h2 className="text-lg font-bold">Saved playlists</h2>
+              <ul className="mt-2 space-y-1.5">
+                {savedPlaylists?.playlists.map((saved) => (
+                  <li
+                    key={saved.id}
+                    className="flex min-w-0 items-center gap-2 rounded-control border border-border px-3 py-2"
+                  >
+                    <button
+                      type="button"
+                      className="min-w-0 flex-1 truncate text-left text-md font-semibold hover:underline"
+                      onClick={() => openSavedPlaylist(saved.playlistId)}
+                    >
+                      {saved.title}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost min-h-9 shrink-0 px-2 text-sm"
+                      aria-label={`Remove ${saved.title} from saved playlists`}
+                      onClick={() => {
+                        void deletePlaylist(saved.id)
+                      }}
+                    >
+                      Remove
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {!playlistId && (savedPlaylists?.playlists?.length ?? 0) === 0 && (
+            <div className="mt-3">
+              <EmptyState icon={LinkIcon} title="No playlists yet">
+                Paste a YouTube playlist link above — browse it, save it, and import videos into
+                your library.
+              </EmptyState>
+            </div>
+          )}
         </Tabs.Content>
 
         <Tabs.Content value="player" className="focus:outline-none">
@@ -399,49 +538,6 @@ export default function WatchPage() {
           </p>
         )}
       </section>
-
-      {playlistId && <PlaylistPanel playlistId={playlistId} onPlay={playPlaylistVideo} />}
-
-      {!playlistId && (savedPlaylists?.playlists?.length ?? 0) > 0 && (
-        <section className="card mt-3" aria-label="Saved playlists">
-          <h2 className="text-lg font-bold">Saved playlists</h2>
-          <ul className="mt-2 space-y-1.5">
-            {savedPlaylists?.playlists.map((saved) => (
-              <li
-                key={saved.id}
-                className="flex min-w-0 items-center gap-2 rounded-control border border-border px-3 py-2"
-              >
-                <button
-                  type="button"
-                  className="min-w-0 flex-1 truncate text-left text-md font-semibold hover:underline"
-                  onClick={() => {
-                    setLink('')
-                    setProblem(null)
-                    setSource({ kind: 'none' })
-                    setActiveVideoId(null)
-                    setAdHocTitle(null)
-                    setPlaying(null)
-                    setPlaylistId(saved.playlistId)
-                  }}
-                >
-                  {saved.title}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost min-h-9 shrink-0 px-2 text-sm"
-                  aria-label={`Remove ${saved.title} from saved playlists`}
-                  onClick={() => {
-                    void deletePlaylist(saved.id)
-                  }}
-                >
-                  Remove
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
 
       {(source.kind !== 'none' || youtubeId) && (
         <section className="mt-3" aria-label="Player">
@@ -583,7 +679,7 @@ export default function WatchPage() {
         </section>
       )}
 
-      {source.kind === 'none' && !playlistId && (
+      {source.kind === 'none' && !youtubeId && (
         <div className="mt-3">
           <EmptyState
             icon={LinkIcon}

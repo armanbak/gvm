@@ -175,14 +175,21 @@ function articleOf(details: unknown): string {
   return typeof article === 'string' && article ? `|${article}` : ''
 }
 
+/** Same strip as `nounLemma`: the model often returns "die Frau" as lemma. */
+const LEADING_ARTICLE = /^(der|die|das)\s+/iu
+
 /**
  * Duplicate identity: `type | lowercased lemma`, plus the article for nouns.
  * The AI word and the stored word share one key, so the import page can compare
- * a file against the library without converting either side first.
+ * a file against the library without converting either side first. A leading
+ * article is stripped like saving does, so "die Frau" keys as stored "Frau".
  */
 export function entryKey(entry: { type: string; lemma: string; details: unknown }): string {
-  const article = entry.type === 'noun' ? articleOf(entry.details) : ''
-  return `${entry.type}|${entry.lemma.trim().toLowerCase()}${article}`
+  const noun = entry.type === 'noun'
+  const lemma = entry.lemma.trim().toLowerCase()
+  const stripped = noun ? lemma.replace(LEADING_ARTICLE, '') : lemma
+  const article = noun ? articleOf(entry.details) : ''
+  return `${entry.type}|${stripped}${article}`
 }
 
 export function wordKey(word: { type: string; lemma: string; details: unknown }): string {

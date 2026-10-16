@@ -43,6 +43,7 @@ describe('settings shape', () => {
       'showQuickPersian',
       'showQuickSignOut',
       'showQuickTheme',
+      'subtitleFollow',
       'subtitleLines',
       'subtitleMode',
       'subtitleTap',

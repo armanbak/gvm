@@ -242,7 +242,9 @@ export function mergeEntries(
 export function dedupePlacements(list: ImportPlacement[]): ImportPlacement[] {
   const seen = new Set<string>()
   return list.filter((placement) => {
-    const key = `${placement.category}|${placement.section}`
+    // NUL cannot occur in either name, so unlike "|" it can never make two
+    // different placements ("A|B" / "C") collide with one ("A" / "B|C").
+    const key = `${placement.category}\u0000${placement.section}`
     if (seen.has(key)) return false
     seen.add(key)
     return true

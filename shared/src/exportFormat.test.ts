@@ -96,6 +96,17 @@ describe('export entries', () => {
     expect(wordKey(noun('Haus', 'das'))).toBe('noun|haus|das')
     expect(entryKey({ type: 'verb', lemma: ' Gehen ', details: {} })).toBe('verb|gehen')
   })
+
+  it('keys an AI noun with a leading article like the stored word', () => {
+    // The model often answers "die Frau"; saving strips the article, so the
+    // duplicate key must strip it too or the library gets a second "Frau".
+    expect(entryKey({ type: 'noun', lemma: 'die Frau', details: { article: 'die' } })).toBe(
+      'noun|frau|die',
+    )
+    expect(entryKey({ type: 'noun', lemma: 'Frau', details: { article: 'die' } })).toBe(
+      'noun|frau|die',
+    )
+  })
 })
 
 describe('parseImportInput', () => {
@@ -189,6 +200,28 @@ describe('parseImportInput', () => {
     expect(result.data?.placements['noun|bahnhof|der']).toEqual([
       { category: 'Travel', color: 'teal', section: 'Station' },
       { category: 'Travel', color: 'teal', section: 'Verbs' },
+    ])
+  })
+
+  it('keeps placements whose names contain a pipe', () => {
+    // "A|B"/"C" and "A"/"B|C" are different placements; a "|" key merged them.
+    const entry = wordToEntry(noun('Bahnhof'))
+    const wrapper = exportWrapperSchema.parse({
+      format: 'wortschatz-export',
+      version: 1,
+      exportedAt: '2026-01-01T00:00:00.000Z',
+      scope: 'backup',
+      categories: [
+        { name: 'A|B', color: 'teal', sections: [{ name: 'C', words: [entry] }] },
+        { name: 'A', color: 'teal', sections: [{ name: 'B|C', words: [entry] }] },
+      ],
+      words: [],
+    })
+    const result = parseImportInput(JSON.stringify(wrapper))
+    expect(result.ok).toBe(true)
+    expect(result.data?.placements['noun|bahnhof|der']).toEqual([
+      { category: 'A|B', color: 'teal', section: 'C' },
+      { category: 'A', color: 'teal', section: 'B|C' },
     ])
   })
 

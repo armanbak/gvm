@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import { ListPlus, Sparkle, X } from '@phosphor-icons/react'
-import { detectSeparableVerb, type SubtitleTap } from '@wortschatz/shared'
+import { detectSeparableVerb, separableSplitLabel, type SubtitleTap } from '@wortschatz/shared'
 import { useAppSelector } from '../../app/hooks'
 import { Spinner } from '../../components/ui/Spinner'
 import { type PersianResult } from './persian'
@@ -35,16 +35,24 @@ export function tokenize(text: string): WordToken[] {
   return tokens
 }
 
+/** Tap-time separable detection travelling into the queue with the word. */
+export interface TappedSeparable {
+  infinitive: string
+  particle: string
+}
+
 interface SubtitleTextProps {
   text: string
   /** The cue plus its neighbours: lookup context and separable detection. */
   sentence: string
+  /** Next cue's text: verb and particle often split across the line break. */
+  nextCue?: string
   /** What a tap does: instant Persian bubble, queue only, or ask menu. */
   tap: SubtitleTap
   onLookup: (selection: string, sentence: string) => void
-  onQueue: (surface: string, sentence: string) => void
+  onQueue: (surface: string, sentence: string, separable?: TappedSeparable | null) => void
   /** Main-meaning Persian for the bubble; error names the miss with a retry. */
-  onExplainPersian: (surface: string, sentence: string) => Promise<PersianResult>
+  onExplainPersian: (word: string, selection: string, sentence: string) => Promise<PersianResult>
   /**
    * The key of the single open bubble owned by the parent (null when none).
    * Only the owning instance renders its bubble, so opening one closes the
@@ -73,7 +81,7 @@ interface Bubble {
  * recombined before any lookup, with the sentence as context so the AI can
  * overrule a bad guess.
  */
-export function SubtitleText({ text, sentence, tap, onLookup, onQueue, onExplainPersian, openBubbleKey, onBubbleKeyChange }: SubtitleTextProps) {
+export function SubtitleText({ text, sentence, nextCue, tap, onLookup, onQueue, onExplainPersian, openBubbleKey, onBubbleKeyChange }: SubtitleTextProps) {
   const [bubble, setBubble] = useState<Bubble | null>(null)
   // Unique per rendered cue: the parent matches it against the single open
   // key, so only one instance's bubble is ever visible.
@@ -101,15 +109,58 @@ export function SubtitleText({ text, sentence, tap, onLookup, onQueue, onExplain
     onBubbleKeyChange(null)
   }
 
+  function detected(word: string) {
+    return detectSeparableVerb(word, sentence, text, nextCue)
+  }
+
   function recombined(word: string): string {
-    return detectSeparableVerb(word, sentence)?.infinitive ?? word
+    return detected(word)?.infinitive ?? word
   }
 
   /** "fange … an → anfangen" when a split verb is detected, else null. */
   function splitLabelFor(word: string): string | null {
-    const detected = detectSeparableVerb(word, sentence)
-    if (!detected || detected.infinitive.toLowerCase() === word.toLowerCase()) return null
-    return `${detected.surface} … ${detected.particle} → ${detected.infinitive}`
+    return separableSplitLabel(word, sentence, text, nextCue)
+  }
+
+  /** Tap-time detection travelling into the queue; null when no split. */
+  function tappedSeparable(word: string): TappedSeparable | null {
+    const hit = detected(word)
+    if (!hit || hit.infinitive.toLowerCase() === word.toLowerCase()) return null
+    return { infinitive: hit.infinitive, particle: hit.particle }
+  }
+
+  // Per cue instance: rapid re-taps of the same word+sentence reuse one
+  // request, and a hover prefetch's answer stays cached so the later tap
+  // opens instantly. Failed answers are dropped so Retry always refetches.
+  const persianCacheRef = useRef<Map<string, Promise<PersianResult>>>(new Map())
+  const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(
+    () => () => {
+      if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current)
+    },
+    [],
+  )
+
+  function requestKey(selection: string): string {
+    return `${selection.toLowerCase()}|||${sentence}`
+  }
+
+  /** One request per selection+sentence; successful answers outlive the call. */
+  function requestPersian(key: string, word: string, selection: string): Promise<PersianResult> {
+    const cached = persianCacheRef.current.get(key)
+    if (cached) return cached
+    const pending = onExplainPersian(word, selection, sentence)
+    const cache = persianCacheRef.current
+    if (cache.size >= 32) {
+      const oldest = cache.keys().next().value
+      if (oldest !== undefined) cache.delete(oldest)
+    }
+    cache.set(key, pending)
+    void pending.then((result) => {
+      const failed = result.persian === null || result.error !== null
+      if (failed && cache.get(key) === pending) cache.delete(key)
+    })
+    return pending
   }
 
   function explainWord(word: string, selection: string): void {
@@ -117,7 +168,8 @@ export function SubtitleText({ text, sentence, tap, onLookup, onQueue, onExplain
     setBubble({ word, selection, splitLabel, persian: null, persianNote: null, error: null, loading: true })
     // Opening here replaces any other open bubble (single-bubble rule).
     onBubbleKeyChange(bubbleKey)
-    void onExplainPersian(selection, sentence).then((result) =>
+    const pending = requestPersian(requestKey(selection), word, selection)
+    void pending.then((result) =>
       setBubble((current) =>
         current && current.word === word
           ? { word, selection, splitLabel, persian: result.persian, persianNote: result.persianNote, error: result.error, loading: false }
@@ -126,13 +178,39 @@ export function SubtitleText({ text, sentence, tap, onLookup, onQueue, onExplain
     )
   }
 
+  /** Hover/focus prefetch: an answer a later tap reuses, so the bubble opens instantly. */
+  function prefetchWord(word: string): void {
+    if (tap !== 'persian') return
+    const hit = queuedPersian.find(
+      (item) => item.surface.toLowerCase() === word.toLowerCase(),
+    )
+    const fresh = hit && (!hit.persianSentence || hit.persianSentence === sentence) ? hit : null
+    if (fresh?.persianStatus === 'ready' || fresh?.persianStatus === 'loading') return
+    const selection = recombined(word)
+    const key = requestKey(selection)
+    if (persianCacheRef.current.has(key)) return
+    requestPersian(key, word, selection)
+  }
+
+  function schedulePrefetch(word: string): void {
+    if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current)
+    hoverTimerRef.current = setTimeout(() => prefetchWord(word), 250)
+  }
+
+  function cancelPrefetch(): void {
+    if (hoverTimerRef.current) {
+      clearTimeout(hoverTimerRef.current)
+      hoverTimerRef.current = null
+    }
+  }
+
   function tapWord(word: string): void {
     if (tap === 'queue') {
-      onQueue(word, sentence)
+      onQueue(word, sentence, tappedSeparable(word))
       return
     }
     if (tap === 'persian') {
-      onQueue(word, sentence)
+      onQueue(word, sentence, tappedSeparable(word))
       const selection = recombined(word)
       const hit = queuedPersian.find(
         (item) => item.surface.toLowerCase() === word.toLowerCase(),
@@ -177,7 +255,7 @@ export function SubtitleText({ text, sentence, tap, onLookup, onQueue, onExplain
                 <Sparkle size={16} weight="bold" />
                 {split ? `Meaning: ${selection}` : 'Meaning'}
               </Menu.Item>
-              <Menu.Item className={ITEM} onSelect={() => onQueue(token.word, sentence)}>
+              <Menu.Item className={ITEM} onSelect={() => onQueue(token.word, sentence, tappedSeparable(token.word))}>
                 <ListPlus size={16} weight="bold" />
                 Add to queue
               </Menu.Item>
@@ -186,12 +264,17 @@ export function SubtitleText({ text, sentence, tap, onLookup, onQueue, onExplain
         </Menu.Root>
       )
     }
+    const prefetchable = tap === 'persian'
     return (
       <button
         type="button"
         className="rounded px-0.5 font-medium underline decoration-dotted decoration-muted underline-offset-4 hover:bg-surface-2 hover:no-underline"
         aria-label={tap === 'persian' ? `Show Persian meaning of ${token.word}` : `Queue ${token.word}`}
         onClick={() => tapWord(token.word)}
+        onMouseEnter={prefetchable ? () => schedulePrefetch(token.word) : undefined}
+        onMouseLeave={prefetchable ? cancelPrefetch : undefined}
+        onFocus={prefetchable ? () => schedulePrefetch(token.word) : undefined}
+        onBlur={prefetchable ? cancelPrefetch : undefined}
       >
         {token.word}
       </button>

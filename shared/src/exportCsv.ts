@@ -13,7 +13,7 @@ function csvCell(value: string): string {
 
 /** Semicolon separated, which is what the original flat export expects. */
 function semiCell(value: string): string {
-  return /[";\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
+  return /[";\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
 }
 
 const CSV_HEADER = [

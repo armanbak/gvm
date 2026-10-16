@@ -11,7 +11,7 @@ import { Toggle } from '../../components/ui/Toggle'
 import { ExportDialog } from '../export/ExportDialog'
 import type { ExportFormat } from '../export/exportDownload'
 import { AccountSection } from './AccountSection'
-import { setAiBatchSize, setAskForProofread, setAutoFetchBatchSize, setDefaultModel, setExampleLength, setExamplesPerMeaning, setExplanationSentences, setFabLocked, setFlexibleFields, setLemmaForm, setPromptVersion, setQueueLimit, setShowPersian, setShowQuickPersian, setShowQuickSignOut, setShowQuickTheme, setSubtitleLines, setSubtitleMode, setSubtitleTap, setTemperature, setTheme, setThinkingLevel, setWordsPerPage } from './settingsSlice'
+import { setAiBatchSize, setAskForProofread, setAutoFetchBatchSize, setDefaultModel, setExampleLength, setExamplesPerMeaning, setExplanationSentences, setFabLocked, setFlexibleFields, setLemmaForm, setPromptVersion, setQueueLimit, setShowPersian, setShowQuickPersian, setShowQuickSignOut, setShowQuickTheme, setSubtitleFollow, setSubtitleLines, setSubtitleMode, setSubtitleTap, setTemperature, setTheme, setThinkingLevel, setWordsPerPage } from './settingsSlice'
 
 const THEME_OPTIONS: { value: ThemeChoice; label: string }[] = [
   { value: 'light', label: 'Light' },
@@ -194,6 +194,13 @@ export default function SettingsPage() {
               onChange={(value) =>
                 dispatch(setSubtitleLines(Number(value) as 1 | 2 | 3 | 4 | 5))
               }
+            />
+          </div>
+          <div className="mt-3">
+            <Toggle
+              label="Follow current subtitle line"
+              checked={settings.subtitleFollow}
+              onChange={(checked) => dispatch(setSubtitleFollow(checked))}
             />
           </div>
           <div className="mt-3">

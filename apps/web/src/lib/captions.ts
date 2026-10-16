@@ -59,7 +59,11 @@ export function parseSubtitleFile(text: string): CaptionCue[] {
     const lines = block.split('\n').filter((line) => line.trim().length > 0)
     const timingIndex = lines.findIndex((line) => line.includes('-->'))
     if (timingIndex === -1) continue
-    const [from, to] = (lines[timingIndex] ?? '').split('-->').map((s) => s.trim())
+    const timing = (lines[timingIndex] ?? '').split('-->').map((s) => s.trim())
+    const from = timing[0]
+    // WebVTT cue settings ("align:start position:0%", "line:90%") follow the
+    // end timestamp; parsing them as part of the time drops every such cue.
+    const to = timing[1]?.split(/\s+/)[0]
     const start = from ? parseTimestamp(from) : null
     const end = to ? parseTimestamp(to) : null
     const content = cleanText(lines.slice(timingIndex + 1).join(' '))
@@ -91,10 +95,15 @@ export function cueWindow(cues: CaptionCue[], time: number, count: number): numb
   return Array.from({ length: last - first + 1 }, (_, i) => first + i)
 }
 
-/** A cue plus its neighbours as one lookup context (capped like selections). */
+/**
+ * A cue plus its neighbours as one lookup context (capped like
+ * selections). Two cues each side: spoken sentences routinely spill across
+ * three or more short subtitle lines, and the AI needs the whole sentence
+ * to resolve sense and separable-verb splits.
+ */
 export function cueContext(cues: CaptionCue[], index: number): string {
   const parts: string[] = []
-  for (const i of [index - 1, index, index + 1]) {
+  for (const i of [index - 2, index - 1, index, index + 1, index + 2]) {
     const cue = cues[i]
     if (cue) parts.push(cue.text)
   }

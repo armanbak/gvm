@@ -173,7 +173,7 @@ export function VideoLibrary({ onPlay }: VideoLibraryProps) {
   async function addVideo(): Promise<void> {
     const parsed = parseVideoLink(link)
     if (parsed.kind !== 'video') {
-      setVideoError('Paste a YouTube video link — playlists open in the Player tab.')
+      setVideoError('Paste a YouTube video link — playlists open in the Playlists tab.')
       return
     }
     if (!targetGroupId || !groups.some((group) => group.id === targetGroupId)) {

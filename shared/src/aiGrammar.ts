@@ -15,6 +15,8 @@ import { CEFR_LEVELS } from './constants'
 export const MAX_GRAMMAR_TOPIC_CHARS = 120
 /** Quiz cap: enough for practice, short enough to answer reliably. */
 export const MAX_GRAMMAR_QUIZ_QUESTIONS = 8
+/** Example cap, mirrored by the salvager: a larger answer cannot be saved. */
+export const MAX_GRAMMAR_EXAMPLES = 10
 
 export const GRAMMAR_QUIZ_KINDS = ['single-choice', 'gap-fill'] as const
 export type GrammarQuizKind = (typeof GRAMMAR_QUIZ_KINDS)[number]
@@ -74,7 +76,7 @@ export const aiGrammarResponseSchema = z.object({
   explanationSimple: z.string().min(1).max(2000),
   formation: z.array(z.string().min(1).max(300)).max(10).default([]),
   usage: z.array(z.string().min(1).max(300)).max(10).default([]),
-  examples: z.array(aiGrammarExampleSchema).min(2).max(10),
+  examples: z.array(aiGrammarExampleSchema).min(2).max(MAX_GRAMMAR_EXAMPLES),
   compare: z.array(aiGrammarCompareSchema).max(5).default([]),
   pitfalls: z.array(z.string().min(1).max(300)).max(8).default([]),
   quiz: z.array(aiGrammarQuizSchema).max(MAX_GRAMMAR_QUIZ_QUESTIONS).default([]),
@@ -151,7 +153,9 @@ export function salvageGrammar(raw: unknown): {
   }
 
   const examples: AiGrammarExample[] = []
-  for (const [index, entry] of (loose.data.examples ?? []).entries()) {
+  for (const [index, entry] of (loose.data.examples ?? [])
+    .slice(0, MAX_GRAMMAR_EXAMPLES)
+    .entries()) {
     const parsed = aiGrammarExampleSchema.safeParse(entry)
     if (parsed.success) {
       examples.push(parsed.data)

@@ -1,6 +1,9 @@
+import { ArrowDown } from '@phosphor-icons/react'
 import { useEffect, useRef, type MouseEvent } from 'react'
 import type { CaptionCue, SubtitleTap } from '@wortschatz/shared'
+import { useAppDispatch, useAppSelector } from '../../app/hooks'
 import { cueAtTime, cueContext, cueWindow } from '../../lib/captions'
+import { setSubtitleFollow } from '../settings/settingsSlice'
 import type { PersianResult } from './persian'
 import { SubtitleText } from './SubtitleText'
 
@@ -14,7 +17,7 @@ interface SubtitleViewProps {
   tap: SubtitleTap
   onLookup: (selection: string, sentence: string) => void
   onQueue: (surface: string, sentence: string) => void
-  onExplainPersian: (surface: string, sentence: string) => Promise<PersianResult>
+  onExplainPersian: (word: string, selection: string, sentence: string) => Promise<PersianResult>
   onSeek: (time: number) => void
   /** Key of the single open Persian bubble (null when none). Owned by the page. */
   openBubbleKey: string | null
@@ -27,12 +30,23 @@ interface SubtitleViewProps {
  * global selection toolbar explains dragged phrases with sentence context.
  */
 export function SubtitleView({ cues, time, mode, lines, tap, onLookup, onQueue, onExplainPersian, onSeek, openBubbleKey, onBubbleKeyChange }: SubtitleViewProps) {
+  const dispatch = useAppDispatch()
+  const follow = useAppSelector((state) => state.settings.subtitleFollow)
   const active = cueAtTime(cues, time)
   const currentRef = useRef<HTMLLIElement | null>(null)
 
   useEffect(() => {
-    if (mode === 'lines') currentRef.current?.scrollIntoView?.({ block: 'nearest' })
-  }, [active, mode])
+    if (mode === 'lines' && follow) currentRef.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [active, mode, follow])
+
+  /** The user took the scroll into their own hands: stop yanking them back. */
+  function pauseFollow(): void {
+    if (follow) dispatch(setSubtitleFollow(false))
+  }
+
+  function resumeFollow(): void {
+    dispatch(setSubtitleFollow(true))
+  }
 
   if (mode === 'overlay') {
     const cue = active === -1 ? null : cues[active]
@@ -46,6 +60,7 @@ export function SubtitleView({ cues, time, mode, lines, tap, onLookup, onQueue, 
           <SubtitleText
             text={cue.text}
             sentence={cueContext(cues, active)}
+            nextCue={cues[active + 1]?.text}
             tap={tap}
             onLookup={onLookup}
             onQueue={onQueue}
@@ -60,7 +75,26 @@ export function SubtitleView({ cues, time, mode, lines, tap, onLookup, onQueue, 
 
   const visible = cueWindow(cues, time, lines)
   return (
-    <ul data-selectable className="mt-3 space-y-2" aria-label="Subtitles">
+    <div className="mt-3">
+      {!follow && (
+        <div className="mb-2 flex justify-center">
+          <button
+            type="button"
+            className="btn btn-soft min-h-9 gap-1 px-3 text-sm"
+            onClick={resumeFollow}
+          >
+            <ArrowDown size={16} weight="bold" />
+            Current line
+          </button>
+        </div>
+      )}
+    <ul
+      data-selectable
+      className="space-y-2"
+      aria-label="Subtitles"
+      onWheel={pauseFollow}
+      onTouchMove={pauseFollow}
+    >
       {visible.map((index) => {
         const cue = cues[index]!
         const isActive = index === active
@@ -82,6 +116,7 @@ export function SubtitleView({ cues, time, mode, lines, tap, onLookup, onQueue, 
               <SubtitleText
                 text={cue.text}
                 sentence={cueContext(cues, index)}
+                nextCue={cues[index + 1]?.text}
                 tap={tap}
                 onLookup={onLookup}
                 onQueue={onQueue}
@@ -94,5 +129,6 @@ export function SubtitleView({ cues, time, mode, lines, tap, onLookup, onQueue, 
         )
       })}
     </ul>
+    </div>
   )
 }

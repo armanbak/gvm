@@ -71,6 +71,8 @@ export interface Settings {
   subtitleMode: SubtitleMode
   /** Subtitle lines shown below the video in lines mode (1-5). */
   subtitleLines: 1 | 2 | 3 | 4 | 5
+  /** Keep the subtitle list pinned to the line being spoken. */
+  subtitleFollow: boolean
   /** What tapping a subtitle word does. */
   subtitleTap: SubtitleTap
   /** Words the library loads per page; -1 loads everything at once. */
@@ -101,6 +103,7 @@ export const DEFAULT_SETTINGS: Settings = {
   explanationSentences: 2,
   subtitleMode: 'overlay',
   subtitleLines: 3,
+  subtitleFollow: true,
   subtitleTap: 'ask',
   wordsPerPage: 10,
   queueLimit: 20,
@@ -132,9 +135,13 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
     merged.wordsPerPage = DEFAULT_SETTINGS.wordsPerPage
   }
   // Batches larger than 5 no longer exist: long entries need small batches.
-  if (!Number.isFinite(raw.aiBatchSize) || (raw.aiBatchSize as number) > 5) {
-    merged.aiBatchSize = DEFAULT_SETTINGS.aiBatchSize
-  }
+  // Zero, negatives and fractions break the worker's slicing, so clamp them
+  // exactly like the settings slice does.
+  const batchSize = raw.aiBatchSize
+  merged.aiBatchSize =
+    typeof batchSize === 'number' && Number.isFinite(batchSize)
+      ? Math.min(5, Math.max(1, Math.round(batchSize)))
+      : DEFAULT_SETTINGS.aiBatchSize
   const temperature = raw.temperature
   merged.temperature =
     typeof temperature === 'number' && Number.isFinite(temperature)
@@ -164,6 +171,9 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
   }
   if (raw.subtitleTap !== 'persian' && raw.subtitleTap !== 'queue' && raw.subtitleTap !== 'ask') {
     merged.subtitleTap = DEFAULT_SETTINGS.subtitleTap
+  }
+  if (typeof raw.subtitleFollow !== 'boolean') {
+    merged.subtitleFollow = DEFAULT_SETTINGS.subtitleFollow
   }
   if (
     raw.subtitleLines !== 1 &&

@@ -129,6 +129,19 @@ describe('flexible validation', () => {
     expect(aiWordSchemaFor(true)).toBe(aiWordSchemaFlexible)
     expect(aiWordSchemaFor(false)).toBe(aiWordSchema)
   })
+
+  it('rejects a preposition without its case in the AI answer', () => {
+    // Without this the answer passes validation, then `aiWordToWord` throws
+    // while saving — the word can never be stored.
+    const halfPaired = { ...pluralLessNoun, meanings: [{ ...meaning, preposition: 'auf' }] }
+    expect(aiWordSchema.safeParse(halfPaired).success).toBe(false)
+    expect(aiWordSchemaFlexible.safeParse(halfPaired).success).toBe(false)
+    const paired = {
+      ...pluralLessNoun,
+      meanings: [{ ...meaning, preposition: 'auf', prepositionCase: 'dativ' }],
+    }
+    expect(aiWordSchemaFlexible.safeParse(paired).success).toBe(true)
+  })
 })
 
 describe('aiWordToWord blank details', () => {
@@ -315,5 +328,10 @@ describe('findMissingWords', () => {
   it('is count-aware for duplicate requests', () => {
     expect(findMissingWords(['Haus', 'Haus'], ['Haus'])).toEqual(['Haus'])
     expect(findMissingWords(['Haus', 'Haus'], ['Haus', 'Haus'])).toEqual([])
+  })
+
+  it('folds ß to ss so STRASSE reconciles with Straße', () => {
+    expect(normalizeGermanLemma('Straße')).toBe('strasse')
+    expect(findMissingWords(['Straße', 'gehen'], ['STRASSE'])).toEqual(['gehen'])
   })
 })

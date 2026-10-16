@@ -364,6 +364,40 @@ describe('runGemini', () => {
     }
   })
 
+  it('sends the Persian bubble on the fast path: deterministic, low thinking, tiny budget', async () => {
+    const fetchImpl = responder(
+      () =>
+        new Response(
+          JSON.stringify({
+            candidates: [
+              { content: { parts: [{ text: JSON.stringify({ persian: 'شروع کردن', persianNote: null }) }] } },
+            ],
+          }),
+        ),
+    )
+    const result = await runGemini(
+      options({
+        task: 'persian_only',
+        params: {
+          selection: 'anfangen',
+          context: 'Ich fange morgen an',
+          temperature: 0.9,
+          thinkingLevel: 'high',
+        },
+        fetchImpl,
+      }),
+    )
+    expect(result.ok).toBe(true)
+    const [, init] = fetchImpl.mock.calls[0]!
+    const body = JSON.parse(String(init.body)) as {
+      generationConfig: { temperature?: number; thinkingConfig?: { thinkingLevel?: string }; maxOutputTokens?: number }
+    }
+    // Library heat settings must not slow the instant bubble down.
+    expect(body.generationConfig.temperature).toBe(0)
+    expect(body.generationConfig.thinkingConfig).toMatchObject({ thinkingLevel: 'low' })
+    expect(body.generationConfig.maxOutputTokens).toBe(256)
+  })
+
   it('tries every key for meaning_for_selection before reporting quota', async () => {
     const quota = responder(() => new Response('quota exceeded', { status: 429 }))
     const result = await runGemini(

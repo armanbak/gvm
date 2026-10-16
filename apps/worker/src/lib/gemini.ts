@@ -34,6 +34,10 @@ const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models'
 const TIMEOUT_MS = 45_000
 /** Vision + structured review answers are bigger: they get their own budget. */
 const REVIEW_TIMEOUT_MS = 60_000
+/** Instant Persian bubble: tiny JSON answer, so fail fast and let the UI retry. */
+const PERSIAN_ONLY_TIMEOUT_MS = 25_000
+/** Instant Persian bubble: tiny output budget keeps latency low. */
+const PERSIAN_ONLY_MAX_OUTPUT_TOKENS = 256
 /** The wire schema caps answers at 20 words; extras are reported, not parsed. */
 const MAX_RESPONSE_WORDS = 20
 
@@ -175,15 +179,20 @@ async function attemptGemini(
   // Word tasks run cool and think a little: exact Persian choices need
   // determinism plus room for nuance. Review and grammar keep the model
   // defaults so examiner/tutor behaviour never shifts under a setting.
-  // The instant Persian bubble honors the same temperature/thinking settings.
+  // The instant Persian bubble always runs fast: deterministic, low thinking
+  // and a tiny output budget regardless of the library settings.
   const isWordTask = !isReview && !isGrammar
-  const temperature =
-    typeof options.params.temperature === 'number' && Number.isFinite(options.params.temperature)
+  const temperature = isPersianOnly
+    ? 0
+    : typeof options.params.temperature === 'number' && Number.isFinite(options.params.temperature)
       ? Math.min(1, Math.max(0, options.params.temperature))
       : 0.2
-  const thinkingLevel = options.params.thinkingLevel ?? 'medium'
+  const thinkingLevel = isPersianOnly ? 'low' : (options.params.thinkingLevel ?? 'medium')
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), isStructured ? REVIEW_TIMEOUT_MS : TIMEOUT_MS)
+  const timer = setTimeout(
+    () => controller.abort(),
+    isStructured ? REVIEW_TIMEOUT_MS : isPersianOnly ? PERSIAN_ONLY_TIMEOUT_MS : TIMEOUT_MS,
+  )
   const fetchImpl = options.fetchImpl ?? fetch
 
   let response: Response
@@ -208,6 +217,7 @@ async function attemptGemini(
           ...(isWordTask
             ? { temperature, thinkingConfig: { thinkingLevel } }
             : {}),
+          ...(isPersianOnly ? { maxOutputTokens: PERSIAN_ONLY_MAX_OUTPUT_TOKENS } : {}),
         },
       }),
       signal: controller.signal,

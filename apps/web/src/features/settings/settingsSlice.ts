@@ -96,6 +96,9 @@ const settingsSlice = createSlice({
     setSubtitleLines(state, action: PayloadAction<1 | 2 | 3 | 4 | 5>) {
       state.subtitleLines = action.payload
     },
+    setSubtitleFollow(state, action: PayloadAction<boolean>) {
+      state.subtitleFollow = action.payload
+    },
     setSubtitleTap(state, action: PayloadAction<SubtitleTap>) {
       state.subtitleTap = action.payload
     },
@@ -118,7 +121,7 @@ const settingsSlice = createSlice({
   },
 })
 
-export const { setTheme, setShowPersian, setDefaultModel, setAskForProofread, setLemmaForm, setFlexibleFields, setFabLocked, setShowQuickTheme, setShowQuickPersian, setShowQuickSignOut, setAiBatchSize, setTemperature, setThinkingLevel, setPromptVersion, setExamplesPerMeaning, setExampleLength, setExplanationSentences, setSubtitleMode, setSubtitleLines, setSubtitleTap, setWordsPerPage, setQueueLimit, setAutoFetchBatchSize, replaceSettings } =
+export const { setTheme, setShowPersian, setDefaultModel, setAskForProofread, setLemmaForm, setFlexibleFields, setFabLocked, setShowQuickTheme, setShowQuickPersian, setShowQuickSignOut, setAiBatchSize, setTemperature, setThinkingLevel, setPromptVersion, setExamplesPerMeaning, setExampleLength, setExplanationSentences, setSubtitleMode, setSubtitleLines, setSubtitleFollow, setSubtitleTap, setWordsPerPage, setQueueLimit, setAutoFetchBatchSize, replaceSettings } =
   settingsSlice.actions
 export const settingsReducer = settingsSlice.reducer
 
