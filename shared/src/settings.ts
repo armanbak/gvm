@@ -20,8 +20,8 @@ export type ExampleLength = 'short' | 'medium' | 'long'
 /** How video subtitles render: overlaid on the video or as lines below it. */
 export type SubtitleMode = 'overlay' | 'lines'
 
-/** What tapping a subtitle word does: instant Persian, queue only, or ask. */
-export type SubtitleTap = 'persian' | 'queue' | 'ask'
+/** What tapping a subtitle word does: instant Persian (+queue), Persian only, or queue only. */
+export type SubtitleTap = 'persian' | 'persian_only' | 'queue'
 
 /** Words the library loads per page. `-1` loads everything at once. */
 export const WORDS_PER_PAGE_OPTIONS = [10, 25, 50, 100, -1] as const
@@ -104,7 +104,7 @@ export const DEFAULT_SETTINGS: Settings = {
   subtitleMode: 'overlay',
   subtitleLines: 3,
   subtitleFollow: true,
-  subtitleTap: 'ask',
+  subtitleTap: 'queue',
   wordsPerPage: 10,
   queueLimit: 20,
   autoFetchBatchSize: 5,
@@ -169,7 +169,11 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
   if (raw.subtitleMode !== 'overlay' && raw.subtitleMode !== 'lines') {
     merged.subtitleMode = DEFAULT_SETTINGS.subtitleMode
   }
-  if (raw.subtitleTap !== 'persian' && raw.subtitleTap !== 'queue' && raw.subtitleTap !== 'ask') {
+  // The removed 'ask' choice migrates to 'queue'; anything else unknown falls back.
+  const tap = (raw as { subtitleTap?: unknown }).subtitleTap
+  if (tap === 'ask') {
+    merged.subtitleTap = 'queue'
+  } else if (tap !== 'persian' && tap !== 'persian_only' && tap !== 'queue') {
     merged.subtitleTap = DEFAULT_SETTINGS.subtitleTap
   }
   if (typeof raw.subtitleFollow !== 'boolean') {

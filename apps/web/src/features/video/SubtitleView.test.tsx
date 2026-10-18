@@ -26,7 +26,7 @@ function setup(mode: 'overlay' | 'lines' = 'lines', time = 5) {
         time={time}
         mode={mode}
         lines={2}
-        tap="ask"
+        tap="queue"
         onLookup={onLookup}
         onQueue={onQueue}
         onExplainPersian={onExplainPersian}
@@ -43,9 +43,9 @@ describe('SubtitleView', () => {
   it('shows the last lines below the video with older ones cut off', () => {
     setup('lines', 8)
 
-    expect(screen.getByRole('button', { name: 'Look up fange' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Look up Nacht' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Look up Hallo' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Queue fange' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Queue Nacht' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Queue Hallo' })).toBeNull()
   })
 
   it('seeks on bare cue taps but not on word taps', () => {
@@ -56,19 +56,41 @@ describe('SubtitleView', () => {
     expect(onSeek).toHaveBeenCalledWith(7.01)
   })
 
-  it('recombines a split verb before looking it up', async () => {
-    const { onLookup } = setup('lines', 5)
+  it('recombines a split verb before looking up its full meaning', async () => {
+    const onLookup = vi.fn()
+    function Wrapper() {
+      const [openBubbleKey, setOpenBubbleKey] = useState<string | null>(null)
+      const store = configureStore({ reducer: { settings: settingsReducer, videoQueue: queueReducer } })
+      return (
+        <Provider store={store}>
+          <SubtitleView
+            cues={CUES}
+            time={5}
+            mode="lines"
+            lines={2}
+            tap="persian_only"
+            onLookup={onLookup}
+            onQueue={() => {}}
+            onExplainPersian={async () => ({ persian: 'فردا', persianNote: null, error: null })}
+            onSeek={() => {}}
+            openBubbleKey={openBubbleKey}
+            onBubbleKeyChange={setOpenBubbleKey}
+          />
+        </Provider>
+      )
+    }
+    render(<Wrapper />)
 
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Look up fange' }), { key: 'Enter' })
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Meaning: anfangen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Show Persian meaning of fange' }))
+    expect(await screen.findByText('fange … an → anfangen')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Full meaning' }))
     expect(onLookup).toHaveBeenCalledWith('anfangen', 'Hallo Welt Ich fange morgen an Gute Nacht')
   })
 
-  it('queues the raw surface form', async () => {
+  it('queues the raw surface form', () => {
     const { onQueue } = setup('lines', 5)
 
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Look up fange' }), { key: 'Enter' })
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Add to queue' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Queue fange' }))
     expect(onQueue).toHaveBeenCalledWith('fange', 'Hallo Welt Ich fange morgen an Gute Nacht', {
       infinitive: 'anfangen',
       particle: 'an',
@@ -78,8 +100,8 @@ describe('SubtitleView', () => {
   it('overlays the single active cue on the video', () => {
     setup('overlay', 2)
 
-    expect(screen.getByRole('button', { name: 'Look up Hallo' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Look up Nacht' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Queue Hallo' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Queue Nacht' })).toBeNull()
   })
 
   it('renders nothing over gaps', () => {
@@ -91,7 +113,7 @@ describe('SubtitleView', () => {
           time={3.5}
           mode="overlay"
           lines={2}
-          tap="ask"
+          tap="queue"
           onLookup={() => {}}
           onQueue={() => {}}
           onExplainPersian={async () => ({ persian: null, persianNote: null, error: 'Nothing came back.' })}
@@ -321,7 +343,7 @@ describe('SubtitleView', () => {
             time={time}
             mode="lines"
             lines={2}
-            tap="ask"
+            tap="queue"
             onLookup={() => {}}
             onQueue={() => {}}
             onExplainPersian={async () => ({ persian: null, persianNote: null, error: null })}

@@ -2,16 +2,27 @@ import { lazy, Suspense } from 'react'
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom'
 import { AppShell } from './components/layout/AppShell'
 import { PageFallback } from './components/layout/PageFallback'
+import {
+  categoriesPageLoader,
+  importPageLoader,
+  labPageLoader,
+  learnPageLoader,
+  libraryPageLoader,
+  reviewPageLoader,
+  settingsPageLoader,
+  watchPageLoader,
+  wordEditorPageLoader,
+} from './pagePreload'
 
-const LibraryPage = lazy(() => import('./features/words/LibraryPage'))
-const LearnTabs = lazy(() => import('./features/learn/LearnTabs'))
-const LabPage = lazy(() => import('./features/lab/LabPage'))
-const ReviewPage = lazy(() => import('./features/review/ReviewPage'))
-const WordEditorPage = lazy(() => import('./features/words/WordEditorPage'))
-const CategoriesPage = lazy(() => import('./features/categories/CategoriesPage'))
-const SettingsPage = lazy(() => import('./features/settings/SettingsPage'))
-const ImportPage = lazy(() => import('./features/import/ImportPage'))
-const WatchPage = lazy(() => import('./features/video/WatchPage'))
+const LibraryPage = lazy(libraryPageLoader)
+const LearnTabs = lazy(learnPageLoader)
+const LabPage = lazy(labPageLoader)
+const ReviewPage = lazy(reviewPageLoader)
+const WordEditorPage = lazy(wordEditorPageLoader)
+const CategoriesPage = lazy(categoriesPageLoader)
+const SettingsPage = lazy(settingsPageLoader)
+const ImportPage = lazy(importPageLoader)
+const WatchPage = lazy(watchPageLoader)
 
 /** Route-level code splitting: every destination is its own chunk. */
 export const router = createBrowserRouter(

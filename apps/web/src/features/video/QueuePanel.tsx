@@ -23,7 +23,9 @@ import { persianErrorMessage } from './persian'
 import {
   linkCachedResults,
   loadCachedResults,
+  loadDismissedIds,
   persistCachedResults,
+  persistDismissedIds,
   removeCachedResults,
 } from './queueResults'
 import { clearQueue, dequeue, type QueueItem } from './queueSlice'
@@ -157,6 +159,12 @@ export function QueuePanel() {
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<{ done: number; total: number; wait: number | null } | null>(null)
   const [status, setStatus] = useState<string | null>(null)
+  /**
+   * Queue ids whose fetched meaning the user cleared on purpose. They stay
+   * queued for a later manual retry, but the auto-fetch skips them — without
+   * this, clearing a meaning would refetch it as soon as the batch refills.
+   */
+  const [dismissed, setDismissed] = useState<Set<string>>(() => loadDismissedIds())
   // Guards the auto-fetch effect against double-firing before `busy` flips.
   const autoFetchingRef = useRef(false)
   const abortRef = useRef<AbortController | null>(null)
@@ -188,6 +196,14 @@ export function QueuePanel() {
       setInvalidItems(remaining)
       setInvalid([])
     }
+    // Cleared ids of removed words carry no meaning anymore: forget them so
+    // a re-queued word with a fresh id is never confused with an old one.
+    setDismissed((previous) => {
+      const next = new Set([...previous].filter((id) => ids.has(id)))
+      if (next.size === previous.size) return previous
+      persistDismissedIds(next)
+      return next
+    })
   }, [queue, invalidItems])
 
   function selectionFor(item: QueueItem): string {
@@ -205,6 +221,45 @@ export function QueuePanel() {
   function splitLabelForQueue(item: QueueItem): string | null {
     if (item.infinitive && item.particle) return `${item.surface} … ${item.particle} → ${item.infinitive}`
     return separableSplitLabel(item.surface, item.sentence)
+  }
+
+  /** Remember cleared ids so the auto-fetch does not immediately re-add them. */
+  function markDismissed(ids: string[]): void {
+    if (ids.length === 0) return
+    setDismissed((previous) => {
+      const next = new Set(previous)
+      for (const id of ids) next.add(id)
+      persistDismissedIds(next)
+      return next
+    })
+  }
+
+  /** Drops one fetched meaning; the word stays queued for a manual retry. */
+  function dismissResult(id: string): void {
+    setResults((previous) => previous.filter((entry) => entry.item.id !== id))
+    markDismissed([id])
+  }
+
+  /** Drops every fetched meaning; queued words stay for a manual retry. */
+  function clearResults(): void {
+    setResults((previous) => {
+      markDismissed(previous.map((entry) => entry.item.id))
+      return []
+    })
+  }
+
+  /** Drops one miss so it no longer blocks the queue; manual retry still works. */
+  function dismissFailure(id: string): void {
+    setFailures((previous) => previous.filter((failure) => failure.item.id !== id))
+    markDismissed([id])
+  }
+
+  /** Drops every miss at once. */
+  function clearFailures(): void {
+    setFailures((previous) => {
+      markDismissed(previous.map((failure) => failure.item.id))
+      return []
+    })
   }
 
   async function explain(item: QueueItem): Promise<void> {
@@ -234,6 +289,14 @@ export function QueuePanel() {
       batchSize: number = batchSizeSetting,
     ): Promise<{ found: number; missed: number }> => {
       if (busy || items.length === 0) return { found: 0, missed: 0 }
+      // An explicit lookup owns these words again: cleared ids retry for real.
+      const retried = new Set(items.map((item) => item.id))
+      setDismissed((previous) => {
+        if ([...retried].every((id) => !previous.has(id))) return previous
+        const next = new Set([...previous].filter((id) => !retried.has(id)))
+        persistDismissedIds(next)
+        return next
+      })
       setBusy(true)
       setStatus(null)
       const controller = new AbortController()
@@ -309,6 +372,8 @@ export function QueuePanel() {
       ...failures.map((failure) => failure.item.id),
       // Validation rejects wait for the manual one-by-one retry, like failures.
       ...invalidItems.map((item) => item.id),
+      // Manually cleared meanings stay cleared until an explicit retry.
+      ...dismissed,
     ])
     const pending = queue.filter((item) => !seen.has(item.id))
     if (pending.length < autoFetchBatchSize) return
@@ -316,7 +381,7 @@ export function QueuePanel() {
     void lookUpItems(pending.slice(0, autoFetchBatchSize), true).finally(() => {
       autoFetchingRef.current = false
     })
-  }, [busy, queue, results, failures, invalidItems, autoFetchBatchSize, lookUpItems])
+  }, [busy, queue, results, failures, invalidItems, dismissed, autoFetchBatchSize, lookUpItems])
 
   async function lookUpAll(): Promise<void> {
     await lookUpItems(queue)
@@ -492,7 +557,29 @@ export function QueuePanel() {
 
       {results.length > 0 && (
         <div className="mt-4 border-t border-border pt-4">
-          <AiResults words={results.map((r) => r.word)} selectable={false} selected={0} onSelect={() => {}} />
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-md font-bold">
+              {results.length === 1 ? '1 meaning' : `${results.length} meanings`}
+            </h3>
+            <button
+              type="button"
+              className="btn btn-ghost min-h-9 px-2 text-sm"
+              onClick={clearResults}
+            >
+              Clear meanings
+            </button>
+          </div>
+          <AiResults
+            words={results.map((r) => r.word)}
+            selectable={false}
+            selected={0}
+            onSelect={() => {}}
+            onRemove={(index) => {
+              const entry = results[index]
+              if (entry) dismissResult(entry.item.id)
+            }}
+            removeLabel={(word) => `Discard meaning for ${word.lemma}`}
+          />
           <button
             type="button"
             className="btn btn-primary mt-3 w-full"
@@ -507,16 +594,35 @@ export function QueuePanel() {
 
       {failures.length > 0 && (
         <div className="mt-4 border-t border-border pt-4" aria-label="Failed lookups">
-          <h3 className="text-md font-bold">
-            {failures.length === 1 ? '1 word missed' : `${failures.length} words missed`}
-          </h3>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-md font-bold">
+              {failures.length === 1 ? '1 word missed' : `${failures.length} words missed`}
+            </h3>
+            <button
+              type="button"
+              className="btn btn-ghost min-h-9 px-2 text-sm"
+              onClick={clearFailures}
+            >
+              Clear misses
+            </button>
+          </div>
           <ul className="mt-2 space-y-2">
             {failures.map((failure) => (
               <li
                 key={failure.item.id}
                 className="rounded-control border border-border px-3 py-2 text-sm"
               >
-                <span className="font-semibold">{failure.item.surface}</span>
+                <span className="flex items-start justify-between gap-2">
+                  <span className="font-semibold">{failure.item.surface}</span>
+                  <button
+                    type="button"
+                    className="icon-btn h-9 w-9 shrink-0"
+                    aria-label={`Discard miss for ${failure.item.surface}`}
+                    onClick={() => dismissFailure(failure.item.id)}
+                  >
+                    <X size={18} />
+                  </button>
+                </span>
                 <span className="mt-0.5 block text-muted">{failure.message}</span>
               </li>
             ))}

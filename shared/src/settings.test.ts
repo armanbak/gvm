@@ -94,10 +94,15 @@ describe('normalizeSettings', () => {
   })
 
   it('defaults subtitle taps and falls back for unknown values', () => {
-    expect(normalizeSettings({}).subtitleTap).toBe('ask')
+    expect(normalizeSettings({}).subtitleTap).toBe('queue')
     expect(normalizeSettings({ subtitleTap: 'persian' }).subtitleTap).toBe('persian')
+    expect(normalizeSettings({ subtitleTap: 'persian_only' }).subtitleTap).toBe('persian_only')
     expect(normalizeSettings({ subtitleTap: 'queue' }).subtitleTap).toBe('queue')
-    expect(normalizeSettings({ subtitleTap: 'tap' as never }).subtitleTap).toBe('ask')
+    expect(normalizeSettings({ subtitleTap: 'tap' as never }).subtitleTap).toBe('queue')
+  })
+
+  it('migrates the removed ask tap to queue only', () => {
+    expect(normalizeSettings({ subtitleTap: 'ask' as never }).subtitleTap).toBe('queue')
   })
 
   it('defaults entry lengths and falls back for unknown values', () => {

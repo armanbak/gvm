@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import * as Menu from '@radix-ui/react-dropdown-menu'
-import { ListPlus, Sparkle, X } from '@phosphor-icons/react'
+import { X } from '@phosphor-icons/react'
 import { detectSeparableVerb, separableSplitLabel, type SubtitleTap } from '@wortschatz/shared'
 import { useAppSelector } from '../../app/hooks'
 import { Spinner } from '../../components/ui/Spinner'
@@ -47,7 +46,7 @@ interface SubtitleTextProps {
   sentence: string
   /** Next cue's text: verb and particle often split across the line break. */
   nextCue?: string
-  /** What a tap does: instant Persian bubble, queue only, or ask menu. */
+  /** What a tap does: instant Persian bubble (+queue), Persian only, or queue only. */
   tap: SubtitleTap
   onLookup: (selection: string, sentence: string) => void
   onQueue: (surface: string, sentence: string, separable?: TappedSeparable | null) => void
@@ -61,9 +60,6 @@ interface SubtitleTextProps {
   openBubbleKey: string | null
   onBubbleKeyChange: (key: string | null) => void
 }
-
-const ITEM =
-  'flex cursor-pointer select-none items-center gap-2 rounded-[9px] px-3 py-2 text-sm font-medium outline-none data-[highlighted]:bg-surface-2'
 
 interface Bubble {
   word: string
@@ -180,7 +176,7 @@ export function SubtitleText({ text, sentence, nextCue, tap, onLookup, onQueue, 
 
   /** Hover/focus prefetch: an answer a later tap reuses, so the bubble opens instantly. */
   function prefetchWord(word: string): void {
-    if (tap !== 'persian') return
+    if (tap !== 'persian' && tap !== 'persian_only') return
     const hit = queuedPersian.find(
       (item) => item.surface.toLowerCase() === word.toLowerCase(),
     )
@@ -209,8 +205,9 @@ export function SubtitleText({ text, sentence, nextCue, tap, onLookup, onQueue, 
       onQueue(word, sentence, tappedSeparable(word))
       return
     }
-    if (tap === 'persian') {
-      onQueue(word, sentence, tappedSeparable(word))
+    if (tap === 'persian' || tap === 'persian_only') {
+      // 'persian' also queues for the full entry; 'persian_only' just shows the bubble.
+      if (tap === 'persian') onQueue(word, sentence, tappedSeparable(word))
       const selection = recombined(word)
       const hit = queuedPersian.find(
         (item) => item.surface.toLowerCase() === word.toLowerCase(),
@@ -228,48 +225,12 @@ export function SubtitleText({ text, sentence, nextCue, tap, onLookup, onQueue, 
   }
 
   function wordButton(token: WordToken) {
-    if (tap === 'ask') {
-      const selection = recombined(token.word)
-      const split = selection !== token.word
-      return (
-        <Menu.Root>
-          <Menu.Trigger asChild>
-            <button
-              type="button"
-              className="rounded px-0.5 font-medium underline decoration-dotted decoration-muted underline-offset-4 hover:bg-surface-2 hover:no-underline"
-              aria-label={`Look up ${token.word}`}
-            >
-              {token.word}
-            </button>
-          </Menu.Trigger>
-          <Menu.Portal>
-            <Menu.Content
-              sideOffset={6}
-              align="start"
-              className="z-50 min-w-48 rounded-card border border-border bg-surface p-1 shadow-card"
-            >
-              <Menu.Item
-                className={ITEM}
-                onSelect={() => onLookup(selection, sentence)}
-              >
-                <Sparkle size={16} weight="bold" />
-                {split ? `Meaning: ${selection}` : 'Meaning'}
-              </Menu.Item>
-              <Menu.Item className={ITEM} onSelect={() => onQueue(token.word, sentence, tappedSeparable(token.word))}>
-                <ListPlus size={16} weight="bold" />
-                Add to queue
-              </Menu.Item>
-            </Menu.Content>
-          </Menu.Portal>
-        </Menu.Root>
-      )
-    }
-    const prefetchable = tap === 'persian'
+    const prefetchable = tap === 'persian' || tap === 'persian_only'
     return (
       <button
         type="button"
         className="rounded px-0.5 font-medium underline decoration-dotted decoration-muted underline-offset-4 hover:bg-surface-2 hover:no-underline"
-        aria-label={tap === 'persian' ? `Show Persian meaning of ${token.word}` : `Queue ${token.word}`}
+        aria-label={prefetchable ? `Show Persian meaning of ${token.word}` : `Queue ${token.word}`}
         onClick={() => tapWord(token.word)}
         onMouseEnter={prefetchable ? () => schedulePrefetch(token.word) : undefined}
         onMouseLeave={prefetchable ? cancelPrefetch : undefined}
@@ -339,7 +300,9 @@ export function SubtitleText({ text, sentence, nextCue, tap, onLookup, onQueue, 
               </button>
             </>
           )}
-          <span className="mt-1 block text-xs text-muted">Queued for the full entry.</span>
+          {tap === 'persian' && (
+            <span className="mt-1 block text-xs text-muted">Queued for the full entry.</span>
+          )}
           <button
             type="button"
             className="btn btn-ghost mt-2 min-h-9 w-full px-2 text-sm"

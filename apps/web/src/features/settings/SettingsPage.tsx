@@ -96,9 +96,9 @@ const SUBTITLE_LINES_OPTIONS = [
 ]
 
 const SUBTITLE_TAP_OPTIONS: { value: SubtitleTap; label: string }[] = [
-  { value: 'persian', label: 'Instant Persian' },
+  { value: 'persian', label: 'Persian + queue' },
+  { value: 'persian_only', label: 'Persian only' },
   { value: 'queue', label: 'Queue only' },
-  { value: 'ask', label: 'Ask me' },
 ]
 
 const QUEUE_LIMIT_OPTIONS = [

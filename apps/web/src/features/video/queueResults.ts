@@ -81,3 +81,34 @@ export function removeCachedResults(ids: Set<string> | string[]): void {
   if (gone.size === 0) return
   persistCachedResults(loadCachedResults().filter((entry) => !gone.has(entry.item.id)))
 }
+
+const DISMISSED_KEY = 'wortschatz.videoDismissed.v1'
+/** Exported for tests: ids whose fetched meaning was manually cleared. */
+export const DISMISSED_STORAGE_KEY = DISMISSED_KEY
+
+/**
+ * Words whose fetched meaning the user cleared on purpose. They stay queued
+ * for a later manual retry, but the auto-fetch must not immediately re-add
+ * them — otherwise "clear" could never stick.
+ */
+export function loadDismissedIds(): Set<string> {
+  try {
+    const raw = localStorage.getItem(DISMISSED_KEY)
+    if (!raw) return new Set()
+    const parsed = JSON.parse(raw) as unknown
+    if (!Array.isArray(parsed)) return new Set()
+    return new Set(parsed.filter((id): id is string => typeof id === 'string'))
+  } catch {
+    return new Set()
+  }
+}
+
+/** Persists manually-cleared ids so they survive a reload. */
+export function persistDismissedIds(ids: Set<string> | string[]): void {
+  try {
+    const list = Array.isArray(ids) ? ids : [...ids]
+    localStorage.setItem(DISMISSED_KEY, JSON.stringify(list.slice(0, MAX_QUEUE_ITEMS)))
+  } catch {
+    /* private mode or quota: auto-fetch may simply refetch after a refresh */
+  }
+}

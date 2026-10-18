@@ -221,8 +221,7 @@ describe('WatchPage', () => {
     })
 
     // Uploads render lines below the player; tapping queues the word.
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Look up Hallo' }), { key: 'Enter' })
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Add to queue' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Queue Hallo' }))
     expect(store.getState().videoQueue.map((entry) => entry.surface)).toEqual(['Hallo'])
     expect(await screen.findByText('Queue')).toBeInTheDocument()
   })
@@ -292,9 +291,9 @@ describe('WatchPage', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Load video' }))
 
-    expect(await screen.findByRole('button', { name: 'Look up Eins' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Look up Drei' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Look up Vier' })).toBeNull()
+    expect(await screen.findByRole('button', { name: 'Queue Eins' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Queue Drei' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Queue Vier' })).toBeNull()
   })
 
   it('follows the player-reported time instead of its own clock', async () => {
@@ -353,27 +352,27 @@ describe('WatchPage', () => {
       })
       fireEvent.click(screen.getByRole('button', { name: 'Load video' }))
       fireEvent.click(await screen.findByRole('button', { name: 'Load the YouTube player' }))
-      expect(await screen.findByRole('button', { name: 'Look up Eins' })).toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Look up Vier' })).toBeNull()
+      expect(await screen.findByRole('button', { name: 'Queue Eins' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Queue Vier' })).toBeNull()
 
       // Player advances to 31.5s: the poll picks it up, no wall-clock wait.
       await act(async () => {
         current.value = 31.5
         await new Promise((resolve) => setTimeout(resolve, 300))
       })
-      expect(await screen.findByRole('button', { name: 'Look up Vier' })).toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Look up Eins' })).toBeNull()
+      expect(await screen.findByRole('button', { name: 'Queue Vier' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Queue Eins' })).toBeNull()
 
       // Pausing freezes the clock: subtitles stay put while time passes.
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 300))
       })
-      expect(screen.getByRole('button', { name: 'Look up Vier' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Queue Vier' })).toBeInTheDocument()
 
       // Cue taps seek through the player API, not a frame reload.
-      fireEvent.click(screen.getByRole('button', { name: 'Look up Drei' }).closest('li')!)
+      fireEvent.click(screen.getByRole('button', { name: 'Queue Drei' }).closest('li')!)
       await waitFor(() => expect(seekTo).toHaveBeenCalledWith(21.01, true))
-      expect(await screen.findByRole('button', { name: 'Look up Drei' })).toBeInTheDocument()
+      expect(await screen.findByRole('button', { name: 'Queue Drei' })).toBeInTheDocument()
     } finally {
       delete window.YT
     }

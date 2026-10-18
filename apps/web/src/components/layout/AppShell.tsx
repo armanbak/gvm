@@ -1,8 +1,11 @@
+import { useEffect } from 'react'
 import { Outlet, ScrollRestoration } from 'react-router-dom'
 import { SelectionToolbar } from '../../features/selection/SelectionToolbar'
 import { useTheme } from '../../hooks/useTheme'
+import { prefetchIdlePages } from '../../pagePreload'
 import { QuickAccessMenu } from '../ui/QuickAccessMenu'
 import { BottomNav } from './BottomNav'
+import { RouteProgress } from './NavProgress'
 import { Sidebar } from './Sidebar'
 
 /**
@@ -12,8 +15,12 @@ import { Sidebar } from './Sidebar'
  */
 export function AppShell() {
   useTheme()
+  // Warm the remaining page chunks once the browser is idle so first taps land
+  // on already-loaded destinations.
+  useEffect(prefetchIdlePages, [])
   return (
     <div className="app-root min-h-dvh bg-bg text-text">
+      <RouteProgress />
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-control focus:border focus:border-border focus:bg-surface focus:px-4 focus:py-2 focus:shadow-card"

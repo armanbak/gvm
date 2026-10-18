@@ -1,8 +1,11 @@
 import { describe, expect, it, beforeEach } from 'vitest'
 import {
+  DISMISSED_STORAGE_KEY,
   linkCachedResults,
   loadCachedResults,
+  loadDismissedIds,
   persistCachedResults,
+  persistDismissedIds,
   removeCachedResults,
   RESULTS_STORAGE_KEY,
   type CachedLookup,
@@ -102,5 +105,15 @@ describe('queueResults cache', () => {
     expect(loadCachedResults().map((e) => e.item.id)).toEqual(['q2'])
     removeCachedResults([])
     expect(loadCachedResults().map((e) => e.item.id)).toEqual(['q2'])
+  })
+
+  it('round-trips manually cleared ids and survives garbage', () => {
+    expect(loadDismissedIds()).toEqual(new Set())
+    persistDismissedIds(new Set(['q1', 'q2']))
+    expect(loadDismissedIds()).toEqual(new Set(['q1', 'q2']))
+    localStorage.setItem(DISMISSED_STORAGE_KEY, 'not json{')
+    expect(loadDismissedIds()).toEqual(new Set())
+    localStorage.setItem(DISMISSED_STORAGE_KEY, JSON.stringify({ nope: true }))
+    expect(loadDismissedIds()).toEqual(new Set())
   })
 })

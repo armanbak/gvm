@@ -1,4 +1,4 @@
-import { WarningCircle } from '@phosphor-icons/react'
+import { WarningCircle, X } from '@phosphor-icons/react'
 import { WORD_TYPE_LABELS, type AiWord } from '@wortschatz/shared'
 import { articleClass, displayLemma } from '../../lib/article'
 import { aiMeanings, MeaningsList } from '../words/MeaningsList'
@@ -9,10 +9,14 @@ interface AiResultsProps {
   selectable: boolean
   selected: number
   onSelect: (index: number) => void
+  /** When set, each card gets a dismiss button (e.g. clearing a fetched meaning). */
+  onRemove?: (index: number) => void
+  /** Accessible name factory for the dismiss button; defaults per lemma. */
+  removeLabel?: (word: AiWord, index: number) => string
 }
 
 /** One generated entry: what it is, what it means, and anything to double-check. */
-export function AiResults({ words, selectable, selected, onSelect }: AiResultsProps) {
+export function AiResults({ words, selectable, selected, onSelect, onRemove, removeLabel }: AiResultsProps) {
   return (
     <ul className="mt-4 space-y-3" role={selectable ? 'radiogroup' : 'list'} data-selectable>
       {words.map((word, index) => {
@@ -45,6 +49,18 @@ export function AiResults({ words, selectable, selected, onSelect }: AiResultsPr
         if (!selectable) {
           return (
             <li key={`${word.lemma}-${index}`} className="card">
+              {onRemove && (
+                <div className="mb-1 flex justify-end">
+                  <button
+                    type="button"
+                    className="icon-btn h-9 w-9"
+                    aria-label={removeLabel ? removeLabel(word, index) : `Discard meaning for ${word.lemma}`}
+                    onClick={() => onRemove(index)}
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+              )}
               {card}
             </li>
           )

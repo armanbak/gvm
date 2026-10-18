@@ -67,6 +67,44 @@
     }
   }
 
+  /* Indeterminate route-transition bar: feedback while a lazy page chunk
+     loads, so a tap never looks dead. Static under reduced motion. */
+  .nav-progress {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 60;
+    height: 3px;
+    background: transparent;
+    pointer-events: none;
+  }
+
+  .nav-progress-bar {
+    display: block;
+    height: 100%;
+    width: 30%;
+    border-radius: 0 3px 3px 0;
+    background: var(--accent-strong);
+    animation: nav-progress-slide 1s ease-in-out infinite;
+  }
+
+  @keyframes nav-progress-slide {
+    from {
+      margin-left: -30%;
+    }
+    to {
+      margin-left: 100%;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .nav-progress-bar {
+      animation: none;
+      width: 100%;
+    }
+  }
+
   /* A chip strip scrolls sideways without ever showing a bar. */
   .no-scrollbar {
     -ms-overflow-style: none;

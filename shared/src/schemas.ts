@@ -244,7 +244,10 @@ export const settingsSchema = z.object({
   subtitleMode: z.enum(['overlay', 'lines']).default('overlay'),
   subtitleLines: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).default(3),
   subtitleFollow: z.boolean().default(true),
-  subtitleTap: z.enum(['persian', 'queue', 'ask']).default('ask'),
+  // Legacy 'ask' taps migrate to 'queue' so old DB rows and clients keep validating.
+  subtitleTap: z
+    .preprocess((v) => (v === 'ask' ? 'queue' : v), z.enum(['persian', 'persian_only', 'queue']))
+    .default('queue'),
   wordsPerPage: z.union([
     z.literal(10),
     z.literal(25),

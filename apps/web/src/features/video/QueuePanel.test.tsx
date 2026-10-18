@@ -256,4 +256,104 @@ describe('QueuePanel auto-fetch', () => {
     })
     expect(aiCalls).toHaveLength(0)
   })
+
+  it('discards one fetched meaning while keeping its word queued', async () => {
+    const items = [item('Haus', 1), item('Baum', 2)]
+    localStorage.setItem(
+      RESULTS_STORAGE_KEY,
+      JSON.stringify(items.map((entry) => ({ item: entry, word: { ...AI_WORD, lemma: entry.surface } }))),
+    )
+    renderPanel(items, { autoFetchBatchSize: 10 })
+    expect(await screen.findByRole('button', { name: 'Save 2 words' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Discard meaning for Haus' }))
+    expect(await screen.findByRole('button', { name: 'Save 1 word' })).toBeInTheDocument()
+    // Both words stay queued for a manual retry.
+    expect(screen.getByRole('button', { name: 'Remove Haus from the queue' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Remove Baum from the queue' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Look up all 2' })).toBeInTheDocument()
+    await waitFor(() => {
+      const stored = JSON.parse(localStorage.getItem(RESULTS_STORAGE_KEY) ?? '[]') as { item: { id: string } }[]
+      expect(stored.map((entry) => entry.item.id)).toEqual(['q2'])
+    })
+    // Clearing must stick: the auto-fetch skips the discarded word.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    })
+    expect(aiCalls).toHaveLength(0)
+  })
+
+  it('clears every fetched meaning at once without touching the queue', async () => {
+    const items = [item('Haus', 1), item('Baum', 2)]
+    localStorage.setItem(
+      RESULTS_STORAGE_KEY,
+      JSON.stringify(items.map((entry) => ({ item: entry, word: { ...AI_WORD, lemma: entry.surface } }))),
+    )
+    renderPanel(items, { autoFetchBatchSize: 10 })
+    expect(await screen.findByRole('button', { name: 'Save 2 words' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear meanings' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: /Save \d+ words?/ })).toBeNull()
+    })
+    expect(screen.getByText('Haus')).toBeInTheDocument()
+    expect(screen.getByText('Baum')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(localStorage.getItem(RESULTS_STORAGE_KEY)).toBe('[]')
+    })
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    })
+    expect(aiCalls).toHaveLength(0)
+  })
+
+  it('retries a cleared meaning through an explicit lookup', async () => {
+    const items = [item('Haus', 1), item('Baum', 2)]
+    localStorage.setItem(
+      RESULTS_STORAGE_KEY,
+      JSON.stringify(items.map((entry) => ({ item: entry, word: { ...AI_WORD, lemma: entry.surface } }))),
+    )
+    renderPanel(items, { autoFetchBatchSize: 10 })
+    expect(await screen.findByRole('button', { name: 'Save 2 words' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear meanings' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: /Save \d+ words?/ })).toBeNull()
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Look up all 2' }))
+    expect(await screen.findByRole('button', { name: 'Save 2 words' })).toBeInTheDocument()
+    expect(aiCalls).toHaveLength(1)
+  })
+
+  it('discards a missed lookup without losing the queued word', async () => {
+    fetchMock.mockImplementation(async (input, init) => {
+      const request = input instanceof Request ? input : new Request(String(input), init)
+      const url = requestUrl(input)
+      const method = init?.method ?? request.method
+      if (url.includes('/api/ai') && method === 'POST') {
+        aiCalls.push(url)
+        return jsonResponse({ error: 'busy' }, 502)
+      }
+      return jsonResponse({})
+    })
+    renderPanel([item('Haus', 1), item('Baum', 2), item('Wasser', 3)], {
+      autoFetchBatchSize: 3,
+    })
+    expect(await screen.findByText('3 words missed')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Discard miss for Haus' }))
+    expect(await screen.findByText('2 words missed')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Remove Haus from the queue' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear misses' }))
+    await waitFor(() => {
+      expect(screen.queryByText(/words? missed/)).toBeNull()
+    })
+    const callsAfterClear = aiCalls.length
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    })
+    expect(aiCalls).toHaveLength(callsAfterClear)
+  })
 })

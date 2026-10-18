@@ -274,7 +274,7 @@ describe('SettingsPage', () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })
 
-    fireEvent.click(screen.getByRole('radio', { name: 'Instant Persian' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Persian + queue' }))
 
     await waitFor(async () => {
       const saves = (await mutations()).filter((call) => call.method === 'PUT')
