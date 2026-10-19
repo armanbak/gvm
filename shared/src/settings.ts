@@ -23,6 +23,10 @@ export type SubtitleMode = 'overlay' | 'lines'
 /** What tapping a subtitle word does: instant Persian (+queue), Persian only, or queue only. */
 export type SubtitleTap = 'persian' | 'persian_only' | 'queue'
 
+/** Colors a reader highlight can use. Kept as keys so each theme can tune its own shade. */
+export const HIGHLIGHT_COLORS = ['yellow', 'green', 'blue', 'pink', 'purple', 'teal'] as const
+export type HighlightColor = (typeof HIGHLIGHT_COLORS)[number]
+
 /** Words the library loads per page. `-1` loads everything at once. */
 export const WORDS_PER_PAGE_OPTIONS = [10, 25, 50, 100, -1] as const
 export type WordsPerPage = (typeof WORDS_PER_PAGE_OPTIONS)[number]
@@ -34,6 +38,8 @@ export type QueueLimit = (typeof QUEUE_LIMIT_OPTIONS)[number]
 export interface Settings {
   theme: ThemeChoice
   showPersian: boolean
+  /** Color used for saved reader highlights. */
+  highlightColor: HighlightColor
   defaultModel: string
   askForProofread: boolean
   /** How the AI should shape the lemmas it returns: as typed, verbs as infinitive, or everything as base form. */
@@ -86,6 +92,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
   showPersian: true,
+  highlightColor: 'yellow',
   defaultModel: 'gemini-3.8-flash',
   askForProofread: false,
   lemmaForm: 'input',
@@ -129,6 +136,9 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
   ) {
     merged.lemmaForm = 'infinitive'
   }
+  if (!HIGHLIGHT_COLORS.includes(raw.highlightColor as HighlightColor)) {
+    merged.highlightColor = DEFAULT_SETTINGS.highlightColor
+  }
   // Old browsers and DB rows that never heard of the page size keep working.
   const perPage = raw.wordsPerPage
   if (perPage !== 10 && perPage !== 25 && perPage !== 50 && perPage !== 100 && perPage !== -1) {
@@ -147,16 +157,28 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
     typeof temperature === 'number' && Number.isFinite(temperature)
       ? Math.min(1, Math.max(0, Math.round(temperature * 100) / 100))
       : DEFAULT_SETTINGS.temperature
-  if (raw.thinkingLevel !== 'low' && raw.thinkingLevel !== 'medium' && raw.thinkingLevel !== 'high') {
+  if (
+    raw.thinkingLevel !== 'low' &&
+    raw.thinkingLevel !== 'medium' &&
+    raw.thinkingLevel !== 'high'
+  ) {
     merged.thinkingLevel = DEFAULT_SETTINGS.thinkingLevel
   }
   if (raw.promptVersion !== 'classic' && raw.promptVersion !== 'detailed') {
     merged.promptVersion = DEFAULT_SETTINGS.promptVersion
   }
-  if (raw.examplesPerMeaning !== 2 && raw.examplesPerMeaning !== 3 && raw.examplesPerMeaning !== 4) {
+  if (
+    raw.examplesPerMeaning !== 2 &&
+    raw.examplesPerMeaning !== 3 &&
+    raw.examplesPerMeaning !== 4
+  ) {
     merged.examplesPerMeaning = DEFAULT_SETTINGS.examplesPerMeaning
   }
-  if (raw.exampleLength !== 'short' && raw.exampleLength !== 'medium' && raw.exampleLength !== 'long') {
+  if (
+    raw.exampleLength !== 'short' &&
+    raw.exampleLength !== 'medium' &&
+    raw.exampleLength !== 'long'
+  ) {
     merged.exampleLength = DEFAULT_SETTINGS.exampleLength
   }
   if (
@@ -188,10 +210,19 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
   ) {
     merged.subtitleLines = DEFAULT_SETTINGS.subtitleLines
   }
-  if (raw.queueLimit !== 20 && raw.queueLimit !== 50 && raw.queueLimit !== 100 && raw.queueLimit !== 200) {
+  if (
+    raw.queueLimit !== 20 &&
+    raw.queueLimit !== 50 &&
+    raw.queueLimit !== 100 &&
+    raw.queueLimit !== 200
+  ) {
     merged.queueLimit = DEFAULT_SETTINGS.queueLimit
   }
-  if (raw.autoFetchBatchSize !== 3 && raw.autoFetchBatchSize !== 5 && raw.autoFetchBatchSize !== 10) {
+  if (
+    raw.autoFetchBatchSize !== 3 &&
+    raw.autoFetchBatchSize !== 5 &&
+    raw.autoFetchBatchSize !== 10
+  ) {
     merged.autoFetchBatchSize = DEFAULT_SETTINGS.autoFetchBatchSize
   }
   return merged

@@ -30,6 +30,7 @@ export function FlashCard({ word, flipped, showPersian, onFlip, onToggleStar }: 
             transition={{ duration: 0.22, ease: 'easeOut' }}
             className={`${FACE} cursor-pointer text-left`}
             data-selectable
+            data-highlight-key={`flash:${word.id}:back`}
             onClick={(event) => {
               if (!window.getSelection()?.isCollapsed) return
               const target = event.target as HTMLElement
@@ -97,7 +98,11 @@ export function FlashCard({ word, flipped, showPersian, onFlip, onToggleStar }: 
               />
             </span>
 
-            <div className="mx-auto max-w-full px-10 text-center" data-selectable>
+            <div
+              className="mx-auto max-w-full px-10 text-center"
+              data-selectable
+              data-highlight-key={`flash:${word.id}:front`}
+            >
               <p className="flex flex-wrap items-baseline justify-center gap-2">
                 {article && (
                   <span className={`text-2xl font-bold ${articleClass(article)}`}>{article}</span>

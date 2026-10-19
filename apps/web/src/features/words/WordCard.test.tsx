@@ -58,7 +58,7 @@ function setup(
   const onSetMain = vi.fn()
   const word =
     options.word ??
-    nounWord({ lemma: 'Tasche', details: { article: 'die', plural: 'Taschen', genitive: null } })
+    nounWord({ lemma: 'Tasche', details: { article: 'die', plural: 'Taschen' } })
 
   render(
     <MemoryRouter initialEntries={['/library']}>
@@ -125,7 +125,7 @@ describe('WordCard', () => {
     setup({
       word: nounWord({
         lemma: 'Haus',
-        details: { article: 'das', plural: 'Häuser', genitive: null },
+        details: { article: 'das', plural: 'Häuser' },
         meanings: [
           {
             persian: 'خانه',
@@ -166,7 +166,7 @@ describe('WordCard', () => {
     setup({
       word: nounWord({
         lemma: 'Donaudampfschifffahrtsgesellschaftskapitän',
-        details: { article: 'der', plural: 'Donaudampfschifffahrtsgesellschaftskapitäne', genitive: null },
+        details: { article: 'der', plural: 'Donaudampfschifffahrtsgesellschaftskapitäne' },
       }),
     })
 
@@ -179,14 +179,13 @@ describe('WordCard', () => {
     setup({
       word: nounWord({
         lemma: 'Haus',
-        details: { article: 'das', plural: 'Häuser', genitive: 'des Hauses' },
+        details: { article: 'das', plural: 'Häuser' },
       }),
     })
 
     expect(screen.getByText('Plural')).toBeInTheDocument()
     expect(screen.getByText('Häuser')).toBeInTheDocument()
-    expect(screen.getByText('Genitive')).toBeInTheDocument()
-    expect(screen.getByText('des Hauses')).toBeInTheDocument()
+    expect(screen.queryByText('Genitive')).toBeNull()
   })
 
   it('paints every noun with its article colour', () => {
@@ -195,19 +194,19 @@ describe('WordCard', () => {
         article: 'der',
         lemma: 'Bahnhof',
         colour: 'text-der-strong',
-        details: { article: 'der', plural: 'Bahnhöfe', genitive: null },
+        details: { article: 'der', plural: 'Bahnhöfe' },
       },
       {
         article: 'die',
         lemma: 'Tasche',
         colour: 'text-die-strong',
-        details: { article: 'die', plural: 'Taschen', genitive: null },
+        details: { article: 'die', plural: 'Taschen' },
       },
       {
         article: 'das',
         lemma: 'Haus',
         colour: 'text-das-strong',
-        details: { article: 'das', plural: 'Häuser', genitive: 'des Hauses' },
+        details: { article: 'das', plural: 'Häuser' },
       },
     ] as const
 

@@ -186,7 +186,6 @@ export function entryMetaChips(entry: ExportEntry): string[] {
   const details = entry.details
   if (entry.type === 'noun') {
     if (details.plural) chips.push(`Plural: ${details.plural}`)
-    if (details.genitive) chips.push(`Genitive: ${details.genitive}`)
   }
   if (entry.type === 'verb') {
     if (details.mainVerb && details.mainVerb.toLowerCase() !== entry.lemma.toLowerCase()) {

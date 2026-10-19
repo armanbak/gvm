@@ -22,7 +22,7 @@ function noun(lemma: string, article: 'der' | 'die' | 'das' = 'der'): StoredWord
     isImportant: true,
     knownStatus: 'known',
     notes: 'seen on a platform',
-    details: { article, plural: `${lemma}e`, genitive: null },
+    details: { article, plural: `${lemma}e` },
     meanings: [
       {
         persian: 'ایستگاه قطار',

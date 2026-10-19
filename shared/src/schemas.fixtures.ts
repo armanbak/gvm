@@ -26,7 +26,7 @@ export function noun(overrides: Record<string, unknown> = {}) {
     isImportant: false,
     knownStatus: 'unknown',
     notes: null,
-    details: { article: 'der', plural: 'die Bahnhöfe', genitive: 'des Bahnhofs' },
+    details: { article: 'der', plural: 'die Bahnhöfe' },
     meanings: [meaning()],
     ...overrides,
   }

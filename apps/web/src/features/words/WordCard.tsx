@@ -44,6 +44,7 @@ export function WordCard({
   return (
     <li
       data-selectable
+      data-highlight-key={`word:${word.id}`}
       className={[
         'card min-w-0 space-y-2 transition-colors sm:space-y-3',
         articleClass(article, 'rule'),

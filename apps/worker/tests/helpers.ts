@@ -72,7 +72,7 @@ export function sampleWord(lemma: string, overrides: Record<string, unknown> = {
     isImportant: false,
     knownStatus: 'unknown',
     notes: null,
-    details: { article: 'der', plural: 'die Dinge', genitive: null },
+    details: { article: 'der', plural: 'die Dinge' },
     meanings: [
       {
         persian: 'یک واژه‌ی نمونه',

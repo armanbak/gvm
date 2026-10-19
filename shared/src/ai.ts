@@ -67,7 +67,6 @@ export const aiMeaningSchema = z
 export const aiDetailsSchema = z.object({
   article: z.enum(ARTICLES).nullable().default(null),
   plural: z.string().max(80).nullable().default(null),
-  genitive: z.string().max(80).nullable().default(null),
   mainVerb: z.string().max(80).nullable().default(null),
   praeteritum: z.string().max(80).nullable().default(null),
   partizipPerfekt: z.string().max(80).nullable().default(null),
@@ -310,7 +309,6 @@ function pickDetails(ai: AiWord): Word['details'] {
     return {
       article: d.article ?? 'das',
       plural: orDash(d.plural),
-      genitive: d.genitive || null,
     }
   }
   if (ai.type === 'verb') {

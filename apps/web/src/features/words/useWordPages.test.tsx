@@ -19,7 +19,7 @@ function makeWord(index: number): StoredWord {
     isImportant: false,
     knownStatus: 'unknown',
     notes: null,
-    details: { article: 'der', plural: `Worte${index}`, genitive: null },
+    details: { article: 'der', plural: `Worte${index}` },
     meanings: [
       {
         persian: 'واژه',

@@ -1,10 +1,17 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, Copy, Sparkle } from '@phosphor-icons/react'
+import { Check, Copy, Highlighter, Sparkle } from '@phosphor-icons/react'
 import { motion } from 'framer-motion'
 import { useMatch } from 'react-router-dom'
 import { copyText } from '../import/copyText'
 import { AiDialog } from '../ai/AiDialog'
+import {
+  addHighlight,
+  applyHighlights,
+  highlightsIn,
+  removeHighlights,
+  useHighlightPainter,
+} from './highlights'
 import { useTextSelectionToolbar, type TextSelection } from './useTextSelectionToolbar'
 
 const EDGE = 8
@@ -22,9 +29,10 @@ function place(
   return { left, top: above >= EDGE ? above : rect.bottom + EDGE }
 }
 
-/** Copy, or ask Gemini to explain, whatever the reader just highlighted. */
+/** Copy, highlight, or ask Gemini to explain whatever the reader selected. */
 export function SelectionToolbar() {
   const info = useTextSelectionToolbar()
+  useHighlightPainter()
   const match = useMatch('/library/section/:sectionId')
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
@@ -64,6 +72,19 @@ export function SelectionToolbar() {
     setOpen(true)
   }, [info])
 
+  const toggleHighlight = useCallback(() => {
+    if (!info) return
+    const existing = highlightsIn(info.key, info.start, info.end)
+    if (existing.length) {
+      removeHighlights(existing.map((record) => record.id))
+    } else {
+      addHighlight({ key: info.key, start: info.start, end: info.end, text: info.text })
+    }
+    applyHighlights()
+    // The mark itself is the feedback; drop the selection so it is visible.
+    window.getSelection()?.removeAllRanges()
+  }, [info])
+
   const stop = (event: React.PointerEvent | React.MouseEvent) => event.preventDefault()
 
   if (open && draft) {
@@ -83,6 +104,8 @@ export function SelectionToolbar() {
   }
   if (!info) return null
 
+  const active = highlightsIn(info.key, info.start, info.end)
+
   return createPortal(
     <motion.div
       ref={ref}
@@ -99,15 +122,31 @@ export function SelectionToolbar() {
     >
       <button
         type="button"
-        className="btn btn-outline gap-1.5 px-3 text-sm"
+        className="btn btn-outline px-3 text-sm"
+        aria-label={copied ? 'Copied' : 'Copy'}
+        title={copied ? 'Copied' : 'Copy'}
         onClick={() => void copyText(info.text).then((ok) => setCopied(ok))}
       >
         {copied ? <Check size={16} weight="bold" /> : <Copy size={16} />}
-        {copied ? 'Copied' : 'Copy'}
       </button>
-      <button type="button" className="btn btn-primary gap-1.5 px-3 text-sm" onClick={generate}>
+      <button
+        type="button"
+        className="btn btn-outline px-3 text-sm"
+        aria-label={active.length ? 'Remove highlight' : 'Highlight'}
+        title={active.length ? 'Remove highlight' : 'Highlight'}
+        aria-pressed={active.length > 0}
+        onClick={toggleHighlight}
+      >
+        <Highlighter size={16} weight={active.length ? 'fill' : 'regular'} />
+      </button>
+      <button
+        type="button"
+        className="btn btn-primary px-3 text-sm"
+        aria-label="Generate meaning"
+        title="Generate meaning"
+        onClick={generate}
+      >
         <Sparkle size={16} weight="bold" />
-        Generate meaning
       </button>
     </motion.div>,
     document.body,

@@ -28,7 +28,7 @@ const AI_WORD = {
   lemma: 'Haus',
   type: 'noun',
   cefrLevel: null,
-  details: { article: 'das', plural: 'Häuser', genitive: null },
+  details: { article: 'das', plural: 'Häuser' },
   meanings: [
     {
       isMain: true,

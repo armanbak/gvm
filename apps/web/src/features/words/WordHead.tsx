@@ -59,7 +59,6 @@ export function WordMeta({ word }: { word: StoredWord }) {
 
   if (word.type === 'noun') {
     facts.push({ label: 'Plural', value: word.details.plural })
-    if (word.details.genitive) facts.push({ label: 'Genitive', value: word.details.genitive })
   }
   if (word.type === 'verb') {
     facts.push({ label: 'Präteritum', value: word.details.praeteritum })

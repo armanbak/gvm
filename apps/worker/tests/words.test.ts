@@ -97,7 +97,7 @@ describe('library list', () => {
         cookie,
         sampleWord('die Tasche', {
           cefrLevel: 'B1',
-          details: { article: 'die', plural: 'die Taschen', genitive: null },
+          details: { article: 'die', plural: 'die Taschen' },
         }),
       ),
       verb: await createWord(
@@ -106,7 +106,7 @@ describe('library list', () => {
       ),
       multi: await createWord(cookie, {
         ...sampleWord('die Nacht', {
-          details: { article: 'die', plural: 'die Nächte', genitive: null },
+          details: { article: 'die', plural: 'die Nächte' },
         }),
         meanings: [
           ...sampleWord('die Nacht').meanings,
@@ -180,7 +180,7 @@ describe('word updates and deletion', () => {
 
     const rewritten = sampleWord('die Gabel', {
       type: 'noun',
-      details: { article: 'die', plural: 'die Gabeln', genitive: null },
+      details: { article: 'die', plural: 'die Gabeln' },
     })
     rewritten.meanings.push({ ...rewritten.meanings[0]!, isMain: false, persian: 'چنگال‌ها' })
 

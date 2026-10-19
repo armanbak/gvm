@@ -5,7 +5,7 @@
 
 const ex = (german) => ({ german })
 
-const noun = (article, plural, genitive = null) => ({ article, plural, genitive })
+const noun = (article, plural) => ({ article, plural })
 const adjective = (comparative = null, superlative = null, opposite = null) => ({
   comparative,
   superlative,
@@ -40,7 +40,7 @@ export const words = [
     cefrLevel: 'A1',
     isImportant: true,
     knownStatus: 'known',
-    details: noun('der', 'die Bahnhöfe', 'des Bahnhofs'),
+    details: noun('der', 'die Bahnhöfe'),
     sectionIds: ['seed_sec_5', 'seed_sec_6'],
     meanings: [
       meaning(
@@ -60,7 +60,7 @@ export const words = [
     cefrLevel: 'A1',
     isImportant: false,
     knownStatus: 'known',
-    details: noun('die', 'die Taschen', 'der Tasche'),
+    details: noun('die', 'die Taschen'),
     sectionIds: ['seed_sec_5'],
     meanings: [
       meaning('کیف، کیسه', 'Ein Behälter aus Stoff oder Leder, in dem man Sachen trägt.', [
@@ -76,7 +76,7 @@ export const words = [
     cefrLevel: 'A2',
     isImportant: false,
     knownStatus: 'unknown',
-    details: noun('der', 'die Schlüssel', 'des Schlüssels'),
+    details: noun('der', 'die Schlüssel'),
     sectionIds: ['seed_sec_1'],
     meanings: [
       meaning('کلید', 'Ein kleines Metallstück, mit dem man ein Schloss öffnet oder schließt.', [
@@ -92,7 +92,7 @@ export const words = [
     cefrLevel: 'A2',
     isImportant: false,
     knownStatus: 'unknown',
-    details: noun('die', 'die Wohnungen', 'der Wohnung'),
+    details: noun('die', 'die Wohnungen'),
     sectionIds: ['seed_sec_1'],
     meanings: [
       meaning('آپارتمان، محل سکونت', 'Ein oder mehrere Räume zum Wohnen in einem Gebäude.', [
@@ -108,7 +108,7 @@ export const words = [
     cefrLevel: 'A1',
     isImportant: false,
     knownStatus: 'known',
-    details: noun('das', 'die Frühstücke', 'des Frühstücks'),
+    details: noun('das', 'die Frühstücke'),
     sectionIds: ['seed_sec_2'],
     meanings: [
       meaning('صبحانه', 'Die erste Mahlzeit am Tag, die man morgens isst.', [
@@ -184,7 +184,7 @@ export const words = [
     cefrLevel: 'B1',
     isImportant: false,
     knownStatus: 'unknown',
-    details: noun('die', 'die Besprechungen', 'der Besprechung'),
+    details: noun('die', 'die Besprechungen'),
     sectionIds: ['seed_sec_3'],
     meanings: [
       meaning('جلسه، نشست', 'Ein Treffen, bei dem über eine Sache gesprochen wird.', [

@@ -36,6 +36,7 @@ describe('settings shape', () => {
       'explanationSentences',
       'fabLocked',
       'flexibleFields',
+      'highlightColor',
       'lemmaForm',
       'promptVersion',
       'queueLimit',

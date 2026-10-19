@@ -114,6 +114,20 @@ describe('SettingsPage', () => {
     expect((saves[0]?.body as Settings).theme).toBe('system')
   })
 
+  it('pushes the highlight color to the account', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Settings' })
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Green' }))
+
+    await waitFor(async () => {
+      const saves = (await mutations()).filter((call) => call.method === 'PUT')
+      expect(saves).toHaveLength(1)
+    })
+    const saves = (await mutations()).filter((call) => call.method === 'PUT')
+    expect((saves[0]?.body as Settings).highlightColor).toBe('green')
+  })
+
   it('pushes the subtitle-follow preference to the account', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })

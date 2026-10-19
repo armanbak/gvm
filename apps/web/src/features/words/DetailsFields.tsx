@@ -19,7 +19,7 @@ export function DetailsFields({ word, errors, onChange }: DetailsFieldsProps) {
   if (word.type === 'noun') {
     const details = word.details
     return (
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <SelectField
           label="Article"
           value={details.article}
@@ -35,13 +35,6 @@ export function DetailsFields({ word, errors, onChange }: DetailsFieldsProps) {
           maxLength={80}
           error={errors['details.plural']}
           onChange={(plural) => onChange({ ...details, plural })}
-        />
-        <TextField
-          label="Genitive"
-          value={details.genitive ?? ''}
-          maxLength={80}
-          error={errors['details.genitive']}
-          onChange={(genitive) => onChange({ ...details, genitive: genitive || null })}
         />
       </div>
     )

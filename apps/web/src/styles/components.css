@@ -262,3 +262,10 @@
     -webkit-touch-callout: none;
   }
 }
+
+/* Saved reader highlights, painted through the CSS Custom Highlight API so the
+   underlying card markup is never rewritten. */
+::highlight(reader-highlight) {
+  background-color: var(--highlight);
+  color: inherit;
+}

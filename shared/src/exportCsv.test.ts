@@ -11,7 +11,7 @@ function word(overrides: { notes?: string | null } = {}): StoredWord {
     isImportant: false,
     knownStatus: 'unknown',
     notes: null,
-    details: { article: 'der', plural: 'Bahnhöfe', genitive: null },
+    details: { article: 'der', plural: 'Bahnhöfe' },
     meanings: [
       {
         persian: 'ایستگاه',

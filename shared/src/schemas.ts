@@ -14,6 +14,7 @@ import {
   REGISTERS,
   type WordType,
 } from './constants'
+import { HIGHLIGHT_COLORS } from './settings'
 
 /** Short opaque ids (ULIDs are 26 chars; we allow any stable string id). */
 export const idSchema = z.string().min(1).max(64)
@@ -68,7 +69,6 @@ export type Meaning = z.infer<typeof meaningSchema>
 export const nounDetailsSchema = z.object({
   article: z.enum(ARTICLES),
   plural: text(80),
-  genitive: nullableText(80),
 })
 export type NounDetails = z.infer<typeof nounDetailsSchema>
 
@@ -224,6 +224,7 @@ export const themeSchema = z.enum(['light', 'dark', 'system'])
 export const settingsSchema = z.object({
   theme: themeSchema,
   showPersian: z.boolean(),
+  highlightColor: z.enum(HIGHLIGHT_COLORS).default('yellow'),
   defaultModel: z.string().max(80),
   askForProofread: z.boolean(),
   // Defaulted, not required: older apps and backups send only the first four keys.
@@ -242,19 +243,17 @@ export const settingsSchema = z.object({
   exampleLength: z.enum(['short', 'medium', 'long']).default('medium'),
   explanationSentences: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(2),
   subtitleMode: z.enum(['overlay', 'lines']).default('overlay'),
-  subtitleLines: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).default(3),
+  subtitleLines: z
+    .union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)])
+    .default(3),
   subtitleFollow: z.boolean().default(true),
   // Legacy 'ask' taps migrate to 'queue' so old DB rows and clients keep validating.
   subtitleTap: z
     .preprocess((v) => (v === 'ask' ? 'queue' : v), z.enum(['persian', 'persian_only', 'queue']))
     .default('queue'),
-  wordsPerPage: z.union([
-    z.literal(10),
-    z.literal(25),
-    z.literal(50),
-    z.literal(100),
-    z.literal(-1),
-  ]).default(10),
+  wordsPerPage: z
+    .union([z.literal(10), z.literal(25), z.literal(50), z.literal(100), z.literal(-1)])
+    .default(10),
   queueLimit: z.union([z.literal(20), z.literal(50), z.literal(100), z.literal(200)]).default(20),
   autoFetchBatchSize: z.union([z.literal(3), z.literal(5), z.literal(10)]).default(5),
 })

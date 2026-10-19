@@ -9,17 +9,17 @@ describe('FlashCard', () => {
       {
         lemma: 'Bahnhof',
         colour: 'text-der-strong',
-        details: { article: 'der', plural: 'Bahnhöfe', genitive: null },
+        details: { article: 'der', plural: 'Bahnhöfe' },
       },
       {
         lemma: 'Tasche',
         colour: 'text-die-strong',
-        details: { article: 'die', plural: 'Taschen', genitive: null },
+        details: { article: 'die', plural: 'Taschen' },
       },
       {
         lemma: 'Haus',
         colour: 'text-das-strong',
-        details: { article: 'das', plural: 'Häuser', genitive: 'des Hauses' },
+        details: { article: 'das', plural: 'Häuser' },
       },
     ] as const
 

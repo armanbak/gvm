@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { highlightKeyFor, offsetWithin } from './highlights'
 
 /** Longest selection worth asking about: counted without the spaces. */
 const MAX_CHARS = 200
@@ -11,6 +12,11 @@ export interface TextSelection {
   context: string
   /** Where it sits on screen, for a toolbar that follows it around. */
   rect: { left: number; top: number; bottom: number; width: number }
+  /** Stable identity of the card or block the selection belongs to. */
+  key: string
+  /** The selection's character offsets inside that block, for highlighting. */
+  start: number
+  end: number
 }
 
 function elementOf(node: Node): HTMLElement | null {
@@ -49,8 +55,8 @@ function read(): TextSelection | null {
   const text = normalize(selection.toString())
   if (!text || text.replace(/\s/g, '').length > MAX_CHARS) return null
 
-  const startBox = elementOf(range.startContainer)?.closest('[data-selectable]')
-  const endBox = elementOf(range.endContainer)?.closest('[data-selectable]')
+  const startBox = elementOf(range.startContainer)?.closest<HTMLElement>('[data-selectable]')
+  const endBox = elementOf(range.endContainer)?.closest<HTMLElement>('[data-selectable]')
   if (!startBox || startBox !== endBox) return null
 
   // jsdom has no boxes to measure; a browser with an empty one is not worth
@@ -60,10 +66,17 @@ function read(): TextSelection | null {
   if (measured && measured.width === 0 && measured.height === 0) return null
   const box = measured ?? { left: 0, top: 0, bottom: 0, width: 0 }
 
+  const start = offsetWithin(startBox, range.startContainer, range.startOffset)
+  const end = offsetWithin(startBox, range.endContainer, range.endOffset)
+  if (end <= start) return null
+
   return {
     text,
     context: sentenceAround(startBox.textContent ?? '', text),
     rect: { left: box.left, top: box.top, bottom: box.bottom, width: box.width },
+    key: highlightKeyFor(startBox),
+    start,
+    end,
   }
 }
 

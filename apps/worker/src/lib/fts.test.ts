@@ -9,7 +9,7 @@ const word = {
   isImportant: false,
   knownStatus: 'unknown',
   notes: null,
-  details: { article: 'der', plural: 'die Bahnhöfe', genitive: null },
+  details: { article: 'der', plural: 'die Bahnhöfe' },
   meanings: [
     {
       persian: 'ایستگاه قطار',

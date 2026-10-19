@@ -46,7 +46,7 @@ MULTIPLE MEANINGS
 4. For verbs: the same verb can have different meanings with different prepositions. Create separate meanings for them, each with its own "preposition" and "prepositionCase".
 
 TYPE-SPECIFIC FIELDS
-- noun: "article" (der/die/das), "plural" (full plural form with article omitted, for example "Häuser"; use "-" only if the noun has no plural), "genitive" (for example "des Hauses"; null if not useful). Write "lemma" WITHOUT the article (for example "Frau", never "die Frau" — the article lives in "details.article").
+- noun: "article" (der/die/das), "plural" (full plural form with article omitted, for example "Häuser"; use "-" only if the noun has no plural). Write "lemma" WITHOUT the article (for example "Frau", never "die Frau" — the article lives in "details.article").
 - verb: "mainVerb" (the base verb without prefix, for example "geben" for "abgeben"; for a verb without prefix it is the verb itself; for a separable verb it is the stem, for example "kennen" for "sich auskennen"), "praeteritum" (3rd person singular, for example "gab"), "partizipPerfekt" (for example "gegeben"), "auxiliary" ("haben" or "sein"), "isReflexive" (true/false), "reflexiveCase" ("akkusativ"/"dativ"/null), "isSeparable" (true/false). Always fill all four of mainVerb, praeteritum, partizipPerfekt and auxiliary, even for reflexive or separable verbs. Keep "sich" in the lemma when the verb is reflexive (for example "sich auskennen", never bare "auskennen"). Put the preposition on each meaning: "preposition" (for example "auf") and "prepositionCase" ("akkusativ" or "dativ"), or null for both when the verb has no fixed preposition in that meaning. Give the lemma in the infinitive.
 - adjective: "comparative", "superlative", "opposite" (null if none). If the adjective is truly uncomparable (for example a relational adjective such as "betrieblich"), leave "comparative"/"superlative" null, set "needsReview" true and explain in "reviewNote" in English (one sentence). Never leave them null for a normal gradable adjective.
 - adverb, phrase, other: "register" ("neutral", "informal", "formal") and "usageNote" (one short sentence in English or null).
@@ -96,7 +96,6 @@ FULL EXAMPLE (a noun — copy this shape exactly, changing only the values)
       "details": {
         "article": "die",
         "plural": "Frauen",
-        "genitive": "der Frau",
         "mainVerb": null,
         "praeteritum": null,
         "partizipPerfekt": null,
@@ -172,7 +171,7 @@ MULTIPLE MEANINGS
 5. For every meaning add "similarWords": an array of 1-3 objects { "word": string, "differenceFa": string }. "word" is a German word that learners often confuse with this meaning or that has a close meaning. "differenceFa" is 1-2 Persian sentences explaining exactly how it differs (situation, strength, register, typical objects). If there is truly no close word, use an empty array [] and never invent one.
 
 TYPE-SPECIFIC FIELDS
-- noun: "article" (der/die/das), "plural" (full plural form with article omitted, for example "Häuser"; use "-" only if the noun has no plural), "genitive" (for example "des Hauses"; null if not useful). Write "lemma" WITHOUT the article (for example "Frau", never "die Frau" — the article lives in "details.article").
+- noun: "article" (der/die/das), "plural" (full plural form with article omitted, for example "Häuser"; use "-" only if the noun has no plural). Write "lemma" WITHOUT the article (for example "Frau", never "die Frau" — the article lives in "details.article").
 - verb: "mainVerb" (the base verb without prefix, for example "geben" for "abgeben"; for a verb without prefix it is the verb itself; for a separable verb it is the stem, for example "kennen" for "sich auskennen"), "praeteritum" (3rd person singular, for example "gab"), "partizipPerfekt" (for example "gegeben"), "auxiliary" ("haben" or "sein"), "isReflexive" (true/false), "reflexiveCase" ("akkusativ"/"dativ"/null), "isSeparable" (true/false). Always fill all four of mainVerb, praeteritum, partizipPerfekt and auxiliary, even for reflexive or separable verbs. Keep "sich" in the lemma when the verb is reflexive (for example "sich auskennen", never bare "auskennen"). Put the preposition on each meaning: "preposition" (for example "auf") and "prepositionCase" ("akkusativ" or "dativ"), or null for both when the verb has no fixed preposition in that meaning. Give the lemma in the infinitive.
 - adjective: "comparative", "superlative", "opposite" (null if none). If the adjective is truly uncomparable (for example a relational adjective such as "betrieblich"), leave "comparative"/"superlative" null, set "needsReview" true and explain in "reviewNote" in English (one sentence). Never leave them null for a normal gradable adjective.
 - adverb, phrase, other: "register" ("neutral", "informal", "formal") and "usageNote" (one short sentence in English or null).
@@ -223,7 +222,6 @@ FULL EXAMPLE 1 (a noun — copy this shape exactly, changing only the values)
       "details": {
         "article": "die",
         "plural": "Frauen",
-        "genitive": "der Frau",
         "mainVerb": null,
         "praeteritum": null,
         "partizipPerfekt": null,
@@ -264,7 +262,6 @@ FULL EXAMPLE 2 (a reflexive verb with a preposition — copy this shape exactly,
       "details": {
         "article": null,
         "plural": null,
-        "genitive": null,
         "mainVerb": "ärgern",
         "praeteritum": "ärgerte sich",
         "partizipPerfekt": "geärgert",

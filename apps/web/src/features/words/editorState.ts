@@ -38,7 +38,7 @@ export function changeType(word: Word, type: WordType): Word {
   const base = baseOf(word)
   switch (type) {
     case 'noun':
-      return { ...base, type, details: { article: 'der', plural: '', genitive: null } }
+      return { ...base, type, details: { article: 'der', plural: '' } }
     case 'verb':
       return {
         ...base,
@@ -68,7 +68,7 @@ export function newDraft(): Word {
     isImportant: false,
     knownStatus: 'unknown',
     notes: null,
-    details: { article: 'der', plural: '', genitive: null },
+    details: { article: 'der', plural: '' },
     meanings: [newMeaning()],
   }
 }

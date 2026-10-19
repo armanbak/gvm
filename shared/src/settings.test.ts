@@ -17,9 +17,7 @@ describe('normalizeSettings', () => {
   })
 
   it('never overrides an explicit lemma form with the legacy flag', () => {
-    expect(
-      normalizeSettings({ lemmaForm: 'base', verbsToInfinitive: true }).lemmaForm,
-    ).toBe('base')
+    expect(normalizeSettings({ lemmaForm: 'base', verbsToInfinitive: true }).lemmaForm).toBe('base')
     expect(normalizeSettings({ lemmaForm: 'input', verbsToInfinitive: true }).lemmaForm).toBe(
       'input',
     )
@@ -47,6 +45,12 @@ describe('normalizeSettings', () => {
     expect(normalizeSettings({ autoFetchBatchSize: 3 }).autoFetchBatchSize).toBe(3)
     expect(normalizeSettings({ autoFetchBatchSize: 10 }).autoFetchBatchSize).toBe(10)
     expect(normalizeSettings({ autoFetchBatchSize: 7 as never }).autoFetchBatchSize).toBe(5)
+  })
+
+  it('defaults the highlight color and falls back for unknown values', () => {
+    expect(normalizeSettings({}).highlightColor).toBe('yellow')
+    expect(normalizeSettings({ highlightColor: 'green' }).highlightColor).toBe('green')
+    expect(normalizeSettings({ highlightColor: 'orange' as never }).highlightColor).toBe('yellow')
   })
 
   it('drops the removed background-prefetch flag from old payloads', () => {

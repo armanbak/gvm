@@ -9,7 +9,6 @@ const WORD = (lemma: string): AiWord => ({
   details: {
     article: 'der',
     plural: `${lemma}e`,
-    genitive: null,
     mainVerb: null,
     praeteritum: null,
     partizipPerfekt: null,

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Outlet, ScrollRestoration } from 'react-router-dom'
 import { SelectionToolbar } from '../../features/selection/SelectionToolbar'
+import { useHighlightColor } from '../../hooks/useHighlightColor'
 import { useTheme } from '../../hooks/useTheme'
 import { prefetchIdlePages } from '../../pagePreload'
 import { QuickAccessMenu } from '../ui/QuickAccessMenu'
@@ -15,6 +16,7 @@ import { Sidebar } from './Sidebar'
  */
 export function AppShell() {
   useTheme()
+  useHighlightColor()
   // Warm the remaining page chunks once the browser is idle so first taps land
   // on already-loaded destinations.
   useEffect(prefetchIdlePages, [])

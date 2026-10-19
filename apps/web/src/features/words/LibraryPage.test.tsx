@@ -16,7 +16,7 @@ const word: StoredWord = {
   isImportant: false,
   knownStatus: 'unknown',
   notes: null,
-  details: { article: 'der', plural: 'Bahnhöfe', genitive: 'des Bahnhofs' },
+  details: { article: 'der', plural: 'Bahnhöfe' },
   meanings: [
     {
       persian: 'ایستگاه قطار',

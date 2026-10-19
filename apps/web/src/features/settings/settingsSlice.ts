@@ -3,6 +3,7 @@ import {
   DEFAULT_SETTINGS,
   normalizeSettings,
   type ExampleLength,
+  type HighlightColor,
   type LemmaForm,
   type PromptVersion,
   type QueueLimit,
@@ -40,6 +41,9 @@ const settingsSlice = createSlice({
     },
     setShowPersian(state, action: PayloadAction<boolean>) {
       state.showPersian = action.payload
+    },
+    setHighlightColor(state, action: PayloadAction<HighlightColor>) {
+      state.highlightColor = action.payload
     },
     setDefaultModel(state, action: PayloadAction<string>) {
       state.defaultModel = action.payload
@@ -121,8 +125,34 @@ const settingsSlice = createSlice({
   },
 })
 
-export const { setTheme, setShowPersian, setDefaultModel, setAskForProofread, setLemmaForm, setFlexibleFields, setFabLocked, setShowQuickTheme, setShowQuickPersian, setShowQuickSignOut, setAiBatchSize, setTemperature, setThinkingLevel, setPromptVersion, setExamplesPerMeaning, setExampleLength, setExplanationSentences, setSubtitleMode, setSubtitleLines, setSubtitleFollow, setSubtitleTap, setWordsPerPage, setQueueLimit, setAutoFetchBatchSize, replaceSettings } =
-  settingsSlice.actions
+export const {
+  setTheme,
+  setShowPersian,
+  setHighlightColor,
+  setDefaultModel,
+  setAskForProofread,
+  setLemmaForm,
+  setFlexibleFields,
+  setFabLocked,
+  setShowQuickTheme,
+  setShowQuickPersian,
+  setShowQuickSignOut,
+  setAiBatchSize,
+  setTemperature,
+  setThinkingLevel,
+  setPromptVersion,
+  setExamplesPerMeaning,
+  setExampleLength,
+  setExplanationSentences,
+  setSubtitleMode,
+  setSubtitleLines,
+  setSubtitleFollow,
+  setSubtitleTap,
+  setWordsPerPage,
+  setQueueLimit,
+  setAutoFetchBatchSize,
+  replaceSettings,
+} = settingsSlice.actions
 export const settingsReducer = settingsSlice.reducer
 
 /** Local mirror of the settings so a refresh keeps the chosen appearance. */

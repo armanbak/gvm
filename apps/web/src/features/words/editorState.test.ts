@@ -10,7 +10,7 @@ function validWord(): Word {
     isImportant: false,
     knownStatus: 'unknown',
     notes: null,
-    details: { article: 'der', plural: 'Bahnhöfe', genitive: null },
+    details: { article: 'der', plural: 'Bahnhöfe' },
     meanings: [
       {
         persian: 'ایستگاه قطار',

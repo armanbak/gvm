@@ -30,10 +30,16 @@ export function GrammarResult({
   onReset,
 }: GrammarResultProps) {
   const [toast, setToast] = useState<string | null>(null)
+  const highlightKey = (part: string) => `grammar:${topic}:${part}`
 
   return (
     <div className="space-y-3" aria-label="Grammar explanation">
-      <section className="card" aria-label="Erklärung" data-selectable>
+      <section
+        className="card"
+        aria-label="Erklärung"
+        data-selectable
+        data-highlight-key={highlightKey('explanation')}
+      >
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-lg font-bold">{grammar.title}</h2>
           <span className="chip bg-accent-soft text-accent-strong">{grammar.level}</span>
@@ -42,7 +48,12 @@ export function GrammarResult({
       </section>
 
       {grammar.formation.length > 0 && (
-        <section className="card" aria-label="Bildung" data-selectable>
+        <section
+          className="card"
+          aria-label="Bildung"
+          data-selectable
+          data-highlight-key={highlightKey('formation')}
+        >
           <h2 className="muted-label">Bildung</h2>
           <ul className="mt-2 space-y-1.5">
             {grammar.formation.map((line, index) => (
@@ -56,7 +67,12 @@ export function GrammarResult({
       )}
 
       {grammar.usage.length > 0 && (
-        <section className="card" aria-label="Verwendung" data-selectable>
+        <section
+          className="card"
+          aria-label="Verwendung"
+          data-selectable
+          data-highlight-key={highlightKey('usage')}
+        >
           <h2 className="muted-label">Verwendung</h2>
           <ul className="mt-2 space-y-1.5">
             {grammar.usage.map((line, index) => (
@@ -69,7 +85,12 @@ export function GrammarResult({
         </section>
       )}
 
-      <section className="card" aria-label="Beispiele" data-selectable>
+      <section
+        className="card"
+        aria-label="Beispiele"
+        data-selectable
+        data-highlight-key={highlightKey('examples')}
+      >
         <div className="flex items-center justify-between gap-2">
           <h2 className="muted-label">Beispiele</h2>
           <button
@@ -96,7 +117,12 @@ export function GrammarResult({
       </section>
 
       {grammar.compare.length > 0 && (
-        <section className="card" aria-label="Nicht verwechseln" data-selectable>
+        <section
+          className="card"
+          aria-label="Nicht verwechseln"
+          data-selectable
+          data-highlight-key={highlightKey('compare')}
+        >
           <h2 className="muted-label">Nicht verwechseln — ähnlich, aber anders</h2>
           <ul className="mt-2 space-y-2">
             {grammar.compare.map((entry, index) => (
@@ -115,7 +141,12 @@ export function GrammarResult({
       )}
 
       {grammar.pitfalls.length > 0 && (
-        <section className="card" aria-label="Achtung" data-selectable>
+        <section
+          className="card"
+          aria-label="Achtung"
+          data-selectable
+          data-highlight-key={highlightKey('pitfalls')}
+        >
           <h2 className="muted-label">Achtung — typische Fehler</h2>
           <ul className="mt-2 space-y-1.5">
             {grammar.pitfalls.map((line, index) => (

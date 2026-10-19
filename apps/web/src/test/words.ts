@@ -19,7 +19,7 @@ export function nounWord(overrides: Partial<StoredWord> = {}, id = 'w1'): Stored
     isImportant: false,
     knownStatus: 'unknown',
     notes: null,
-    details: { article: 'der', plural: 'Bahnhöfe', genitive: null },
+    details: { article: 'der', plural: 'Bahnhöfe' },
     meanings: [
       {
         persian: 'ایستگاه قطار',

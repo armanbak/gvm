@@ -24,7 +24,7 @@ function makeWord(overrides: WordFixture = {}): StoredWord {
     isImportant: overrides.isImportant ?? false,
     knownStatus: 'unknown',
     notes: null,
-    details: { article: 'der', plural: 'Bahnhöfe', genitive: 'des Bahnhofs' },
+    details: { article: 'der', plural: 'Bahnhöfe' },
     meanings: [
       {
         persian: 'ایستگاه قطار',

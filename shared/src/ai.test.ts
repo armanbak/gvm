@@ -162,7 +162,6 @@ describe('aiWordToWord blank details', () => {
     details: {
       article: null,
       plural: null,
-      genitive: null,
       mainVerb: 'laufen',
       praeteritum: '  ',
       partizipPerfekt: '\n',
@@ -201,7 +200,6 @@ describe('aiWordToWord blank details', () => {
       details: {
         article: 'das',
         plural: ' ',
-        genitive: null,
         mainVerb: null,
         praeteritum: null,
         partizipPerfekt: null,
@@ -235,7 +233,6 @@ describe('aiWordToWord blank details', () => {
       details: {
         article: null,
         plural: null,
-        genitive: null,
         mainVerb: 'gehen',
         praeteritum: 'ging',
         partizipPerfekt: 'gegangen',
@@ -269,7 +266,6 @@ describe('aiWordToWord blank details', () => {
       details: {
         article: null,
         plural: null,
-        genitive: null,
         mainVerb: 'ärgern',
         praeteritum: 'ärgerte sich',
         partizipPerfekt: 'geärgert',

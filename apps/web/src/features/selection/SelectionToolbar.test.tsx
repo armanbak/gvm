@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { configureStore } from '@reduxjs/toolkit'
 import { Provider } from 'react-redux'
 import { MemoryRouter } from 'react-router-dom'
@@ -13,7 +13,7 @@ function renderToolbar(initialEntries = ['/library']) {
     middleware: (getDefault) =>
       getDefault({ serializableCheck: false }).concat(apiSlice.middleware),
   })
-  render(
+  return render(
     <Provider store={store}>
       <MemoryRouter initialEntries={initialEntries}>
         <SelectionToolbar />
@@ -63,16 +63,44 @@ function plain(): HTMLElement {
 
 const writeText = vi.fn().mockResolvedValue(undefined)
 
+/** Minimal stand-in for the CSS Custom Highlight API that jsdom lacks. */
+const highlightRegistry = new Map<string, { ranges: Range[] }>()
+
+class FakeHighlight {
+  ranges: Range[]
+
+  constructor(...ranges: Range[]) {
+    this.ranges = ranges
+  }
+}
+
 beforeEach(() => {
   writeText.mockClear()
+  localStorage.clear()
+  highlightRegistry.clear()
   Object.defineProperty(navigator, 'clipboard', {
     value: { writeText },
+    configurable: true,
+  })
+  Object.defineProperty(globalThis, 'Highlight', { value: FakeHighlight, configurable: true })
+  if (!globalThis.CSS) {
+    Object.defineProperty(globalThis, 'CSS', { value: {}, configurable: true })
+  }
+  Object.defineProperty(globalThis.CSS, 'highlights', {
+    value: {
+      get: (name: string) => highlightRegistry.get(name),
+      set: (name: string, value: { ranges: Range[] }) => highlightRegistry.set(name, value),
+      delete: (name: string) => highlightRegistry.delete(name),
+    },
     configurable: true,
   })
 })
 
 afterEach(() => {
   Reflect.deleteProperty(navigator, 'clipboard')
+  Reflect.deleteProperty(globalThis, 'Highlight')
+  if (globalThis.CSS) Reflect.deleteProperty(globalThis.CSS, 'highlights')
+  localStorage.clear()
   window.getSelection()?.removeAllRanges()
 })
 
@@ -81,8 +109,11 @@ describe('SelectionToolbar', () => {
     renderToolbar()
     selectIn(selectable(), 'Der Bahnhof')
     const toolbar = await screen.findByRole('toolbar', { name: 'Selection' })
-    expect(toolbar).toHaveTextContent('Copy')
-    expect(toolbar).toHaveTextContent('Generate meaning')
+    expect(within(toolbar).getByRole('button', { name: 'Copy' })).toBeInTheDocument()
+    expect(within(toolbar).getByRole('button', { name: 'Highlight' })).toBeInTheDocument()
+    expect(within(toolbar).getByRole('button', { name: 'Generate meaning' })).toBeInTheDocument()
+    // Icons only: the toolbar carries no visible label text.
+    expect(toolbar.textContent?.trim()).toBe('')
 
     selectIn(plain(), 'Text ohne Marker')
     await waitFor(() => expect(screen.queryByRole('toolbar')).toBeNull(), { timeout: 600 })
@@ -109,6 +140,36 @@ describe('SelectionToolbar', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument(), {
       timeout: 3_000,
     })
+  })
+
+  it('highlights the selection, paints it, and removes it when asked again', async () => {
+    renderToolbar()
+    selectIn(selectable(), 'Der Bahnhof')
+    fireEvent.click(await screen.findByRole('button', { name: 'Highlight' }))
+
+    const stored = JSON.parse(localStorage.getItem('wortschatz.highlights.v1') ?? '[]') as unknown[]
+    expect(stored).toHaveLength(1)
+    expect(highlightRegistry.get('reader-highlight')?.ranges[0]?.toString()).toBe('Der Bahnhof')
+
+    // Selecting the same words again turns the action into its undo.
+    selectIn(selectable(), 'Der Bahnhof')
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove highlight' }))
+
+    expect(JSON.parse(localStorage.getItem('wortschatz.highlights.v1') ?? '[]')).toHaveLength(0)
+    expect(highlightRegistry.get('reader-highlight')).toBeUndefined()
+  })
+
+  it('repaints saved highlights after the page mounts again', async () => {
+    const first = renderToolbar()
+    selectIn(selectable(), 'Der Bahnhof')
+    fireEvent.click(await screen.findByRole('button', { name: 'Highlight' }))
+    first.unmount()
+    highlightRegistry.clear()
+
+    renderToolbar()
+    await waitFor(() =>
+      expect(highlightRegistry.get('reader-highlight')?.ranges[0]?.toString()).toBe('Der Bahnhof'),
+    )
   })
 
   it('opens the AI dialog with the selection already in it', async () => {
