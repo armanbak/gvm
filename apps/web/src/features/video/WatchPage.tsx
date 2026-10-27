@@ -1,7 +1,36 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import * as Tabs from '@radix-ui/react-tabs'
-import { Link as LinkIcon, UploadSimple } from '@phosphor-icons/react'
-import { detectSeparableVerb, type CaptionCue, type LibraryVideo } from '@wortschatz/shared'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import {
+  ArrowLeft,
+  ArrowSquareOut,
+  ArrowsInSimple,
+  ArrowsOutSimple,
+  BookmarkSimple,
+  CaretDown,
+  ChatText,
+  Check,
+  Clock,
+  ClockCounterClockwise,
+  Copy,
+  FolderSimple,
+  House,
+  Link as LinkIcon,
+  List,
+  MagnifyingGlass,
+  PlayCircle,
+  Sparkle,
+  UploadSimple,
+  Users,
+  X,
+} from '@phosphor-icons/react'
+import {
+  detectSeparableVerb,
+  type CaptionCue,
+  type LibraryVideo,
+  type WatchHistoryItem,
+  type YoutubePlaylistSummary,
+  type YoutubeVideoSummary,
+} from '@wortschatz/shared'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { TextArea, TextField } from '../../components/ui/FormField'
@@ -10,10 +39,16 @@ import { EmptyState } from '../../components/ui/EmptyState'
 import { parseSubtitleFile, parseVideoLink } from '../../lib/captions'
 import { AiDialog } from '../ai/AiDialog'
 import {
-  useDeletePlaylistMutation,
+  useDeleteHistoryItemMutation,
+  useFollowStarterChannelsMutation,
   useGeneratePersianOnlyMutation,
   useGetCaptionsQuery,
+  useGetRelatedVideosQuery,
+  useGetYoutubeHomeQuery,
+  useListFollowedChannelsQuery,
   useListPlaylistsQuery,
+  useSavePlaylistMutation,
+  useSaveWatchProgressMutation,
 } from '../api/apiSlice'
 import { PlaylistPanel } from './PlaylistPanel'
 import { QueuePanel } from './QueuePanel'
@@ -23,13 +58,57 @@ import { UploadPlayer } from './UploadPlayer'
 import { VideoFullscreen } from './VideoFullscreen'
 import { useVideoSection } from './useVideoSection'
 import { VideoLibrary } from './VideoLibrary'
-import { YouTubePlayer } from './YouTubePlayer'
 import { enqueue, persianFailed, persianLoading, persianReady } from './queueSlice'
+import { FollowButton, formatSeconds, relativeDate } from './watch/cards'
+import { SaveVideoDialog, type SaveVideoInput } from './watch/SaveVideoDialog'
+import { WatchChannelView } from './watch/WatchChannelView'
+import { WatchChannelsView } from './watch/WatchChannelsView'
+import { WatchHistoryView } from './watch/WatchHistoryView'
+import { WatchHomeView } from './watch/WatchHomeView'
+import { WatchPlaylistsView } from './watch/WatchPlaylistsView'
+import { WatchSearchBar } from './watch/WatchSearchBar'
+import { WatchSearchView } from './watch/WatchSearchView'
+import { YouTubePlayer } from './YouTubePlayer'
 
 type Source =
   | { kind: 'none' }
   | { kind: 'youtube'; videoId: string }
   | { kind: 'upload'; name: string; videoUrl: string | null; cues: CaptionCue[] }
+
+type WatchView =
+  | 'home'
+  | 'search'
+  | 'history'
+  | 'channels'
+  | 'channel'
+  | 'playlists'
+  | 'playlist'
+  | 'library'
+  | 'player'
+
+const VIEWS: WatchView[] = [
+  'home',
+  'search',
+  'history',
+  'channels',
+  'channel',
+  'playlists',
+  'playlist',
+  'library',
+  'player',
+]
+
+const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/
+
+const NAV_ITEMS: { view: WatchView; label: string; icon: typeof House }[] = [
+  { view: 'home', label: 'Home', icon: House },
+  { view: 'search', label: 'Search', icon: MagnifyingGlass },
+  { view: 'history', label: 'History', icon: ClockCounterClockwise },
+  { view: 'channels', label: 'Channels', icon: Users },
+  { view: 'playlists', label: 'Playlists', icon: List },
+  { view: 'library', label: 'Library', icon: FolderSimple },
+  { view: 'player', label: 'Player', icon: PlayCircle },
+]
 
 /** FileReader text read: works in every browser and in jsdom, unlike Blob.text(). */
 function readUploadText(file: File): Promise<string> {
@@ -41,6 +120,32 @@ function readUploadText(file: File): Promise<string> {
   })
 }
 
+function viewFromParams(params: URLSearchParams): WatchView {
+  const raw = params.get('view')
+  if (raw && (VIEWS as string[]).includes(raw)) return raw as WatchView
+  if (params.get('v')) return 'player'
+  return 'home'
+}
+
+function thumbnailFor(videoId: string): string {
+  return `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`
+}
+
+function viewCountText(count: number | null): string {
+  if (!count || count <= 0) return ''
+  return `${new Intl.NumberFormat('de-DE').format(count)} Aufrufe`
+}
+
+interface HistoryMeta {
+  videoId: string
+  title: string
+  channelId: string | null
+  channelTitle: string
+  thumbnailUrl: string
+  durationText: string | null
+  durationSeconds: number | null
+}
+
 /** Learn from videos: YouTube captions (cached) or an uploaded subtitle file. */
 export default function WatchPage() {
   const dispatch = useAppDispatch()
@@ -50,30 +155,44 @@ export default function WatchPage() {
   const queueLimit = useAppSelector((state) => state.settings.queueLimit)
   const defaultModel = useAppSelector((state) => state.settings.defaultModel)
   const queue = useAppSelector((state) => state.videoQueue)
+
+  const [searchParams, setSearchParams] = useSearchParams()
+  const view = viewFromParams(searchParams)
+  const searchQuery = view === 'search' ? (searchParams.get('q') ?? '') : ''
+  const idParam = searchParams.get('id') ?? ''
+  const initialVideo = searchParams.get('v')
+  const initialVideoId = initialVideo && VIDEO_ID.test(initialVideo) ? initialVideo : null
+
+  const [searchInput, setSearchInput] = useState(searchQuery)
   const [queueFull, setQueueFull] = useState(false)
   const [generatePersianOnly] = useGeneratePersianOnlyMutation()
 
   const [link, setLink] = useState('')
-  const [playlistLink, setPlaylistLink] = useState('')
-  const [playlistProblem, setPlaylistProblem] = useState<string | null>(null)
   const [source, setSource] = useState<Source>({ kind: 'none' })
-  const [playlistId, setPlaylistId] = useState<string | null>(null)
-  const [activeVideoId, setActiveVideoId] = useState<string | null>(null)
+  const [activeVideoId, setActiveVideoId] = useState<string | null>(initialVideoId)
+  const [selectedVideo, setSelectedVideo] = useState<YoutubeVideoSummary | null>(null)
   // A ref, not state: the subtitle picker reads it in the same tick.
   const pendingVideoRef = useRef<{ file: File; url: string } | null>(null)
   const [pendingVideoName, setPendingVideoName] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [sourceOpen, setSourceOpen] = useState(false)
   const [pasting, setPasting] = useState(false)
   const [pastedText, setPastedText] = useState('')
+  const [fallbackCues, setFallbackCues] = useState<CaptionCue[] | null>(null)
   const [time, setTime] = useState(0)
   const [seekSignal, setSeekSignal] = useState<{ time: number; nonce: number } | null>(null)
+  const [resumeAt, setResumeAt] = useState(0)
+  const [autoplay, setAutoplay] = useState(false)
+  const [focusMode, setFocusMode] = useState(false)
+  const [showTranscript, setShowTranscript] = useState(false)
+  const [saveOpen, setSaveOpen] = useState(false)
   const [lookup, setLookup] = useState<{
     selection: string
     sentence: string
     sectionIds: string[]
     sectionName?: string
   } | null>(null)
-  const [tab, setTab] = useState<'player' | 'videos' | 'playlists'>('videos')
   /** Library shelf of the playing video; null means ad-hoc (My Videos at save). */
   const [playing, setPlaying] = useState<{
     groupId: string
@@ -91,17 +210,325 @@ export default function WatchPage() {
   const [openBubbleKey, setOpenBubbleKey] = useState<string | null>(null)
   const bubbleOpen = openBubbleKey !== null
 
+  const [saveProgress] = useSaveWatchProgressMutation()
+  const [deleteHistoryItem] = useDeleteHistoryItemMutation()
+  const [followStarter, followStarterState] = useFollowStarterChannelsMutation()
+  const [savePlaylist] = useSavePlaylistMutation()
+
   const youtubeId = source.kind === 'youtube' ? source.videoId : activeVideoId
   const captionsQuery = useGetCaptionsQuery(youtubeId ?? '', { skip: !youtubeId })
-  const { data: savedPlaylists } = useListPlaylistsQuery()
-  const [deletePlaylist] = useDeletePlaylistMutation()
+  const relatedQuery = useGetRelatedVideosQuery(youtubeId ?? '', { skip: !youtubeId })
+  const homeQuery = useGetYoutubeHomeQuery(undefined, { skip: view !== 'home' })
+  const channelsQuery = useListFollowedChannelsQuery()
+  const {
+    data: savedPlaylists,
+    isLoading: playlistsLoading,
+    isError: playlistsError,
+  } = useListPlaylistsQuery()
+
+  const followedIds = useMemo(
+    () => new Set(channelsQuery.data?.channels.map((channel) => channel.channelId) ?? []),
+    [channelsQuery.data],
+  )
+  const savedPlaylistIds = useMemo(
+    () => new Set(savedPlaylists?.playlists.map((playlist) => playlist.playlistId) ?? []),
+    [savedPlaylists],
+  )
+  const followingStarter =
+    homeQuery.data !== undefined &&
+    homeQuery.data.starterTotal > 0 &&
+    homeQuery.data.discover.length === 0
+
+  const meta = captionsQuery.data?.meta ?? null
+  const displayTitle =
+    source.kind === 'upload'
+      ? source.name
+      : (playing?.title ??
+        adHocTitle ??
+        selectedVideo?.title ??
+        meta?.title ??
+        captionsQuery.data?.title ??
+        'YouTube video')
+  const displayChannelId = meta?.channelId ?? selectedVideo?.channelId ?? null
+  const displayChannelTitle = meta?.channelTitle ?? selectedVideo?.channelTitle ?? ''
+  const displayChannelAvatar = selectedVideo?.channelAvatarUrl ?? null
+  const displayThumbnail =
+    meta?.thumbnailUrl ?? selectedVideo?.thumbnailUrl ?? (youtubeId ? thumbnailFor(youtubeId) : '')
+  const displayDurationSeconds = meta?.durationSeconds ?? selectedVideo?.durationSeconds ?? null
+  const displayDurationText =
+    selectedVideo?.durationText ??
+    (displayDurationSeconds ? formatSeconds(displayDurationSeconds) : null)
+  const displayViewCount = selectedVideo?.viewCountText ?? viewCountText(meta?.viewCount ?? null)
+  const displayPublished =
+    selectedVideo?.publishedText ?? (meta?.publishedAt ? relativeDate(meta.publishedAt) : '')
+  const displayDescription = meta?.description ?? ''
+
+  const studyTitle =
+    source.kind === 'upload'
+      ? source.name
+      : (playing?.title ??
+        adHocTitle ??
+        selectedVideo?.title ??
+        meta?.title ??
+        captionsQuery.data?.title ??
+        'Video words')
+
+  const cues: CaptionCue[] | null =
+    source.kind === 'upload'
+      ? source.cues
+      : (fallbackCues ?? captionsQuery.data?.track.cues ?? null)
+
+  const captionsError = (() => {
+    const error = captionsQuery.error as
+      { data?: { error?: unknown; message?: unknown } } | undefined
+    const detail = error?.data?.error ?? error?.data?.message
+    return typeof detail === 'string' ? detail : null
+  })()
+
+  /* ------------------------------------------------------------- URL + sync */
+
+  const setWatchView = useCallback(
+    (next: WatchView, extra: Record<string, string | null | undefined> = {}) => {
+      const params = new URLSearchParams()
+      params.set('view', next)
+      for (const [key, value] of Object.entries(extra)) {
+        if (value) params.set(key, value)
+      }
+      setSearchParams(params)
+    },
+    [setSearchParams],
+  )
+
+  useEffect(() => {
+    if (view === 'search') setSearchInput(searchQuery)
+  }, [view, searchQuery])
+
+  // Browser back/forward (or a hand-edited URL) can change the active video.
+  useEffect(() => {
+    if (view !== 'player') return
+    const candidate = searchParams.get('v')
+    if (!candidate || !VIDEO_ID.test(candidate)) return
+    const current = source.kind === 'youtube' ? source.videoId : activeVideoId
+    if (candidate === current) return
+    setSource({ kind: 'none' })
+    setActiveVideoId(candidate)
+    setSelectedVideo(null)
+    setAdHocTitle(null)
+    setPlaying(null)
+    setResumeAt(0)
+    setFallbackCues(null)
+    setSourceOpen(false)
+  }, [view, searchParams, source, activeVideoId])
+
+  /** Open the search view, optionally with a query. */
+  const openSearch = useCallback(
+    (query?: string) => {
+      const next = query?.trim() ?? ''
+      setSearchInput(next)
+      setWatchView('search', next ? { q: next } : {})
+    },
+    [setWatchView],
+  )
+
+  const openChannel = useCallback(
+    (channelId: string) => {
+      setWatchView('channel', { id: channelId })
+    },
+    [setWatchView],
+  )
+
+  const openPlaylist = useCallback(
+    (playlistId: string) => {
+      setWatchView('playlist', { id: playlistId })
+    },
+    [setWatchView],
+  )
+
+  const playYoutube = useCallback(
+    (video: YoutubeVideoSummary, resumeSeconds = 0) => {
+      setProblem(null)
+      setNotice(null)
+      setSourceOpen(false)
+      setSource({ kind: 'none' })
+      setActiveVideoId(video.videoId)
+      setPlaying(null)
+      setAdHocTitle(video.title)
+      setSelectedVideo(video)
+      setResumeAt(Math.max(0, Math.floor(resumeSeconds)))
+      setFallbackCues(null)
+      setWatchView('player', { v: video.videoId })
+    },
+    [setWatchView],
+  )
+
+  const playLibraryVideo = useCallback(
+    (video: LibraryVideo, categoryId: string) => {
+      setProblem(null)
+      setSourceOpen(false)
+      setActiveVideoId(null)
+      setAdHocTitle(null)
+      setFallbackCues(null)
+      // Keep the user-chosen library name: learned words file under it, not
+      // under the live YouTube title (which may differ or change).
+      setPlaying({ groupId: video.groupId, categoryId, videoId: video.videoId, title: video.title })
+      setSelectedVideo({
+        videoId: video.videoId,
+        title: video.title,
+        channelId: video.channelId ?? null,
+        channelTitle: video.channelTitle ?? '',
+        channelAvatarUrl: null,
+        thumbnailUrl: video.thumbnailUrl ?? thumbnailFor(video.videoId),
+        durationText: video.durationText ?? null,
+        durationSeconds: null,
+        viewCountText: null,
+        publishedText: null,
+        publishedAt: null,
+      })
+      setSource({ kind: 'youtube', videoId: video.videoId })
+      setResumeAt(0)
+      setWatchView('player', { v: video.videoId })
+    },
+    [setWatchView],
+  )
+
+  const playPlaylistVideo = useCallback(
+    (videoId: string, title: string) => {
+      playYoutube(
+        {
+          videoId,
+          title,
+          channelId: null,
+          channelTitle: '',
+          channelAvatarUrl: null,
+          thumbnailUrl: thumbnailFor(videoId),
+          durationText: null,
+          durationSeconds: null,
+          viewCountText: null,
+          publishedText: null,
+          publishedAt: null,
+        },
+        0,
+      )
+    },
+    [playYoutube],
+  )
+
+  function resetPlayer(): void {
+    setProblem(null)
+    setSource({ kind: 'none' })
+    setActiveVideoId(null)
+    setPlaying(null)
+    setAdHocTitle(null)
+    setSelectedVideo(null)
+    setResumeAt(0)
+    setFallbackCues(null)
+    setSourceOpen(true)
+    setWatchView('player')
+  }
+
+  /* ------------------------------------------------------------- history sync */
+
+  const timeVideoRef = useRef<string | null>(null)
+  const positionRef = useRef(0)
+  const savedInitialRef = useRef<string | null>(null)
+  const historyMetaRef = useRef<Record<string, HistoryMeta>>({})
+  const historySaverRef = useRef<(videoId: string) => void>(() => {})
+
+  if (youtubeId) {
+    historyMetaRef.current[youtubeId] = {
+      videoId: youtubeId,
+      title: displayTitle,
+      channelId: displayChannelId,
+      channelTitle: displayChannelTitle,
+      thumbnailUrl: displayThumbnail,
+      durationText: displayDurationText,
+      durationSeconds: displayDurationSeconds,
+    }
+  }
+
+  historySaverRef.current = (videoId: string) => {
+    const info = historyMetaRef.current[videoId]
+    if (!info) return
+    const positionSeconds = Math.max(0, Math.floor(positionRef.current))
+    if (positionSeconds < 1) return
+    void saveProgress({
+      videoId,
+      title: info.title,
+      channelId: info.channelId,
+      channelTitle: info.channelTitle,
+      thumbnailUrl: info.thumbnailUrl,
+      durationText: info.durationText,
+      positionSeconds,
+      durationSeconds: info.durationSeconds,
+    })
+      .unwrap()
+      .catch(() => {
+        /* progress sync is best effort; playback must never be interrupted */
+      })
+  }
+
+  const handleTime = useCallback(
+    (next: number) => {
+      if (youtubeId) timeVideoRef.current = youtubeId
+      positionRef.current = next
+      setTime(next)
+    },
+    [youtubeId],
+  )
 
   // Switching sources restarts playback position and lookup state.
   useEffect(() => {
+    timeVideoRef.current = null
+    positionRef.current = 0
+    savedInitialRef.current = null
     setTime(0)
     setSeekSignal(null)
     setLookup(null)
+    setOpenBubbleKey(null)
+    setPasting(false)
+    setPastedText('')
+    setFallbackCues(null)
+    setShowTranscript(false)
   }, [source, activeVideoId])
+
+  // First durable resume point after a few seconds; periodic flushes follow.
+  useEffect(() => {
+    if (!youtubeId || timeVideoRef.current !== youtubeId || time < 2) return
+    if (savedInitialRef.current === youtubeId) return
+    savedInitialRef.current = youtubeId
+    historySaverRef.current(youtubeId)
+  }, [time, youtubeId])
+
+  useEffect(() => {
+    if (!youtubeId) return
+    const videoId = youtubeId
+    const timer = window.setInterval(() => {
+      if (timeVideoRef.current === videoId) historySaverRef.current(videoId)
+    }, 15_000)
+    return () => {
+      window.clearInterval(timer)
+      if (timeVideoRef.current === videoId) historySaverRef.current(videoId)
+    }
+  }, [youtubeId])
+
+  const handlePlayingChange = useCallback(
+    (isPlaying: boolean) => {
+      if (!isPlaying && youtubeId && timeVideoRef.current === youtubeId) {
+        historySaverRef.current(youtubeId)
+      }
+    },
+    [youtubeId],
+  )
+
+  const handleEnded = useCallback(() => {
+    if (!youtubeId) return
+    historySaverRef.current(youtubeId)
+    if (!autoplay) return
+    const next = relatedQuery.data?.videos.find((video) => video.videoId !== youtubeId)
+    if (next) playYoutube(next, 0)
+  }, [autoplay, relatedQuery.data, youtubeId, playYoutube])
+
+  /* ------------------------------------------------------------------ sources */
 
   /** Cue taps seek without reloading: the player API jumps, then reports back. */
   function seekTo(next: number): void {
@@ -126,92 +553,56 @@ export default function WatchPage() {
     [],
   )
 
-  /** Play a library video: its group decides where learned words are filed. */
-  function playLibraryVideo(video: LibraryVideo, categoryId: string): void {
+  function loadLink(): void {
+    const parsed = parseVideoLink(link)
     setProblem(null)
-    setPlaylistId(null)
-    setActiveVideoId(null)
-    setAdHocTitle(null)
-    // Keep the user-chosen library name: learned words file under it, not
-    // under the live YouTube title (which may differ or change).
-    setPlaying({ groupId: video.groupId, categoryId, videoId: video.videoId, title: video.title })
-    setSource({ kind: 'youtube', videoId: video.videoId })
-    setTab('player')
-  }
-
-  /** Play a playlist video ad-hoc: words file under the playlist's title. */
-  function playPlaylistVideo(videoId: string, title: string): void {
-    setProblem(null)
-    setPlaying(null)
-    setAdHocTitle(title)
-    setSource({ kind: 'none' })
-    setActiveVideoId(videoId)
-    setTab('player')
-  }
-
-  function loadLink(): void {    const parsed = parseVideoLink(link)
-    setProblem(null)
-    setPlaylistId(null)
-    setActiveVideoId(null)
-    setAdHocTitle(null)
-    setPlaying(null)
     if (parsed.kind === 'video') {
       setSource({ kind: 'youtube', videoId: parsed.videoId })
-    } else if (parsed.kind === 'playlist') {
-      setSource({ kind: 'none' })
-      setPlaylistId(parsed.playlistId)
-      setPlaylistLink(link)
-      setPlaylistProblem(null)
+      setActiveVideoId(null)
+      setPlaying(null)
+      setAdHocTitle(null)
+      setSelectedVideo(null)
+      setResumeAt(0)
+      setFallbackCues(null)
+      setSourceOpen(false)
       setLink('')
-      setTab('playlists')
+      setWatchView('player', { v: parsed.videoId })
+    } else if (parsed.kind === 'playlist') {
+      setLink('')
+      openPlaylist(parsed.playlistId)
     } else {
       setProblem('That does not look like a YouTube link. Paste a video or playlist URL.')
+      setSourceOpen(true)
     }
-  }
-
-  /** Load a playlist URL from the Playlists tab input. */
-  function loadPlaylistLink(): void {
-    const parsed = parseVideoLink(playlistLink)
-    setPlaylistProblem(null)
-    if (parsed.kind === 'playlist') {
-      setProblem(null)
-      setSource({ kind: 'none' })
-      setActiveVideoId(null)
-      setAdHocTitle(null)
-      setPlaying(null)
-      setPlaylistId(parsed.playlistId)
-    } else if (parsed.kind === 'video') {
-      setPlaylistProblem('That looks like a single video — paste it in the Player tab instead.')
-    } else {
-      setPlaylistProblem('That does not look like a YouTube playlist link. Paste a playlist URL.')
-    }
-  }
-
-  /** Open a saved playlist for browsing without disturbing the Player. */
-  function openSavedPlaylist(playlistIdToOpen: string): void {
-    setPlaylistProblem(null)
-    setProblem(null)
-    setSource({ kind: 'none' })
-    setActiveVideoId(null)
-    setAdHocTitle(null)
-    setPlaying(null)
-    setPlaylistId(playlistIdToOpen)
   }
 
   /** Pasted subtitles for a video YouTube keeps locked: study without a player. */
   function loadPasted(): void {
     try {
       const cues = parseSubtitleFile(pastedText)
-      if (source.kind === 'upload' && source.videoUrl?.startsWith('blob:')) {
-        URL.revokeObjectURL(source.videoUrl)
+      if (youtubeId) {
+        // Keep the picture and replace only its learning track.
+        setFallbackCues(cues)
+        setPasting(false)
+        setPastedText('')
+        setProblem(null)
+        return
+      }
+      if (source.kind === 'upload') {
+        setSource({ ...source, cues })
+        setPasting(false)
+        setPastedText('')
+        setProblem(null)
+        return
       }
       setSource({ kind: 'upload', name: 'Pasted subtitles', videoUrl: null, cues })
       setPlaying(null)
-      setPlaylistId(null)
       setActiveVideoId(null)
+      setSourceOpen(false)
       setPasting(false)
       setPastedText('')
       setProblem(null)
+      setWatchView('player')
     } catch (error) {
       setProblem(error instanceof Error ? error.message : 'Those subtitles could not be read.')
     }
@@ -228,9 +619,9 @@ export default function WatchPage() {
       return
     }
     setProblem(null)
-    setPlaylistId(null)
     setActiveVideoId(null)
     setPlaying(null)
+    setSelectedVideo(null)
     const video = pendingVideo
     void readUploadText(subtitleFile)
       .then((text) => {
@@ -241,11 +632,15 @@ export default function WatchPage() {
         setSource({ kind: 'upload', name: video.file.name, videoUrl: video.url, cues })
         pendingVideoRef.current = null
         setPendingVideoName(null)
+        setSourceOpen(false)
+        setWatchView('player')
       })
       .catch((error: unknown) => {
         setProblem(error instanceof Error ? error.message : 'That subtitle file could not be read.')
       })
   }
+
+  /* -------------------------------------------------------------- study tools */
 
   const { resolveVideoSection } = useVideoSection()
 
@@ -253,18 +648,10 @@ export default function WatchPage() {
     (selection: string, sentence: string) => {
       // The section resolves first so the word files under the video's name.
       void (async () => {
-        const title =
-          playing?.title ??
-          adHocTitle ??
-          (source.kind === 'youtube'
-            ? (captionsQuery.data?.title ?? 'Video words')
-            : source.kind === 'upload'
-              ? source.name
-              : 'Video words')
         const dest = await resolveVideoSection({
           groupId: playing?.groupId ?? null,
           categoryId: playing?.categoryId ?? null,
-          title,
+          title: studyTitle,
         })
         setLookup({
           selection,
@@ -274,7 +661,7 @@ export default function WatchPage() {
         })
       })()
     },
-    [resolveVideoSection, playing, source, captionsQuery.data],
+    [resolveVideoSection, playing, studyTitle],
   )
 
   const handleExplainPersian = useCallback(
@@ -304,15 +691,11 @@ export default function WatchPage() {
   )
 
   const handleQueue = useCallback(
-    (surface: string, sentence: string, tapped?: { infinitive: string; particle: string } | null) => {
-      const title =
-        playing?.title ??
-        adHocTitle ??
-        (source.kind === 'youtube'
-          ? (captionsQuery.data?.title ?? null)
-          : source.kind === 'upload'
-            ? source.name
-            : null)
+    (
+      surface: string,
+      sentence: string,
+      tapped?: { infinitive: string; particle: string } | null,
+    ) => {
       const normalized = surface.toLowerCase()
       const existing = queue.find(
         (item) => item.surface.toLowerCase() === normalized && item.sentence === sentence,
@@ -338,7 +721,7 @@ export default function WatchPage() {
           surface,
           sentence,
           videoId: youtubeId,
-          videoTitle: title,
+          videoTitle: studyTitle,
           time,
           groupId: playing?.groupId ?? null,
           categoryId: playing?.categoryId ?? null,
@@ -347,360 +730,857 @@ export default function WatchPage() {
         }),
       )
     },
-    [dispatch, source, captionsQuery.data, youtubeId, time, playing, queue, queueLimit],
+    [dispatch, studyTitle, youtubeId, time, playing, queue, queueLimit],
   )
 
-  const cues: CaptionCue[] | null =
-    source.kind === 'upload' ? source.cues : (captionsQuery.data?.track.cues ?? null)
-  const title =
-    source.kind === 'upload'
-      ? source.name
-      : (playing?.title ?? adHocTitle ?? captionsQuery.data?.title ?? 'YouTube video')
-  const captionsError = (() => {
-    const error = captionsQuery.error as { data?: { error?: unknown; message?: unknown } } | undefined
-    const detail = error?.data?.error ?? error?.data?.message
-    return typeof detail === 'string' ? detail : null
-  })()
+  /* ---------------------------------------------------------------- actions */
+
+  function copyVideoLink(): void {
+    if (!youtubeId) return
+    const url = `https://www.youtube.com/watch?v=${youtubeId}`
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(url).then(
+        () => setNotice('Video link copied.'),
+        () => setNotice('The link could not be copied.'),
+      )
+      return
+    }
+    setNotice(url)
+  }
+
+  function removeHistory(item: WatchHistoryItem): void {
+    void deleteHistoryItem(item.videoId)
+      .unwrap()
+      .catch(() => setNotice('That history entry could not be removed.'))
+  }
+
+  function followStarterPack(): void {
+    setNotice(null)
+    void followStarter()
+      .unwrap()
+      .then(() => setNotice('The starter pack is now in your channels.'))
+      .catch(() => setNotice('The starter pack could not be followed. Try again.'))
+  }
+
+  /** Save a playlist straight from a search or channel shelf, photo included. */
+  const quickSavePlaylist = useCallback(
+    (playlist: YoutubePlaylistSummary) => {
+      setNotice(null)
+      void savePlaylist({
+        playlistId: playlist.playlistId,
+        title: playlist.title,
+        thumbnailUrl: playlist.thumbnailUrl ?? undefined,
+        channelId: playlist.channelId ?? undefined,
+        channelTitle: playlist.channelTitle || undefined,
+        videoCountText: playlist.videoCountText ?? undefined,
+      })
+        .unwrap()
+        .then(() => setNotice(`“${playlist.title}” was saved with its photo.`))
+        .catch(() => setNotice('That playlist could not be saved. Try again.'))
+    },
+    [savePlaylist],
+  )
+
+  const playerFollowChannel = displayChannelId
+    ? {
+        channelId: displayChannelId,
+        title: displayChannelTitle,
+        handle: '',
+        avatarUrl: displayChannelAvatar ?? '',
+        bannerUrl: '',
+        description: '',
+        subscriberText: '',
+        category: 'other' as const,
+      }
+    : null
+
+  const saveVideoInput: SaveVideoInput | null = youtubeId
+    ? {
+        videoId: youtubeId,
+        title: displayTitle,
+        channelId: displayChannelId,
+        channelTitle: displayChannelTitle,
+        thumbnailUrl: displayThumbnail,
+        durationText: displayDurationText,
+      }
+    : null
+
+  const showSourcePanel = sourceOpen || (!youtubeId && source.kind !== 'upload')
+
+  /* ------------------------------------------------------------------ render */
 
   return (
     <>
       <PageHeader
         title="Watch"
-        description="Learn German from videos with tappable subtitles."
+        description="Public YouTube, private learning. Browse German channels and turn any subtitle into vocabulary."
       />
 
-      <Tabs.Root
-        value={tab}
-        onValueChange={(value) =>
-          setTab(value === 'playlists' ? 'playlists' : value === 'player' ? 'player' : 'videos')
-        }
+      <section className="relative overflow-hidden rounded-3xl border border-border bg-surface p-2 shadow-sm sm:p-3">
+        <span className="pointer-events-none absolute -left-16 -top-24 h-48 w-48 rounded-full bg-accent-soft/70 blur-2xl" />
+        <span className="pointer-events-none absolute -right-12 -bottom-24 h-44 w-44 rounded-full bg-die-soft/70 blur-2xl" />
+        <div className="relative flex flex-col gap-2 sm:flex-row sm:items-center">
+          <WatchSearchBar value={searchInput} onChange={setSearchInput} onSubmit={openSearch} />
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className="btn btn-outline min-h-10 shrink-0 px-3 text-sm"
+              onClick={() => openSearch()}
+            >
+              <Sparkle size={16} weight="duotone" />
+              Discover
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary min-h-10 shrink-0 px-3 text-sm"
+              onClick={() => setWatchView('player', youtubeId ? { v: youtubeId } : {})}
+            >
+              <PlayCircle size={17} weight="bold" />
+              Player
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <nav
+        aria-label="Watch sections"
+        className="mt-3 grid grid-cols-3 gap-1.5 pb-1 sm:flex sm:flex-wrap"
       >
-        <Tabs.List
-          aria-label="Watch sections"
-          className="flex flex-wrap gap-1 rounded-control border border-border bg-surface-2 p-1"
+        {NAV_ITEMS.map((item) => {
+          const active =
+            item.view === view ||
+            (item.view === 'channels' && view === 'channel') ||
+            (item.view === 'playlists' && view === 'playlist')
+          const Icon = item.icon
+          return (
+            <button
+              key={item.view}
+              type="button"
+              aria-current={active ? 'page' : undefined}
+              className={[
+                'inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-[13px] font-semibold transition-colors sm:justify-start sm:px-3.5 sm:text-sm',
+                active
+                  ? 'border-accent/40 bg-accent-soft text-accent-strong'
+                  : 'border-border bg-surface text-muted hover:text-text',
+              ].join(' ')}
+              onClick={() =>
+                setWatchView(item.view, item.view === 'player' && youtubeId ? { v: youtubeId } : {})
+              }
+            >
+              <Icon size={16} weight={active ? 'fill' : 'bold'} />
+              {item.label}
+            </button>
+          )
+        })}
+      </nav>
+
+      {notice && (
+        <div
+          role="status"
+          className="mt-3 flex items-start justify-between gap-3 rounded-2xl border border-accent/30 bg-accent-soft/60 px-4 py-3 text-sm text-accent-strong"
         >
-          <Tabs.Trigger
-            value="videos"
-            className="rounded-control px-3 py-2 text-sm font-semibold data-[state=active]:bg-surface data-[state=active]:shadow-card"
+          <p className="min-w-0">{notice}</p>
+          <button
+            type="button"
+            className="icon-btn h-8 w-8 shrink-0"
+            aria-label="Dismiss message"
+            onClick={() => setNotice(null)}
           >
-            My videos
-          </Tabs.Trigger>
-          <Tabs.Trigger
-            value="playlists"
-            className="rounded-control px-3 py-2 text-sm font-semibold data-[state=active]:bg-surface data-[state=active]:shadow-card"
+            <X size={15} weight="bold" />
+          </button>
+        </div>
+      )}
+
+      {view === 'home' && (
+        <WatchHomeView
+          home={homeQuery.data}
+          loading={homeQuery.isLoading}
+          error={homeQuery.isError}
+          followedIds={followedIds}
+          followingStarter={followingStarter}
+          followingStarterBusy={followStarterState.isLoading}
+          refreshing={homeQuery.isFetching}
+          onPlay={playYoutube}
+          onOpenChannel={openChannel}
+          onOpenChannels={() => setWatchView('channels')}
+          onOpenSearch={openSearch}
+          onOpenHistory={() => setWatchView('history')}
+          onFollowStarter={followStarterPack}
+          onRefresh={() => void homeQuery.refetch()}
+          onRemoveHistory={removeHistory}
+        />
+      )}
+
+      {view === 'history' && (
+        <WatchHistoryView onPlay={playYoutube} onOpenSearch={() => openSearch()} />
+      )}
+
+      {view === 'search' && (
+        <WatchSearchView
+          query={searchQuery}
+          followedIds={followedIds}
+          savedPlaylistIds={savedPlaylistIds}
+          onSearch={openSearch}
+          onPlay={playYoutube}
+          onOpenChannel={openChannel}
+          onOpenPlaylist={openPlaylist}
+          onOpenChannels={() => setWatchView('channels')}
+          onSavePlaylist={quickSavePlaylist}
+        />
+      )}
+
+      {view === 'channels' && (
+        <WatchChannelsView
+          channels={channelsQuery.data?.channels ?? []}
+          loading={channelsQuery.isLoading}
+          error={channelsQuery.isError}
+          followedIds={followedIds}
+          followingStarterBusy={followStarterState.isLoading}
+          onOpenChannel={openChannel}
+          onFollowStarter={followStarterPack}
+          onDiscover={() => setWatchView('home')}
+        />
+      )}
+
+      {view === 'channel' && (
+        <WatchChannelView
+          key={idParam}
+          channelId={idParam}
+          following={followedIds.has(idParam)}
+          savedPlaylistIds={savedPlaylistIds}
+          onBack={() => setWatchView('channels')}
+          onPlay={playYoutube}
+          onOpenPlaylist={openPlaylist}
+          onSavePlaylist={quickSavePlaylist}
+        />
+      )}
+
+      {view === 'playlists' && (
+        <WatchPlaylistsView
+          playlists={savedPlaylists?.playlists ?? []}
+          loading={playlistsLoading}
+          error={playlistsError}
+          onOpenPlaylist={openPlaylist}
+        />
+      )}
+
+      {view === 'playlist' && (
+        <div className="mt-4">
+          <button
+            type="button"
+            className="mb-2 inline-flex items-center gap-1.5 text-sm font-semibold text-muted hover:text-text"
+            onClick={() => setWatchView('playlists')}
           >
-            Playlists
-          </Tabs.Trigger>
-          <Tabs.Trigger
-            value="player"
-            className="rounded-control px-3 py-2 text-sm font-semibold data-[state=active]:bg-surface data-[state=active]:shadow-card"
-          >
-            Player
-          </Tabs.Trigger>
-        </Tabs.List>
-
-        <Tabs.Content value="videos" className="focus:outline-none">
-          <VideoLibrary onPlay={playLibraryVideo} />
-        </Tabs.Content>
-
-        <Tabs.Content value="playlists" className="focus:outline-none">
-          <section className="card mt-3" aria-label="Playlist source">
-            <div className="flex flex-col gap-2">
-              <TextField
-                label="Playlist link"
-                value={playlistLink}
-                placeholder="Paste a YouTube playlist URL…"
-                onChange={setPlaylistLink}
-              />
-              <button type="button" className="btn btn-primary w-full" onClick={loadPlaylistLink}>
-                <LinkIcon size={18} weight="bold" />
-                Load playlist
-              </button>
-            </div>
-            {playlistProblem && (
-              <p role="alert" className="mt-3 text-base text-danger">
-                {playlistProblem}
-              </p>
-            )}
-          </section>
-
-          {playlistId && (
-            <>
-              <PlaylistPanel playlistId={playlistId} onPlay={playPlaylistVideo} />
-              <button
-                type="button"
-                className="btn btn-ghost mt-3 min-h-9 px-2 text-sm"
-                onClick={() => setPlaylistId(null)}
-              >
-                Close playlist
-              </button>
-            </>
+            <ArrowLeft size={16} weight="bold" />
+            All playlists
+          </button>
+          {idParam ? (
+            <PlaylistPanel key={idParam} playlistId={idParam} onPlay={playPlaylistVideo} />
+          ) : (
+            <EmptyState icon={List} title="No playlist selected">
+              Go back to saved playlists, or paste a YouTube playlist link there.
+            </EmptyState>
           )}
+        </div>
+      )}
 
-          {(savedPlaylists?.playlists?.length ?? 0) > 0 && (
-            <section className="card mt-3" aria-label="Saved playlists">
-              <h2 className="text-lg font-bold">Saved playlists</h2>
-              <ul className="mt-2 space-y-1.5">
-                {savedPlaylists?.playlists.map((saved) => (
-                  <li
-                    key={saved.id}
-                    className="flex min-w-0 items-center gap-2 rounded-control border border-border px-3 py-2"
+      {view === 'library' && (
+        <div className="mt-4">
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h2 className="text-xl font-bold tracking-tight">My videos</h2>
+              <p className="mt-0.5 text-sm text-muted">
+                Saved videos and groups. Learned words file into the group you choose.
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn btn-outline min-h-9 px-3 text-sm"
+              onClick={() => openSearch()}
+            >
+              <MagnifyingGlass size={16} weight="bold" />
+              Find a video
+            </button>
+          </div>
+          <VideoLibrary onPlay={playLibraryVideo} />
+        </div>
+      )}
+
+      {view === 'player' && (
+        <section className="mt-4" aria-label="Player">
+          {showSourcePanel && (
+            <section className="card" aria-label="Video source">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h2 className="text-lg font-bold">Open a video</h2>
+                  <p className="mt-0.5 text-sm text-muted">
+                    Paste a YouTube link, or upload a local video with its subtitle file.
+                  </p>
+                </div>
+                {(youtubeId || source.kind === 'upload') && (
+                  <button
+                    type="button"
+                    className="icon-btn h-9 w-9"
+                    aria-label="Close source panel"
+                    onClick={() => setSourceOpen(false)}
                   >
-                    <button
-                      type="button"
-                      className="min-w-0 flex-1 truncate text-left text-md font-semibold hover:underline"
-                      onClick={() => openSavedPlaylist(saved.playlistId)}
-                    >
-                      {saved.title}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-ghost min-h-9 shrink-0 px-2 text-sm"
-                      aria-label={`Remove ${saved.title} from saved playlists`}
-                      onClick={() => {
-                        void deletePlaylist(saved.id)
+                    <X size={17} weight="bold" />
+                  </button>
+                )}
+              </div>
+              <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
+                <div className="min-w-0 flex-1">
+                  <TextField
+                    label="YouTube link"
+                    value={link}
+                    placeholder="Paste a video or playlist URL…"
+                    onChange={setLink}
+                  />
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-primary shrink-0 sm:mb-0.5"
+                  onClick={loadLink}
+                >
+                  <LinkIcon size={18} weight="bold" />
+                  Load video
+                </button>
+              </div>
+              <div className="mt-4 border-t border-border pt-3">
+                <p className="muted-label mb-2">Or upload your own</p>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <label className="btn btn-outline flex-1 cursor-pointer">
+                    <UploadSimple size={18} weight="bold" />
+                    {pendingVideoName ?? 'Video file'}
+                    <input
+                      type="file"
+                      accept="video/*"
+                      className="hidden"
+                      aria-label="Video file"
+                      onChange={(event) => {
+                        const file = event.target.files?.[0] ?? null
+                        event.target.value = ''
+                        if (!file) return
+                        if (pendingVideoRef.current)
+                          URL.revokeObjectURL(pendingVideoRef.current.url)
+                        pendingVideoRef.current = { file, url: URL.createObjectURL(file) }
+                        setPendingVideoName(file.name)
+                        setProblem('Video picked — now add its subtitle file.')
                       }}
-                    >
-                      Remove
-                    </button>
-                  </li>
-                ))}
-              </ul>
+                    />
+                  </label>
+                  <label className="btn btn-outline flex-1 cursor-pointer">
+                    <UploadSimple size={18} weight="bold" />
+                    Subtitle file (.vtt/.srt)
+                    <input
+                      type="file"
+                      accept=".vtt,.srt,text/vtt"
+                      className="hidden"
+                      aria-label="Subtitle file"
+                      onChange={(event) => {
+                        const file = event.target.files?.[0] ?? null
+                        event.target.value = ''
+                        loadUpload(file)
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+              {problem && (
+                <p role="alert" className="mt-3 text-base text-danger">
+                  {problem}
+                </p>
+              )}
             </section>
           )}
 
-          {!playlistId && (savedPlaylists?.playlists?.length ?? 0) === 0 && (
-            <div className="mt-3">
-              <EmptyState icon={LinkIcon} title="No playlists yet">
-                Paste a YouTube playlist link above — browse it, save it, and import videos into
-                your library.
-              </EmptyState>
-            </div>
-          )}
-        </Tabs.Content>
-
-        <Tabs.Content value="player" className="focus:outline-none">
-      <section className="card mt-3" aria-label="Video source">
-        <div className="flex flex-col gap-2">
-          <TextField
-            label="YouTube link"
-            value={link}
-            placeholder="Paste a video or playlist URL…"
-            onChange={setLink}
-          />
-          <button type="button" className="btn btn-primary w-full" onClick={loadLink}>
-            <LinkIcon size={18} weight="bold" />
-            Load video
-          </button>
-        </div>
-        <div className="mt-3 border-t border-border pt-3">
-          <p className="muted-label mb-2">Or upload your own</p>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <label className="btn btn-outline flex-1 cursor-pointer">
-              <UploadSimple size={18} weight="bold" />
-              {pendingVideoName ?? 'Video file'}
-              <input
-                type="file"
-                accept="video/*"
-                className="hidden"
-                aria-label="Video file"
-                onChange={(event) => {
-                  const file = event.target.files?.[0] ?? null
-                  event.target.value = ''
-                  if (!file) return
-                  if (pendingVideoRef.current) URL.revokeObjectURL(pendingVideoRef.current.url)
-                  pendingVideoRef.current = { file, url: URL.createObjectURL(file) }
-                  setPendingVideoName(file.name)
-                  setProblem('Video picked — now add its subtitle file.')
-                }}
-              />
-            </label>
-            <label className="btn btn-outline flex-1 cursor-pointer">
-              <UploadSimple size={18} weight="bold" />
-              Subtitle file (.vtt/.srt)
-              <input
-                type="file"
-                accept=".vtt,.srt,text/vtt"
-                className="hidden"
-                aria-label="Subtitle file"
-                onChange={(event) => {
-                  const file = event.target.files?.[0] ?? null
-                  event.target.value = ''
-                  loadUpload(file)
-                }}
-              />
-            </label>
-          </div>
-        </div>
-        {problem && (
-          <p role="alert" className="mt-3 text-base text-danger">
-            {problem}
-          </p>
-        )}
-      </section>
-
-      {(source.kind !== 'none' || youtubeId) && (
-        <section className="mt-3" aria-label="Player">
-          {youtubeId && captionsQuery.isLoading && (
-            <div className="card flex justify-center py-10">
-              <Spinner size={28} />
-            </div>
-          )}
-          {youtubeId && captionsQuery.error && (
-            <div className="card">
-              <p className="text-md font-semibold">The subtitles could not be loaded.</p>
-              <p className="mt-1 text-base text-muted">
-                {captionsError || 'The video may be private or have no German subtitles.'}
-              </p>
-              <div className="mt-3 border-t border-border pt-3">
-                <button
-                  type="button"
-                  className="btn btn-ghost min-h-9 px-2 text-sm"
-                  aria-expanded={pasting}
-                  onClick={() => {
-                    setPasting((value) => !value)
-                    setProblem(null)
-                  }}
-                >
-                  {pasting ? 'Hide subtitle paste' : 'Paste subtitles instead'}
-                </button>
-                {pasting && (
-                  <div className="mt-2 space-y-2">
-                    <TextArea
-                      label="Subtitles (.vtt or .srt text)"
-                      rows={6}
-                      value={pastedText}
-                      placeholder="WEBVTT&#10;&#10;00:00:01.000 --> 00:00:03.000&#10;Hallo Welt"
-                      onChange={setPastedText}
-                    />
-                    <button
-                      type="button"
-                      className="btn btn-primary w-full"
-                      disabled={!pastedText.trim()}
-                      onClick={loadPasted}
-                    >
-                      Use pasted subtitles
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-          {source.kind === 'upload' && (
-            <VideoFullscreen label={title}>
-              <div className="relative">
-                {source.videoUrl && (
-                  <UploadPlayer
-                    src={source.videoUrl}
-                    onTime={setTime}
-                    seekSignal={seekSignal}
-                    paused={bubbleOpen}
-                  />
-                )}
-                {subtitleMode === 'overlay' && (
-                  <SubtitleView
-                    cues={cues ?? []}
-                    time={time}
-                    mode="overlay"
-                    lines={subtitleLines}
-                    tap={subtitleTap}
-                    onLookup={handleLookup}
-                    onQueue={handleQueue}
-                    onExplainPersian={handleExplainPersian}
-                    onSeek={seekTo}
-                    openBubbleKey={openBubbleKey}
-                    onBubbleKeyChange={setOpenBubbleKey}
-                  />
-                )}
-              </div>
-              {(subtitleMode === 'lines' || !source.videoUrl) && cues && (
-                <SubtitleView
-                  cues={cues}
-                  time={time}
-                  mode="lines"
-                  lines={subtitleLines}
-                  tap={subtitleTap}
-                  onLookup={handleLookup}
-                  onQueue={handleQueue}
-                  onExplainPersian={handleExplainPersian}
-                  onSeek={seekTo}
-                  openBubbleKey={openBubbleKey}
-                  onBubbleKeyChange={setOpenBubbleKey}
-                />
-              )}
-            </VideoFullscreen>
-          )}
-          {source.kind === 'upload' && <h2 className="mt-3 text-lg font-bold">{title}</h2>}
-          {youtubeId && captionsQuery.data && !captionsQuery.error && (
+          {youtubeId && (
             <>
-              <VideoFullscreen label={title}>
-                <div className="relative">
-                  <YouTubePlayer
-                    videoId={youtubeId}
-                    seekSignal={seekSignal}
-                    onTime={setTime}
-                    paused={bubbleOpen}
-                  />
-                  {subtitleMode === 'overlay' && cues && (
-                    <SubtitleView
-                      cues={cues}
-                      time={time}
-                      mode="overlay"
-                      lines={subtitleLines}
-                      tap={subtitleTap}
-                      onLookup={handleLookup}
-                      onQueue={handleQueue}
-                      onExplainPersian={handleExplainPersian}
-                      onSeek={seekTo}
-                      openBubbleKey={openBubbleKey}
-                      onBubbleKeyChange={setOpenBubbleKey}
+              <div className="mt-3 overflow-hidden rounded-3xl border border-border bg-[#0b0d12] p-2 shadow-xl sm:p-3">
+                <VideoFullscreen label={displayTitle}>
+                  <div className="overflow-hidden rounded-2xl">
+                    <YouTubePlayer
+                      videoId={youtubeId}
+                      seekSignal={seekSignal}
+                      onTime={handleTime}
+                      onPlayingChange={handlePlayingChange}
+                      onEnded={handleEnded}
+                      paused={bubbleOpen}
+                      startSeconds={resumeAt}
                     />
+                    {subtitleMode === 'overlay' && cues && (
+                      <SubtitleView
+                        cues={cues}
+                        time={time}
+                        mode="overlay"
+                        lines={subtitleLines}
+                        tap={subtitleTap}
+                        onLookup={handleLookup}
+                        onQueue={handleQueue}
+                        onExplainPersian={handleExplainPersian}
+                        onSeek={seekTo}
+                        openBubbleKey={openBubbleKey}
+                        onBubbleKeyChange={setOpenBubbleKey}
+                      />
+                    )}
+                  </div>
+                  {subtitleMode === 'lines' && cues && (
+                    <div className="mt-2 max-h-[46vh] overflow-y-auto rounded-2xl bg-surface p-3 text-text">
+                      <SubtitleView
+                        cues={cues}
+                        time={time}
+                        mode="lines"
+                        lines={subtitleLines}
+                        tap={subtitleTap}
+                        onLookup={handleLookup}
+                        onQueue={handleQueue}
+                        onExplainPersian={handleExplainPersian}
+                        onSeek={seekTo}
+                        openBubbleKey={openBubbleKey}
+                        onBubbleKeyChange={setOpenBubbleKey}
+                      />
+                    </div>
+                  )}
+                </VideoFullscreen>
+              </div>
+
+              <div className="mt-2 flex min-h-7 flex-wrap items-center justify-between gap-2 px-1 text-xs text-muted">
+                <span className="inline-flex items-center gap-1.5">
+                  {captionsQuery.isFetching && (
+                    <>
+                      <Spinner size={14} /> Loading German subtitles…
+                    </>
+                  )}
+                  {!captionsQuery.isFetching && cues && (
+                    <>
+                      <Check size={14} weight="bold" className="text-success-strong" />
+                      {fallbackCues ? 'Using your pasted subtitles' : 'German subtitles ready'}
+                    </>
+                  )}
+                  {!captionsQuery.isFetching && !cues && !captionsQuery.error && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <Clock size={14} /> Looking for a German track…
+                    </span>
+                  )}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Clock size={14} />
+                  {formatSeconds(time)}
+                </span>
+              </div>
+
+              {captionsQuery.error && !fallbackCues && (
+                <div className="mt-3 rounded-2xl border border-warning/40 bg-warning-soft/60 p-4">
+                  <p className="text-sm font-semibold">German subtitles are not available.</p>
+                  <p className="mt-1 text-sm text-muted">
+                    {captionsError ||
+                      'YouTube did not return a German track. The video still plays; you can paste a subtitle file to keep studying.'}
+                  </p>
+                  <button
+                    type="button"
+                    className="btn btn-ghost mt-2 min-h-9 px-2 text-sm"
+                    aria-expanded={pasting}
+                    onClick={() => {
+                      setPasting((value) => !value)
+                      setProblem(null)
+                    }}
+                  >
+                    {pasting ? 'Hide subtitle paste' : 'Paste subtitles instead'}
+                  </button>
+                  {pasting && (
+                    <div className="mt-2 space-y-2">
+                      <TextArea
+                        label="Subtitles (.vtt or .srt text)"
+                        rows={6}
+                        value={pastedText}
+                        placeholder="WEBVTT&#10;&#10;00:00:01.000 --> 00:00:03.000&#10;Hallo Welt"
+                        onChange={setPastedText}
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-primary w-full"
+                        disabled={!pastedText.trim()}
+                        onClick={loadPasted}
+                      >
+                        Use pasted subtitles
+                      </button>
+                      {problem && (
+                        <p role="alert" className="text-sm text-danger">
+                          {problem}
+                        </p>
+                      )}
+                    </div>
                   )}
                 </div>
-                {subtitleMode === 'lines' && cues && (
-                  <SubtitleView
-                    cues={cues}
-                    time={time}
-                    mode="lines"
-                    lines={subtitleLines}
-                    tap={subtitleTap}
-                    onLookup={handleLookup}
-                    onQueue={handleQueue}
-                    onExplainPersian={handleExplainPersian}
-                    onSeek={seekTo}
-                    openBubbleKey={openBubbleKey}
-                    onBubbleKeyChange={setOpenBubbleKey}
-                  />
+              )}
+
+              <div
+                className={[
+                  'mt-4 grid gap-5',
+                  focusMode ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_340px]',
+                ].join(' ')}
+              >
+                <div className="min-w-0 space-y-4">
+                  <section className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
+                    <p className="muted-label mb-1 inline-flex items-center gap-1.5">
+                      <PlayCircle size={14} weight="fill" />
+                      Now playing
+                    </p>
+                    <h1 className="text-xl font-bold leading-snug tracking-tight sm:text-2xl">
+                      {displayTitle}
+                    </h1>
+                    <div className="mt-3 flex flex-wrap items-center gap-3">
+                      <span className="h-10 w-10 shrink-0 overflow-hidden rounded-full bg-surface-2">
+                        {displayChannelAvatar ? (
+                          <img
+                            src={displayChannelAvatar}
+                            alt=""
+                            className="h-full w-full object-cover"
+                          />
+                        ) : displayChannelTitle ? (
+                          <span className="flex h-full w-full items-center justify-center bg-gradient-to-br from-accent-soft to-die-soft text-sm font-bold text-accent-strong">
+                            {displayChannelTitle.slice(0, 1).toUpperCase()}
+                          </span>
+                        ) : (
+                          <span className="flex h-full w-full items-center justify-center text-muted">
+                            <Users size={18} />
+                          </span>
+                        )}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <button
+                          type="button"
+                          className="block max-w-full truncate text-left text-sm font-bold hover:text-accent-strong disabled:hover:text-text"
+                          disabled={!displayChannelId}
+                          onClick={() => displayChannelId && openChannel(displayChannelId)}
+                        >
+                          {displayChannelTitle || 'YouTube'}
+                        </button>
+                        <p className="truncate text-xs text-muted">
+                          {[displayViewCount, displayPublished].filter(Boolean).join(' · ') ||
+                            'Public YouTube video'}
+                        </p>
+                      </div>
+                      {playerFollowChannel && (
+                        <FollowButton
+                          channel={playerFollowChannel}
+                          following={followedIds.has(playerFollowChannel.channelId)}
+                        />
+                      )}
+                    </div>
+
+                    <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-3">
+                      <button
+                        type="button"
+                        className="btn btn-primary min-h-9 px-3 text-sm"
+                        onClick={() => setSaveOpen(true)}
+                      >
+                        <BookmarkSimple size={17} weight="bold" />
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-outline min-h-9 px-3 text-sm"
+                        onClick={copyVideoLink}
+                      >
+                        <Copy size={16} weight="bold" />
+                        Copy link
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-outline min-h-9 px-3 text-sm"
+                        aria-pressed={focusMode}
+                        onClick={() => setFocusMode((value) => !value)}
+                      >
+                        {focusMode ? (
+                          <ArrowsInSimple size={16} weight="bold" />
+                        ) : (
+                          <ArrowsOutSimple size={16} weight="bold" />
+                        )}
+                        {focusMode ? 'Show related' : 'Theater mode'}
+                      </button>
+                      {subtitleMode === 'overlay' && cues && (
+                        <button
+                          type="button"
+                          className="btn btn-outline min-h-9 px-3 text-sm"
+                          aria-expanded={showTranscript}
+                          onClick={() => setShowTranscript((value) => !value)}
+                        >
+                          <ChatText size={16} weight="bold" />
+                          Transcript
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn-outline min-h-9 px-3 text-sm"
+                        onClick={resetPlayer}
+                      >
+                        <LinkIcon size={16} weight="bold" />
+                        New source
+                      </button>
+                      <a
+                        className="btn btn-ghost min-h-9 px-3 text-sm"
+                        href={`https://www.youtube.com/watch?v=${youtubeId}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <ArrowSquareOut size={16} weight="bold" />
+                        YouTube
+                      </a>
+                    </div>
+
+                    {displayDescription && (
+                      <details className="group mt-4 rounded-xl bg-surface-2 px-3 py-2">
+                        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold">
+                          <span>
+                            {displayDescription.length > 300 ? 'Description' : 'About this video'}
+                          </span>
+                          <CaretDown
+                            size={15}
+                            weight="bold"
+                            className="text-muted transition-transform group-open:rotate-180"
+                          />
+                        </summary>
+                        <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-muted">
+                          {displayDescription}
+                        </p>
+                      </details>
+                    )}
+
+                    {!displayDescription && displayChannelId && (
+                      <button
+                        type="button"
+                        className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-accent-strong hover:underline"
+                        onClick={() => openChannel(displayChannelId)}
+                      >
+                        <Users size={16} weight="bold" />
+                        Visit channel
+                      </button>
+                    )}
+                  </section>
+
+                  {showTranscript && subtitleMode === 'overlay' && cues && (
+                    <section
+                      className="rounded-2xl border border-border bg-surface p-4 shadow-sm"
+                      aria-label="Transcript"
+                    >
+                      <div className="mb-3 flex items-center justify-between gap-2">
+                        <h2 className="text-lg font-bold">Transcript</h2>
+                        <button
+                          type="button"
+                          className="icon-btn h-8 w-8"
+                          aria-label="Close transcript"
+                          onClick={() => setShowTranscript(false)}
+                        >
+                          <X size={16} weight="bold" />
+                        </button>
+                      </div>
+                      <div className="max-h-[52vh] overflow-y-auto pr-1">
+                        <SubtitleView
+                          cues={cues}
+                          time={time}
+                          mode="lines"
+                          lines={subtitleLines}
+                          tap={subtitleTap}
+                          onLookup={handleLookup}
+                          onQueue={handleQueue}
+                          onExplainPersian={handleExplainPersian}
+                          onSeek={seekTo}
+                          openBubbleKey={openBubbleKey}
+                          onBubbleKeyChange={setOpenBubbleKey}
+                        />
+                      </div>
+                    </section>
+                  )}
+
+                  {queueFull && (
+                    <p
+                      role="status"
+                      className="rounded-2xl border border-warning/40 bg-warning-soft/60 p-3 text-sm text-muted"
+                    >
+                      The queue is full ({queueLimit} words) — clear it below or raise the limit in
+                      Settings → Video.
+                    </p>
+                  )}
+
+                  <QueuePanel />
+                </div>
+
+                {!focusMode && (
+                  <aside className="min-w-0 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h2 className="text-lg font-bold">Related videos</h2>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={autoplay}
+                        onClick={() => setAutoplay((value) => !value)}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={[
+                            'relative h-5 w-9 rounded-full transition-colors',
+                            autoplay ? 'bg-accent' : 'bg-border',
+                          ].join(' ')}
+                        >
+                          <span
+                            className={[
+                              'absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all',
+                              autoplay ? 'left-[18px]' : 'left-0.5',
+                            ].join(' ')}
+                          />
+                        </span>
+                        Autoplay
+                      </button>
+                    </div>
+                    {relatedQuery.isFetching && (
+                      <div className="space-y-3">
+                        {Array.from({ length: 3 }).map((_, index) => (
+                          <div key={index} className="flex animate-pulse gap-2">
+                            <div className="aspect-video w-[130px] shrink-0 rounded-xl bg-surface-2" />
+                            <div className="flex-1 space-y-2 py-1">
+                              <div className="h-3 rounded bg-surface-2" />
+                              <div className="h-3 w-2/3 rounded bg-surface-2" />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {!relatedQuery.isFetching && (relatedQuery.data?.videos.length ?? 0) === 0 && (
+                      <p className="rounded-2xl border border-dashed border-border bg-surface-2/60 p-4 text-sm text-muted">
+                        No related videos came back. Search for another channel or topic.
+                      </p>
+                    )}
+                    <div className="space-y-3">
+                      {relatedQuery.data?.videos.slice(0, 12).map((video) => (
+                        <button
+                          key={video.videoId}
+                          type="button"
+                          className="group flex w-full gap-2.5 text-left"
+                          onClick={() => playYoutube(video, 0)}
+                        >
+                          <span className="relative aspect-video w-[132px] shrink-0 overflow-hidden rounded-xl bg-surface-2">
+                            <img
+                              src={video.thumbnailUrl}
+                              alt=""
+                              loading="lazy"
+                              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                            />
+                            {video.durationText && (
+                              <span className="absolute bottom-1 right-1 rounded bg-black/80 px-1 text-[10px] font-bold text-white">
+                                {video.durationText}
+                              </span>
+                            )}
+                          </span>
+                          <span className="min-w-0 flex-1 py-0.5">
+                            <span className="line-clamp-2 text-sm font-semibold leading-snug group-hover:text-accent-strong">
+                              {video.title}
+                            </span>
+                            <span className="mt-1 block truncate text-xs text-muted">
+                              {video.channelTitle}
+                            </span>
+                            <span className="block truncate text-xs text-muted">
+                              {video.viewCountText ??
+                                relativeDate(video.publishedAt, video.publishedText)}
+                            </span>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </aside>
                 )}
-              </VideoFullscreen>
-              <h2 className="mt-3 text-lg font-bold">{title}</h2>
+              </div>
+            </>
+          )}
+
+          {source.kind === 'upload' && (
+            <>
+              <div className="mt-3 overflow-hidden rounded-3xl border border-border bg-[#0b0d12] p-2 shadow-xl sm:p-3">
+                <VideoFullscreen label={displayTitle}>
+                  <div className="relative overflow-hidden rounded-2xl">
+                    {source.videoUrl && (
+                      <UploadPlayer
+                        src={source.videoUrl}
+                        onTime={setTime}
+                        seekSignal={seekSignal}
+                        paused={bubbleOpen}
+                      />
+                    )}
+                    {subtitleMode === 'overlay' && (
+                      <SubtitleView
+                        cues={cues ?? []}
+                        time={time}
+                        mode="overlay"
+                        lines={subtitleLines}
+                        tap={subtitleTap}
+                        onLookup={handleLookup}
+                        onQueue={handleQueue}
+                        onExplainPersian={handleExplainPersian}
+                        onSeek={seekTo}
+                        openBubbleKey={openBubbleKey}
+                        onBubbleKeyChange={setOpenBubbleKey}
+                      />
+                    )}
+                  </div>
+                  {(subtitleMode === 'lines' || !source.videoUrl) && cues && (
+                    <div className="mt-2 max-h-[46vh] overflow-y-auto rounded-2xl bg-surface p-3 text-text">
+                      <SubtitleView
+                        cues={cues}
+                        time={time}
+                        mode="lines"
+                        lines={subtitleLines}
+                        tap={subtitleTap}
+                        onLookup={handleLookup}
+                        onQueue={handleQueue}
+                        onExplainPersian={handleExplainPersian}
+                        onSeek={seekTo}
+                        openBubbleKey={openBubbleKey}
+                        onBubbleKeyChange={setOpenBubbleKey}
+                      />
+                    </div>
+                  )}
+                </VideoFullscreen>
+              </div>
+              <div className="mt-4 flex flex-wrap items-end justify-between gap-2">
+                <div>
+                  <h1 className="text-xl font-bold tracking-tight">{displayTitle}</h1>
+                  <p className="mt-0.5 text-sm text-muted">
+                    Local video · {cues?.length ?? 0} subtitle lines
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-outline min-h-9 px-3 text-sm"
+                  onClick={() => setSourceOpen(true)}
+                >
+                  <UploadSimple size={16} weight="bold" />
+                  Open another file
+                </button>
+              </div>
+              {queueFull && (
+                <p
+                  role="status"
+                  className="mt-3 rounded-2xl border border-warning/40 bg-warning-soft/60 p-3 text-sm text-muted"
+                >
+                  The queue is full ({queueLimit} words) — clear it below or raise the limit in
+                  Settings → Video.
+                </p>
+              )}
+              <div className="mt-4">
+                <QueuePanel />
+              </div>
             </>
           )}
         </section>
       )}
 
-      {source.kind === 'none' && !youtubeId && (
-        <div className="mt-3">
-          <EmptyState
-            icon={LinkIcon}
-            title="No video yet"
-          >
-            Paste a YouTube link above — the app fetches its German subtitles — or
-            upload a video with its subtitle file.
-          </EmptyState>
-        </div>
-      )}
-
-      {queueFull && (
-        <p role="status" className="card mt-3 text-base text-muted">
-          The queue is full ({queueLimit} words) — clear it below or raise the limit in
-          Settings → Video.
-        </p>
-      )}
-
-      <QueuePanel />
-        </Tabs.Content>
-      </Tabs.Root>
+      <SaveVideoDialog
+        open={saveOpen}
+        onOpenChange={setSaveOpen}
+        video={saveVideoInput}
+        onOpenLibrary={() => setWatchView('library')}
+      />
 
       {lookup && (
         <AiDialog

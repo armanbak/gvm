@@ -1,9 +1,18 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { configureStore } from '@reduxjs/toolkit'
 import { Provider } from 'react-redux'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_SETTINGS, type Settings } from '@wortschatz/shared'
+import {
+  DEFAULT_SETTINGS,
+  STARTER_CHANNELS,
+  YOUTUBE_CATEGORIES,
+  type Settings,
+  type WatchHistoryItem,
+  type YoutubeChannelPage,
+  type YoutubeHome,
+  type YoutubeVideoSummary,
+} from '@wortschatz/shared'
 import { apiSlice } from '../api/apiSlice'
 import { settingsReducer } from '../settings/settingsSlice'
 import { queueReducer } from './queueSlice'
@@ -19,6 +28,11 @@ function jsonResponse(body: unknown, status = 200): Response {
   })
 }
 
+const CHANNEL_ID = 'UC5NOEUbkLheQcaaRldYW5GA'
+const VIDEO_ID = 'dQw4w9WgXcQ'
+const KURZGESAGT = STARTER_CHANNELS.find((channel) => channel.channelId === 'UCwRH985XgMYXQ6NxXDo8npw')!
+const SCIENCE = YOUTUBE_CATEGORIES.find((category) => category.id === 'science')!
+
 const TRACK = {
   lang: 'de',
   kind: 'manual',
@@ -28,11 +42,109 @@ const TRACK = {
   ],
 }
 
+const VIDEO: YoutubeVideoSummary = {
+  videoId: VIDEO_ID,
+  title: 'Deutsch lernen',
+  channelId: CHANNEL_ID,
+  channelTitle: 'tagesschau',
+  channelAvatarUrl: 'https://yt3.googleusercontent.com/avatar.jpg',
+  thumbnailUrl: `https://i.ytimg.com/vi/${VIDEO_ID}/hqdefault.jpg`,
+  durationText: '5:12',
+  durationSeconds: 312,
+  viewCountText: '1.234 Aufrufe',
+  publishedText: 'vor 2 Tagen',
+  publishedAt: '2026-10-20T10:00:00.000Z',
+}
+
+const EMPTY_HOME: YoutubeHome = {
+  history: [],
+  followed: [],
+  feed: [],
+  discover: [],
+  starterTotal: STARTER_CHANNELS.length,
+  followingCount: 0,
+}
+
+const STARTER_HOME: YoutubeHome = {
+  ...EMPTY_HOME,
+  discover: [{ category: SCIENCE, channels: [KURZGESAGT] }],
+}
+
+const HISTORY_ITEM: WatchHistoryItem = {
+  id: 'history-1',
+  videoId: VIDEO_ID,
+  title: 'Der Ursprung des Universums',
+  channelId: KURZGESAGT.channelId,
+  channelTitle: KURZGESAGT.title,
+  thumbnailUrl: `https://i.ytimg.com/vi/${VIDEO_ID}/hqdefault.jpg`,
+  durationText: '12:40',
+  positionSeconds: 21,
+  durationSeconds: 760,
+  watchedAt: '2026-10-26T18:00:00.000Z',
+}
+
+const RELATED_VIDEO: YoutubeVideoSummary = {
+  videoId: 'abcdefghijk',
+  title: 'Kurzgesagt erklärt das Universum',
+  channelId: KURZGESAGT.channelId,
+  channelTitle: KURZGESAGT.title,
+  channelAvatarUrl: KURZGESAGT.avatarUrl,
+  thumbnailUrl: 'https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg',
+  durationText: '9:30',
+  durationSeconds: 570,
+  viewCountText: '890.000 Aufrufe',
+  publishedText: 'vor 1 Woche',
+  publishedAt: '2026-10-19T10:00:00.000Z',
+}
+
+const GROUP = {
+  id: 'group-1',
+  name: 'Wissenschaft',
+  categoryId: 'category-1',
+  createdAt: '2026-10-01T10:00:00.000Z',
+  updatedAt: '2026-10-01T10:00:00.000Z',
+  videos: [],
+}
+
 function requestUrl(input: FetchArgs[0]): string {
   return input instanceof Request ? input.url : String(input)
 }
 
-function renderPage(settingsOverride: Partial<Settings> = {}) {
+function defaultFetch(input: FetchArgs[0]): Promise<Response> {
+  const url = requestUrl(input)
+  if (url.includes('/api/captions/')) {
+    return Promise.resolve(
+      jsonResponse({
+        videoId: VIDEO_ID,
+        title: 'Deutsch lernen',
+        track: TRACK,
+        meta: {
+          videoId: VIDEO_ID,
+          title: 'Deutsch lernen',
+          channelId: CHANNEL_ID,
+          channelTitle: 'tagesschau',
+          thumbnailUrl: VIDEO.thumbnailUrl,
+          durationSeconds: 312,
+          viewCount: 1234,
+          description: 'Eine kurze Nachricht.',
+          publishedAt: VIDEO.publishedAt,
+        },
+        cached: true,
+      }),
+    )
+  }
+  if (url.includes('/api/youtube/home')) return Promise.resolve(jsonResponse(EMPTY_HOME))
+  if (url.includes('/api/youtube/channels')) return Promise.resolve(jsonResponse({ channels: [] }))
+  if (url.includes('/api/youtube/search')) {
+    return Promise.resolve(jsonResponse({ results: [], nextCursor: null }))
+  }
+  if (url.includes('/api/youtube/related/')) return Promise.resolve(jsonResponse({ videos: [] }))
+  if (url.includes('/api/playlists')) return Promise.resolve(jsonResponse({ playlists: [] }))
+  if (url.includes('/api/videos/library')) return Promise.resolve(jsonResponse({ groups: [] }))
+  return Promise.resolve(jsonResponse({}))
+}
+
+function renderPage(settingsOverride: Partial<Settings> = {}, route = '/watch') {
   const store = configureStore({
     reducer: {
       settings: settingsReducer,
@@ -47,7 +159,7 @@ function renderPage(settingsOverride: Partial<Settings> = {}) {
   })
   render(
     <Provider store={store}>
-      <MemoryRouter initialEntries={['/watch']}>
+      <MemoryRouter initialEntries={[route]}>
         <WatchPage />
       </MemoryRouter>
     </Provider>,
@@ -60,49 +172,246 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock)
   URL.createObjectURL = vi.fn(() => 'blob:mock-video') as unknown as typeof URL.createObjectURL
   URL.revokeObjectURL = vi.fn()
-  fetchMock.mockImplementation((input) => {
-    const url = requestUrl(input)
-    if (url.includes('/api/captions/')) {
-      return Promise.resolve(
-        jsonResponse({ videoId: 'dQw4w9WgXcQ', title: 'Deutsch lernen', track: TRACK, cached: true }),
-      )
-    }
-    return Promise.resolve(jsonResponse({}))
-  })
+  fetchMock.mockImplementation((input) => defaultFetch(input))
 })
 
 describe('WatchPage', () => {
-  /**
-   * Radix activates a tab on pointer/mouse-down, not on click, so all three
-   * have to be sent for a programmatic activation to look like a real press.
-   */
+  /** Section navigation is plain buttons now; the top Player shortcut does the same. */
   function openPlayer(): void {
-    const trigger = screen.getByRole('tab', { name: 'Player' })
-    fireEvent.pointerDown(trigger)
-    fireEvent.mouseDown(trigger)
-    fireEvent.click(trigger)
+    const nav = screen.getByRole('navigation', { name: 'Watch sections' })
+    fireEvent.click(within(nav).getByRole('button', { name: 'Player' }))
   }
 
-  it('opens on My videos first with Player one tap away', () => {
+  async function loadYoutubeVideo(): Promise<void> {
+    fireEvent.change(screen.getByLabelText('YouTube link'), {
+      target: { value: `https://www.youtube.com/watch?v=${VIDEO_ID}` },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Load video' }))
+    expect(await screen.findByRole('heading', { name: 'Deutsch lernen' })).toBeInTheDocument()
+  }
+
+  it('opens on the home hub and reaches an empty player in one tap', () => {
     renderPage()
 
     expect(screen.getByRole('heading', { name: 'Watch' })).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: 'My videos' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    )
+    expect(screen.getByRole('button', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
+    expect(
+      screen.getByRole('heading', { name: 'Watch, understand, and keep the words.' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Open a video')).toBeNull()
+
     openPlayer()
     expect(screen.getByLabelText('YouTube link')).toBeInTheDocument()
-    expect(screen.getByText('No video yet')).toBeInTheDocument()
+    expect(screen.getByText('Open a video')).toBeInTheDocument()
+    expect(screen.queryByText('No video yet')).toBeNull()
   })
 
-  it('starts with an empty state and source controls', () => {
+  it('shows the curated starter pack without auto-following it', async () => {
+    let followCalls = 0
+    fetchMock.mockImplementation((input) => {
+      const url = requestUrl(input)
+      if (url.includes('/api/youtube/channels/follow-starter')) {
+        followCalls += 1
+        return Promise.resolve(
+          jsonResponse({ channels: [], added: STARTER_CHANNELS.length }, 201),
+        )
+      }
+      if (url.includes('/api/youtube/home')) return Promise.resolve(jsonResponse(STARTER_HOME))
+      return defaultFetch(input)
+    })
+    renderPage()
+
+    expect(await screen.findByRole('heading', { name: 'Science' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: `Follow ${KURZGESAGT.title}` }),
+    ).toBeInTheDocument()
+    expect(followCalls).toBe(0)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Follow the starter pack' }))
+
+    expect(
+      await screen.findByText('The starter pack is now in your channels.'),
+    ).toBeInTheDocument()
+    await waitFor(() => expect(followCalls).toBe(1))
+  })
+
+  it('deep-links into search and opens a result in the player', async () => {
+    fetchMock.mockImplementation((input) => {
+      const url = requestUrl(input)
+      if (url.includes('/api/youtube/search')) {
+        return Promise.resolve(
+          jsonResponse({
+            results: [{ kind: 'video', ...RELATED_VIDEO }],
+            nextCursor: null,
+          }),
+        )
+      }
+      return defaultFetch(input)
+    })
+    renderPage({}, '/watch?view=search&q=Kurzgesagt')
+
+    expect(await screen.findByRole('heading', { name: 'Kurzgesagt' })).toBeInTheDocument()
+    fireEvent.click(
+      await screen.findByRole('button', { name: `Play ${RELATED_VIDEO.title}` }),
+    )
+
+    expect(
+      await screen.findByRole('heading', { name: RELATED_VIDEO.title }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Open a video')).toBeNull()
+  })
+
+  it('deep-links into a channel page with its public videos', async () => {
+    const page: YoutubeChannelPage = {
+      channel: {
+        channelId: KURZGESAGT.channelId,
+        title: KURZGESAGT.title,
+        handle: KURZGESAGT.handle,
+        avatarUrl: KURZGESAGT.avatarUrl,
+        bannerUrl: KURZGESAGT.bannerUrl,
+        description: KURZGESAGT.description,
+        subscriberText: KURZGESAGT.subscriberText,
+        category: KURZGESAGT.category,
+      },
+      followed: false,
+      tab: 'videos',
+      videos: [RELATED_VIDEO],
+      playlists: [],
+      nextCursor: null,
+    }
+    fetchMock.mockImplementation((input) => {
+      const url = requestUrl(input)
+      if (url.includes('/api/youtube/channel/')) return Promise.resolve(jsonResponse(page))
+      return defaultFetch(input)
+    })
+    renderPage({}, `/watch?view=channel&id=${KURZGESAGT.channelId}`)
+
+    expect(
+      await screen.findByRole('heading', { name: KURZGESAGT.title }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: `Follow ${KURZGESAGT.title}` }),
+    ).toBeInTheDocument()
+    expect(
+      await screen.findByRole('button', { name: `Play ${RELATED_VIDEO.title}` }),
+    ).toBeInTheDocument()
+  })
+
+  it('opens related videos from the player shelf', async () => {
+    fetchMock.mockImplementation((input) => {
+      const url = requestUrl(input)
+      if (url.includes('/api/youtube/related/')) {
+        return Promise.resolve(jsonResponse({ videos: [RELATED_VIDEO] }))
+      }
+      return defaultFetch(input)
+    })
+    renderPage({}, `/watch?view=player&v=${VIDEO_ID}`)
+
+    expect(await screen.findByRole('heading', { name: 'Deutsch lernen' })).toBeInTheDocument()
+    fireEvent.click(
+      await screen.findByRole('button', { name: new RegExp(RELATED_VIDEO.title) }),
+    )
+
+    expect(
+      await screen.findByRole('heading', { name: RELATED_VIDEO.title }),
+    ).toBeInTheDocument()
+  })
+
+  it('saves the active video into a library group with its metadata', async () => {
+    let savedBody: Record<string, unknown> | null = null
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = requestUrl(input)
+      if (url.includes('/api/videos/library')) {
+        return jsonResponse({ groups: [GROUP] })
+      }
+      if (url.includes('/api/videos/videos')) {
+        savedBody = (input instanceof Request
+          ? await input.clone().json()
+          : JSON.parse(String(init?.body))) as Record<string, unknown>
+        return jsonResponse({ video: { id: 'saved-1' } }, 201)
+      }
+      return defaultFetch(input)
+    })
     renderPage()
     openPlayer()
+    await loadYoutubeVideo()
 
-    expect(screen.getByRole('heading', { name: 'Watch' })).toBeInTheDocument()
-    expect(screen.getByLabelText('YouTube link')).toBeInTheDocument()
-    expect(screen.getByText('No video yet')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('Save to library')).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('Video title')).toHaveValue('Deutsch lernen')
+    const saveButton = within(dialog).getByRole('button', { name: 'Save video' })
+    await waitFor(() => expect(saveButton).toBeEnabled())
+    fireEvent.click(saveButton)
+
+    await waitFor(() =>
+      expect(savedBody).toMatchObject({
+        groupId: GROUP.id,
+        videoId: VIDEO_ID,
+        title: 'Deutsch lernen',
+        channelId: CHANNEL_ID,
+      }),
+    )
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('resumes a server-synced history item from home', async () => {
+    const current = { value: 0 }
+    const seekTo = vi.fn((seconds: number) => {
+      current.value = seconds
+    })
+    Object.defineProperty(window, 'YT', {
+      value: {
+        Player: vi.fn(function (
+          this: unknown,
+          _element: HTMLIFrameElement,
+          options: { events?: { onReady?: () => void } },
+        ) {
+          const player = {
+            getCurrentTime: () => current.value,
+            seekTo,
+            loadVideoById: vi.fn(),
+            destroy: vi.fn(),
+          }
+          // Ready fires after the constructor returns and the component has
+          // stored the player reference.
+          window.setTimeout(() => options.events?.onReady?.(), 0)
+          return player
+        }),
+        PlayerState: { PLAYING: 1, PAUSED: 2, ENDED: 0 },
+      },
+      configurable: true,
+      writable: true,
+    })
+    try {
+      fetchMock.mockImplementation((input) => {
+        const url = requestUrl(input)
+        if (url.includes('/api/youtube/home')) {
+          return Promise.resolve(
+            jsonResponse({ ...EMPTY_HOME, history: [HISTORY_ITEM], followingCount: 1 }),
+          )
+        }
+        return defaultFetch(input)
+      })
+      renderPage()
+
+      expect(
+        await screen.findByRole('heading', { name: 'Continue watching' }),
+      ).toBeInTheDocument()
+      fireEvent.click(
+        screen.getByRole('button', { name: `Play ${HISTORY_ITEM.title}` }),
+      )
+      expect(
+        await screen.findByRole('heading', { name: HISTORY_ITEM.title }),
+      ).toBeInTheDocument()
+
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Load the YouTube player' }),
+      )
+      await waitFor(() => expect(seekTo).toHaveBeenCalledWith(21, true))
+    } finally {
+      delete window.YT
+    }
   })
 
   it('rejects links that are not YouTube urls', () => {
@@ -118,53 +427,59 @@ describe('WatchPage', () => {
   it('loads a player facade for a YouTube video', async () => {
     renderPage()
     openPlayer()
+    await loadYoutubeVideo()
 
-    fireEvent.change(screen.getByLabelText('YouTube link'), {
-      target: { value: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Load video' }))
-
-    expect(await screen.findByRole('button', { name: 'Load the YouTube player' })).toBeInTheDocument()
-    expect(await screen.findByRole('heading', { name: 'Deutsch lernen' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('button', { name: 'Load the YouTube player' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Deutsch lernen' })).toBeInTheDocument()
   })
 
   it('overlays YouTube subtitles on the video when that mode is set', async () => {
     renderPage()
     openPlayer()
+    await loadYoutubeVideo()
 
-    fireEvent.change(screen.getByLabelText('YouTube link'), {
-      target: { value: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Load video' }))
-
-    expect(await screen.findByRole('heading', { name: 'Deutsch lernen' })).toBeInTheDocument()
     // Overlay mode: no lines list below the player (it used to always show).
     expect(screen.queryByRole('list', { name: 'Subtitles' })).toBeNull()
   })
 
-  it('falls back to pasted subtitles when fetching fails', async () => {    fetchMock.mockImplementation(async (input) => {
+  it('keeps the video and uses pasted subtitles when captions fail', async () => {
+    fetchMock.mockImplementation((input) => {
       const url = requestUrl(input)
       if (url.includes('/api/captions/')) {
-        return jsonResponse({ error: 'YouTube asked our servers for a sign-in check.', code: 'bot_check' }, 502)
+        return Promise.resolve(
+          jsonResponse(
+            { error: 'YouTube asked our servers for a sign-in check.', code: 'bot_check' },
+            502,
+          ),
+        )
       }
-      return jsonResponse({})
+      return defaultFetch(input)
     })
     renderPage()
     openPlayer()
 
     fireEvent.change(screen.getByLabelText('YouTube link'), {
-      target: { value: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
+      target: { value: `https://www.youtube.com/watch?v=${VIDEO_ID}` },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Load video' }))
 
-    expect(await screen.findByText('The subtitles could not be loaded.')).toBeInTheDocument()
+    expect(
+      await screen.findByText('German subtitles are not available.'),
+    ).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Paste subtitles instead' }))
     fireEvent.change(screen.getByLabelText('Subtitles (.vtt or .srt text)'), {
       target: { value: 'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHallo Welt' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Use pasted subtitles' }))
 
-    expect(await screen.findByRole('heading', { name: 'Pasted subtitles' })).toBeInTheDocument()
+    expect(await screen.findByText('Using your pasted subtitles')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'YouTube video' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Pasted subtitles' })).toBeNull()
+    expect(
+      screen.getByRole('button', { name: 'Load the YouTube player' }),
+    ).toBeInTheDocument()
   })
 
   it('needs a subtitle file next to the uploaded video', () => {
@@ -260,36 +575,34 @@ describe('WatchPage', () => {
   })
 
   it('respects the subtitle-lines setting for YouTube videos', async () => {
-    fetchMock.mockImplementation(async (input) => {
+    fetchMock.mockImplementation((input) => {
       const url = requestUrl(input)
       if (url.includes('/api/captions/')) {
-        return jsonResponse({
-          videoId: 'dQw4w9WgXcQ',
-          title: 'Deutsch lernen',
-          track: {
-            lang: 'de',
-            kind: 'manual',
-            cues: [
-              { start: 1, end: 2, text: 'Eins hier' },
-              { start: 3, end: 4, text: 'Zwei hier' },
-              { start: 5, end: 6, text: 'Drei hier' },
-              { start: 7, end: 8, text: 'Vier hier' },
-              { start: 9, end: 10, text: 'Fünf hier' },
-            ],
-          },
-          cached: true,
-        })
+        return Promise.resolve(
+          jsonResponse({
+            videoId: VIDEO_ID,
+            title: 'Deutsch lernen',
+            track: {
+              lang: 'de',
+              kind: 'manual',
+              cues: [
+                { start: 1, end: 2, text: 'Eins hier' },
+                { start: 3, end: 4, text: 'Zwei hier' },
+                { start: 5, end: 6, text: 'Drei hier' },
+                { start: 7, end: 8, text: 'Vier hier' },
+                { start: 9, end: 10, text: 'Fünf hier' },
+              ],
+            },
+            cached: true,
+          }),
+        )
       }
-      return jsonResponse({})
+      return defaultFetch(input)
     })
     // Default settings show 3 lines: only the first three cues render.
     renderPage({ subtitleMode: 'lines' })
     openPlayer()
-
-    fireEvent.change(screen.getByLabelText('YouTube link'), {
-      target: { value: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Load video' }))
+    await loadYoutubeVideo()
 
     expect(await screen.findByRole('button', { name: 'Queue Eins' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Queue Drei' })).toBeInTheDocument()
@@ -322,36 +635,36 @@ describe('WatchPage', () => {
       writable: true,
     })
     try {
-      fetchMock.mockImplementation(async (input) => {
+      fetchMock.mockImplementation((input) => {
         const url = requestUrl(input)
         if (url.includes('/api/captions/')) {
-          return jsonResponse({
-            videoId: 'dQw4w9WgXcQ',
-            title: 'Deutsch lernen',
-            track: {
-              lang: 'de',
-              kind: 'manual',
-            cues: [
-              { start: 1, end: 2, text: 'Eins hier' },
-              { start: 11, end: 12, text: 'Zwei hier' },
-              { start: 21, end: 22, text: 'Drei hier' },
-              { start: 31, end: 32, text: 'Vier hier' },
-              { start: 41, end: 42, text: 'Fünf hier' },
-            ],
-            },
-            cached: true,
-          })
+          return Promise.resolve(
+            jsonResponse({
+              videoId: VIDEO_ID,
+              title: 'Deutsch lernen',
+              track: {
+                lang: 'de',
+                kind: 'manual',
+                cues: [
+                  { start: 1, end: 2, text: 'Eins hier' },
+                  { start: 11, end: 12, text: 'Zwei hier' },
+                  { start: 21, end: 22, text: 'Drei hier' },
+                  { start: 31, end: 32, text: 'Vier hier' },
+                  { start: 41, end: 42, text: 'Fünf hier' },
+                ],
+              },
+              cached: true,
+            }),
+          )
         }
-        return jsonResponse({})
+        return defaultFetch(input)
       })
       renderPage({ subtitleMode: 'lines' })
       openPlayer()
-
-      fireEvent.change(screen.getByLabelText('YouTube link'), {
-        target: { value: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
-      })
-      fireEvent.click(screen.getByRole('button', { name: 'Load video' }))
-      fireEvent.click(await screen.findByRole('button', { name: 'Load the YouTube player' }))
+      await loadYoutubeVideo()
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Load the YouTube player' }),
+      )
       expect(await screen.findByRole('button', { name: 'Queue Eins' })).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Queue Vier' })).toBeNull()
 

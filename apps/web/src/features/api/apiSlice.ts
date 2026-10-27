@@ -15,6 +15,8 @@ import type {
   CommitResult,
   ExportQuery,
   ExportWrapper,
+  FollowChannelRequest,
+  FollowedChannel,
   ImportCommit,
   ImportCounts,
   LibraryVideo,
@@ -28,10 +30,21 @@ import type {
   StoredWord,
   User,
   VideoGroup,
+  VideoMetadata,
+  WatchHistoryInput,
+  WatchHistoryItem,
   Word,
   WordAction,
   WordActionResult,
   WordPage,
+  YoutubeChannelPage,
+  YoutubeChannelSummary,
+  YoutubeHome,
+  YoutubeSearchFilters,
+  YoutubeSearchPage,
+  YoutubeSearchType,
+  YoutubeSuggestions,
+  YoutubeVideoSummary,
 } from '@wortschatz/shared'
 import { exportQueryParams, listQueryParams } from '@wortschatz/shared'
 
@@ -57,7 +70,20 @@ export const apiSlice = createApi({
       return headers
     },
   }),
-  tagTypes: ['Users', 'Session', 'Categories', 'Sections', 'Words', 'Grammar', 'VideoLibrary', 'Playlists'],
+  tagTypes: [
+    'Users',
+    'Session',
+    'Categories',
+    'Sections',
+    'Words',
+    'Grammar',
+    'VideoLibrary',
+    'Playlists',
+    'YoutubeHome',
+    'FollowedChannels',
+    'YoutubeChannel',
+    'WatchHistory',
+  ],
   endpoints: (builder) => ({
     /* ---------- account ---------- */
     listUsers: builder.query<{ users: User[] }, void>({
@@ -190,13 +216,28 @@ export const apiSlice = createApi({
       query: (body) => ({ url: '/ai', method: 'POST', body: { task: 'persian_only', ...body } }),
     }),
     getCaptions: builder.query<
-      { videoId: string; title: string; track: CaptionTrack; cached: boolean },
+      {
+        videoId: string
+        title: string
+        track: CaptionTrack
+        meta: VideoMetadata | null
+        cached: boolean
+      },
       string
     >({
       query: (videoId) => `/captions/${encodeURIComponent(videoId)}`,
     }),
     getPlaylist: builder.query<
-      { playlistId: string; title: string | null; videos: PlaylistVideo[]; nextCursor: string | null },
+      {
+        playlistId: string
+        title: string | null
+        videos: PlaylistVideo[]
+        nextCursor: string | null
+        thumbnailUrl?: string | null
+        channelId?: string | null
+        channelTitle?: string | null
+        videoCountText?: string | null
+      },
       { id: string; q?: string; limit?: number; cursor?: string | null }
     >({
       query: ({ id, q, limit, cursor }) => ({
@@ -214,7 +255,16 @@ export const apiSlice = createApi({
     }),
     savePlaylist: builder.mutation<
       { playlist: SavedPlaylist },
-      { playlistId: string; title?: string; groupId?: string; groupName?: string }
+      {
+        playlistId: string
+        title?: string
+        groupId?: string
+        groupName?: string
+        thumbnailUrl?: string
+        channelId?: string
+        channelTitle?: string
+        videoCountText?: string
+      }
     >({
       query: (body) => ({ url: '/playlists', method: 'POST', body }),
       invalidatesTags: ['Playlists', 'VideoLibrary', 'Categories'],
@@ -234,6 +284,85 @@ export const apiSlice = createApi({
       query: (id) => ({ url: `/playlists/${encodeURIComponent(id)}`, method: 'DELETE' }),
       invalidatesTags: ['Playlists'],
     }),
+
+    /* ---------- anonymous YouTube hub ---------- */
+    getYoutubeHome: builder.query<YoutubeHome, void>({
+      query: () => '/youtube/home',
+      providesTags: ['YoutubeHome'],
+    }),
+    searchYoutube: builder.query<
+      YoutubeSearchPage,
+      { q: string; type: YoutubeSearchType; cursor?: string | null } & YoutubeSearchFilters
+    >({
+      query: ({ q, type, cursor, sort, uploaded, duration }) => ({
+        url: '/youtube/search',
+        params: {
+          q,
+          type,
+          ...(cursor ? { cursor } : {}),
+          ...(sort ? { sort } : {}),
+          ...(uploaded ? { uploaded } : {}),
+          ...(duration ? { duration } : {}),
+        },
+      }),
+    }),
+    getYoutubeSuggestions: builder.query<YoutubeSuggestions, string>({
+      query: (q) => ({ url: '/youtube/suggest', params: { q } }),
+    }),
+    listFollowedChannels: builder.query<{ channels: FollowedChannel[] }, void>({
+      query: () => '/youtube/channels',
+      providesTags: ['FollowedChannels'],
+    }),
+    resolveYoutubeChannel: builder.query<{ channel: YoutubeChannelSummary }, string>({
+      query: (q) => ({ url: '/youtube/resolve-channel', params: { q } }),
+    }),
+    followChannel: builder.mutation<{ channel: FollowedChannel }, FollowChannelRequest>({
+      query: (body) => ({ url: '/youtube/channels', method: 'POST', body }),
+      invalidatesTags: ['YoutubeHome', 'FollowedChannels', 'YoutubeChannel'],
+    }),
+    followStarterChannels: builder.mutation<{ channels: FollowedChannel[]; added: number }, void>({
+      query: () => ({ url: '/youtube/channels/follow-starter', method: 'POST' }),
+      invalidatesTags: ['YoutubeHome', 'FollowedChannels', 'YoutubeChannel'],
+    }),
+    unfollowChannel: builder.mutation<{ ok: boolean }, string>({
+      query: (channelId) => ({
+        url: `/youtube/channels/${encodeURIComponent(channelId)}`,
+        method: 'DELETE',
+      }),
+      invalidatesTags: ['YoutubeHome', 'FollowedChannels', 'YoutubeChannel'],
+    }),
+    getYoutubeChannel: builder.query<
+      YoutubeChannelPage,
+      { channelId: string; tab?: 'videos' | 'playlists'; cursor?: string | null }
+    >({
+      query: ({ channelId, tab = 'videos', cursor }) => ({
+        url: `/youtube/channel/${encodeURIComponent(channelId)}`,
+        params: { tab, ...(cursor ? { cursor } : {}) },
+      }),
+      providesTags: ['YoutubeChannel'],
+    }),
+    getRelatedVideos: builder.query<{ videos: YoutubeVideoSummary[] }, string>({
+      query: (videoId) => `/youtube/related/${encodeURIComponent(videoId)}`,
+    }),
+    getYoutubeHistory: builder.query<{ items: WatchHistoryItem[] }, void>({
+      query: () => '/youtube/history',
+      providesTags: ['WatchHistory'],
+    }),
+    saveWatchProgress: builder.mutation<{ item: WatchHistoryItem }, WatchHistoryInput>({
+      query: (body) => ({ url: '/youtube/history', method: 'POST', body }),
+      invalidatesTags: ['WatchHistory', 'YoutubeHome'],
+    }),
+    deleteHistoryItem: builder.mutation<{ ok: boolean }, string>({
+      query: (videoId) => ({
+        url: `/youtube/history/${encodeURIComponent(videoId)}`,
+        method: 'DELETE',
+      }),
+      invalidatesTags: ['WatchHistory', 'YoutubeHome'],
+    }),
+    clearWatchHistory: builder.mutation<{ ok: boolean }, void>({
+      query: () => ({ url: '/youtube/history', method: 'DELETE' }),
+      invalidatesTags: ['WatchHistory', 'YoutubeHome'],
+    }),
     listLibrary: builder.query<{ groups: (VideoGroup & { videos: LibraryVideo[] })[] }, void>({
       query: () => '/videos/library',
       providesTags: ['VideoLibrary'],
@@ -243,7 +372,11 @@ export const apiSlice = createApi({
       invalidatesTags: ['VideoLibrary', 'Categories'],
     }),
     renameVideoGroup: builder.mutation<{ group: VideoGroup }, { id: string; name: string }>({
-      query: ({ id, name }) => ({ url: `/videos/groups/${encodeURIComponent(id)}`, method: 'PUT', body: { name } }),
+      query: ({ id, name }) => ({
+        url: `/videos/groups/${encodeURIComponent(id)}`,
+        method: 'PUT',
+        body: { name },
+      }),
       invalidatesTags: ['VideoLibrary', 'Categories'],
     }),
     deleteVideoGroup: builder.mutation<{ ok: boolean }, string>({
@@ -252,7 +385,15 @@ export const apiSlice = createApi({
     }),
     createLibraryVideo: builder.mutation<
       { video: LibraryVideo },
-      { groupId: string; videoId: string; title: string }
+      {
+        groupId: string
+        videoId: string
+        title: string
+        thumbnailUrl?: string
+        channelId?: string | null
+        channelTitle?: string
+        durationText?: string | null
+      }
     >({
       query: (body) => ({ url: '/videos/videos', method: 'POST', body }),
       invalidatesTags: ['VideoLibrary'],
@@ -341,6 +482,24 @@ export const {
   useSavePlaylistMutation,
   useImportPlaylistVideosMutation,
   useDeletePlaylistMutation,
+  useGetYoutubeHomeQuery,
+  useSearchYoutubeQuery,
+  useLazySearchYoutubeQuery,
+  useGetYoutubeSuggestionsQuery,
+  useLazyGetYoutubeSuggestionsQuery,
+  useListFollowedChannelsQuery,
+  useResolveYoutubeChannelQuery,
+  useLazyResolveYoutubeChannelQuery,
+  useFollowChannelMutation,
+  useFollowStarterChannelsMutation,
+  useUnfollowChannelMutation,
+  useGetYoutubeChannelQuery,
+  useLazyGetYoutubeChannelQuery,
+  useGetRelatedVideosQuery,
+  useGetYoutubeHistoryQuery,
+  useSaveWatchProgressMutation,
+  useDeleteHistoryItemMutation,
+  useClearWatchHistoryMutation,
   useListLibraryQuery,
   useCreateVideoGroupMutation,
   useRenameVideoGroupMutation,
