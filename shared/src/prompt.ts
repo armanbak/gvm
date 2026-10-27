@@ -45,6 +45,9 @@ MULTIPLE MEANINGS
 3. If some meanings are close to each other, you may explain the later one by referring to the earlier one (for example "Ähnlich wie Bedeutung 1, aber ..."), but you must still describe it fully and give its own Persian meaning and its own examples.
 4. For verbs: the same verb can have different meanings with different prepositions. Create separate meanings for them, each with its own "preposition" and "prepositionCase".
 
+CONTEXT MEANING
+When the task gives a context sentence for a word, set "contextMeaning" to the exact Persian meaning that word has in that sentence and "contextNote" to its nuance note in Persian (same rules as "persian"/"persianNote"). If it is already the main/general meaning, set both to null. Without a context sentence, always set both to null.
+
 TYPE-SPECIFIC FIELDS
 - noun: "article" (der/die/das), "plural" (full plural form with article omitted, for example "Häuser"; use "-" only if the noun has no plural). Write "lemma" WITHOUT the article (for example "Frau", never "die Frau" — the article lives in "details.article").
 - verb: "mainVerb" (the base verb without prefix, for example "geben" for "abgeben"; for a verb without prefix it is the verb itself; for a separable verb it is the stem, for example "kennen" for "sich auskennen"), "praeteritum" (3rd person singular, for example "gab"), "partizipPerfekt" (for example "gegeben"), "auxiliary" ("haben" or "sein"), "isReflexive" (true/false), "reflexiveCase" ("akkusativ"/"dativ"/null), "isSeparable" (true/false). Always fill all four of mainVerb, praeteritum, partizipPerfekt and auxiliary, even for reflexive or separable verbs. Keep "sich" in the lemma when the verb is reflexive (for example "sich auskennen", never bare "auskennen"). Put the preposition on each meaning: "preposition" (for example "auf") and "prepositionCase" ("akkusativ" or "dativ"), or null for both when the verb has no fixed preposition in that meaning. Give the lemma in the infinitive.
@@ -71,6 +74,8 @@ JSON SCHEMA
           "examples": [ { "de": string } ]
         }
       ],
+      "contextMeaning": string | null,
+      "contextNote": string | null,
       "needsReview": boolean,
       "reviewNote": string | null
     }
@@ -78,7 +83,7 @@ JSON SCHEMA
 }
 
 REQUIRED FIELDS (an entry missing any of these is rejected, so check every word)
-- every word: "lemma" (non-empty), "type" (exactly one of the six), "meanings" (1 to 4 entries, exactly one with "isMain": true), "needsReview" (true/false), "reviewNote" (text or null).
+- every word: "lemma" (non-empty), "type" (exactly one of the six), "meanings" (1 to 4 entries, exactly one with "isMain": true), "contextMeaning" (text or null), "contextNote" (text or null), "needsReview" (true/false), "reviewNote" (text or null).
 - every meaning: "persian" (non-empty), "germanExplanation" (1-2 sentences), "examples" (at least 2, each exactly { "de": "..." } and German only). "preposition" and "prepositionCase" are either both set or both null.
 - noun details: "article" (der/die/das) and "plural" (for example "Frauen", "-" only when there is no plural). Set every other details field to null.
 - verb details: "mainVerb", "praeteritum", "partizipPerfekt", "auxiliary" ("haben" or "sein") are all required, plus "isReflexive" (true/false) and "isSeparable" (true/false). Set unused fields to null.
@@ -120,6 +125,8 @@ FULL EXAMPLE (a noun — copy this shape exactly, changing only the values)
           "examples": [{ "de": "Die Frau kauft Brot." }, { "de": "Die Frauen warten am Bahnhof." }]
         }
       ],
+      "contextMeaning": null,
+      "contextNote": null,
       "needsReview": false,
       "reviewNote": null
     }
@@ -170,6 +177,9 @@ MULTIPLE MEANINGS
 4. For verbs: the same verb can have different meanings with different prepositions. Create separate meanings for them, each with its own "preposition" and "prepositionCase".
 5. For every meaning add "similarWords": an array of 1-3 objects { "word": string, "differenceFa": string }. "word" is a German word that learners often confuse with this meaning or that has a close meaning. "differenceFa" is 1-2 Persian sentences explaining exactly how it differs (situation, strength, register, typical objects). If there is truly no close word, use an empty array [] and never invent one.
 
+CONTEXT MEANING
+When the task gives a context sentence for a word, set "contextMeaning" to the exact Persian meaning that word has in that sentence and "contextNote" to its nuance note in Persian (same rules as "persian"/"persianNote"). If it is already the main/general meaning, set both to null. Without a context sentence, always set both to null.
+
 TYPE-SPECIFIC FIELDS
 - noun: "article" (der/die/das), "plural" (full plural form with article omitted, for example "Häuser"; use "-" only if the noun has no plural). Write "lemma" WITHOUT the article (for example "Frau", never "die Frau" — the article lives in "details.article").
 - verb: "mainVerb" (the base verb without prefix, for example "geben" for "abgeben"; for a verb without prefix it is the verb itself; for a separable verb it is the stem, for example "kennen" for "sich auskennen"), "praeteritum" (3rd person singular, for example "gab"), "partizipPerfekt" (for example "gegeben"), "auxiliary" ("haben" or "sein"), "isReflexive" (true/false), "reflexiveCase" ("akkusativ"/"dativ"/null), "isSeparable" (true/false). Always fill all four of mainVerb, praeteritum, partizipPerfekt and auxiliary, even for reflexive or separable verbs. Keep "sich" in the lemma when the verb is reflexive (for example "sich auskennen", never bare "auskennen"). Put the preposition on each meaning: "preposition" (for example "auf") and "prepositionCase" ("akkusativ" or "dativ"), or null for both when the verb has no fixed preposition in that meaning. Give the lemma in the infinitive.
@@ -197,6 +207,8 @@ JSON SCHEMA
           "examples": [ { "de": string } ]
         }
       ],
+      "contextMeaning": string | null,
+      "contextNote": string | null,
       "needsReview": boolean,
       "reviewNote": string | null
     }
@@ -204,7 +216,7 @@ JSON SCHEMA
 }
 
 REQUIRED FIELDS (an entry missing any of these is rejected, so check every word)
-- every word: "lemma" (non-empty), "type" (exactly one of the six), "meanings" (1 to 4 entries, exactly one with "isMain": true), "needsReview" (true/false), "reviewNote" (text or null).
+- every word: "lemma" (non-empty), "type" (exactly one of the six), "meanings" (1 to 4 entries, exactly one with "isMain": true), "contextMeaning" (text or null), "contextNote" (text or null), "needsReview" (true/false), "reviewNote" (text or null).
 - every meaning: "persian" (non-empty), "germanExplanation" (2 sentences), "examples" (exactly 3, or 4 for abstract/confusable/preposition meanings, each exactly { "de": "..." } of 10-20 words and German only, including one contrast example), "similarWords" (1-3 entries with non-empty "word" and 1-2 Persian sentences "differenceFa", or [] when no close word exists). "preposition" and "prepositionCase" are either both set or both null.
 - noun details: "article" (der/die/das) and "plural" (for example "Frauen", "-" only when there is no plural). Set every other details field to null.
 - verb details: "mainVerb", "praeteritum", "partizipPerfekt", "auxiliary" ("haben" or "sein") are all required, plus "isReflexive" (true/false) and "isSeparable" (true/false). Set unused fields to null.
@@ -246,6 +258,8 @@ FULL EXAMPLE 1 (a noun — copy this shape exactly, changing only the values)
           "examples": [{ "de": "Die Frau kauft Brot." }, { "de": "Die Frauen warten am Bahnhof." }]
         }
       ],
+      "contextMeaning": null,
+      "contextNote": null,
       "needsReview": false,
       "reviewNote": null
     }
@@ -290,6 +304,8 @@ FULL EXAMPLE 2 (a reflexive verb with a preposition — copy this shape exactly,
           "examples": [{ "de": "Nachdem der Bus ohne sie abgefahren war, ärgerte sie sich über die Verspätung und rief ein Taxi." }, { "de": "Er ärgert sich über seinen Kollegen, weil der ihm die Präsentation weggenommen und als eigene ausgegeben hat." }, { "de": "Sie ärgerte sich nur kurz über den Fehler, aber sie regte sich nicht auf wie ihr Chef." }]
         }
       ],
+      "contextMeaning": null,
+      "contextNote": null,
       "needsReview": false,
       "reviewNote": null
     }
@@ -589,12 +605,12 @@ function baseTaskBlock(task: AiTask, params: TaskParams): string {
         const sentence = (contexts[i] ?? '').trim()
         return sentence ? `${i + 1}. ${word} — context: ${sentence}` : `${i + 1}. ${word}`
       })
-      return `TASK: Create entries for these German words or phrases. Detect the type of each yourself. Each numbered context sentence shows where that word was heard: use it to pick the correct sense for that word (polysemy, idiom, separable-verb split, conjugation). WORDS:\n${withContext.join('\n')}`
+      return `TASK: Create entries for these German words or phrases. Detect the type of each yourself. Each numbered context sentence shows where that word was heard: use it to pick the correct sense for that word (polysemy, idiom, separable-verb split, conjugation). Also fill "contextMeaning" with that sentence-specific Persian meaning, and set "contextNote" when the nuance differs; when it is the general meaning, set both to null. WORDS:\n${withContext.join('\n')}`
     }
     case 'regenerate':
       return `TASK: Recreate the entry for this word and improve it. If the word has a fixed type, keep it. WORD: ${params.lemma ?? ''} TYPE: ${params.type ?? 'unknown'} USER HINT: ${params.hint?.trim() || 'none'}`
     case 'meaning_for_selection':
-      return `TASK: Explain this selected German text as a word or phrase entry. SELECTION: ${params.selection ?? ''} CONTEXT SENTENCE (may be empty): ${params.context ?? ''} SEPARABLE RULE: Only when the prefix is stranded at the end of the stem's own clause with nothing after it (for example "fange … an", "fange mit dem Training an") is it a split separable verb — return the full infinitive ("anfangen") and name the split form in "reviewNote". A prefix mid-clause governing a noun ("stehe auf dem Berg", "gehe mit dir", "gibt auf dieser Welt") is a preposition, never a separable verb. Existential "es gibt" ("there is") is never separable, even with "auf" later in the sentence. When in doubt, keep the plain verb — never invent a split.`
+      return `TASK: Explain this selected German text as a word or phrase entry. SELECTION: ${params.selection ?? ''} CONTEXT SENTENCE (may be empty): ${params.context ?? ''} When the context sentence is non-empty, also fill "contextMeaning" with the exact Persian meaning in that sentence (and "contextNote" for nuance); set both to null when it is the same as the general meaning or there is no context. SEPARABLE RULE: Only when the prefix is stranded at the end of the stem's own clause with nothing after it (for example "fange … an", "fange mit dem Training an") is it a split separable verb — return the full infinitive ("anfangen") and name the split form in "reviewNote". A prefix mid-clause governing a noun ("stehe auf dem Berg", "gehe mit dir", "gibt auf dieser Welt") is a preposition, never a separable verb. Existential "es gibt" ("there is") is never separable, even with "auf" later in the sentence. When in doubt, keep the plain verb — never invent a split.`
     case 'persian_only':
       return `TASK: Give only the exact Persian equivalent of this German selection AS USED IN ITS CONTEXT SENTENCE. Read the full sentence first and translate the sense that fits here — not the most common dictionary meaning. Resolve polysemy, idioms, separable-verb splits, conjugation, case and pronoun reference from the sentence. SELECTION: ${params.selection ?? ''} CONTEXT SENTENCE (may be empty): ${params.context ?? ''} SEPARABLE RULE: Only when the prefix is stranded at the end of the stem's own clause with nothing after it (for example "fange … an", "fange mit dem Training an") is it a split separable verb — translate the full infinitive ("anfangen") in this sentence's sense. A prefix mid-clause governing a noun ("stehe auf dem Berg", "gehe mit dir", "gibt auf dieser Welt") is a preposition, never a separable verb. Existential "es gibt" ("there is") is never separable, even with "auf" later in the sentence. When in doubt, keep the plain verb — never invent a split. The client may already have recombined the verb for you — verify it against the sentence and overrule a bad guess.`
     case 'derive_noun_from_verb':

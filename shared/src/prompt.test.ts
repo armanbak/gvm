@@ -119,7 +119,7 @@ describe('translate_from_persian', () => {  it('builds a task block carrying the
     expect(block).toContain('German translations')
   })
 
-  it('tells selections to recombine separable verbs', () => {
+  it('tells selections to recombine separable verbs and explain the sentence sense', () => {
     const block = taskBlock('meaning_for_selection', {
       selection: 'fange',
       context: 'Ich fange morgen an',
@@ -127,6 +127,8 @@ describe('translate_from_persian', () => {  it('builds a task block carrying the
     expect(block).toContain('SELECTION: fange')
     expect(block).toContain('SEPARABLE RULE')
     expect(block).toContain('anfangen')
+    expect(block).toContain('contextMeaning')
+    expect(block).toContain('contextNote')
   })
 
   it('tells the Persian bubble to translate the sense in the sentence', () => {
@@ -147,6 +149,7 @@ describe('translate_from_persian', () => {  it('builds a task block carrying the
     expect(block).toContain('1. anfangen — context: Ich fange morgen an')
     expect(block).toContain('2. Bank — context: Ich sitze auf der Bank')
     expect(block).toContain('pick the correct sense')
+    expect(block).toContain('contextMeaning')
   })
 
   it('keeps the legacy word list when no contexts travel along', () => {

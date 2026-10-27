@@ -2,6 +2,7 @@ import { WarningCircle, X } from '@phosphor-icons/react'
 import { WORD_TYPE_LABELS, type AiWord } from '@wortschatz/shared'
 import { articleClass, displayLemma } from '../../lib/article'
 import { aiMeanings, MeaningsList } from '../words/MeaningsList'
+import { contextMeaningFor } from './contextMeaning'
 
 interface AiResultsProps {
   words: AiWord[]
@@ -13,13 +14,25 @@ interface AiResultsProps {
   onRemove?: (index: number) => void
   /** Accessible name factory for the dismiss button; defaults per lemma. */
   removeLabel?: (word: AiWord, index: number) => string
+  /** The source sentence when it is per-card (queue rows) or shared (dialog). */
+  contextFor?: (word: AiWord, index: number) => string | null
 }
 
 /** One generated entry: what it is, what it means, and anything to double-check. */
-export function AiResults({ words, selectable, selected, onSelect, onRemove, removeLabel }: AiResultsProps) {
+export function AiResults({
+  words,
+  selectable,
+  selected,
+  onSelect,
+  onRemove,
+  removeLabel,
+  contextFor,
+}: AiResultsProps) {
   return (
     <ul className="mt-4 space-y-3" role={selectable ? 'radiogroup' : 'list'} data-selectable>
       {words.map((word, index) => {
+        const contextMeaning = contextMeaningFor(word)
+        const sentence = contextFor?.(word, index)?.trim() ?? ''
         const card = (
           <>
             <p className="flex flex-wrap items-baseline gap-2">
@@ -34,7 +47,24 @@ export function AiResults({ words, selectable, selected, onSelect, onRemove, rem
               </span>
               {word.cefrLevel && <span className="muted-label">{word.cefrLevel}</span>}
             </p>
+            {contextMeaning && (
+              <div className="mt-2 rounded-control border border-accent/30 bg-accent-soft/50 px-2.5 py-2">
+                <p className="muted-label">In this sentence</p>
+                {sentence && (
+                  <p className="mt-0.5 text-sm italic text-muted">“{sentence}”</p>
+                )}
+                <p dir="rtl" lang="fa" className="fa mt-1 text-right font-semibold">
+                  {contextMeaning}
+                </p>
+                {word.contextNote && (
+                  <p dir="rtl" lang="fa" className="fa mt-0.5 text-right text-sm text-muted">
+                    {word.contextNote}
+                  </p>
+                )}
+              </div>
+            )}
             <div className="mt-2 min-w-0">
+              {contextMeaning && <p className="muted-label mb-1">General meanings</p>}
               <MeaningsList meanings={aiMeanings(word)} showPersian lemma={displayLemma(word.lemma, word.type)} />
             </div>
             {word.needsReview && word.reviewNote && (

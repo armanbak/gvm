@@ -1,0 +1,110 @@
+import type { PersianResult } from './persian'
+
+const CACHE_PREFIX = 'wortschatz.persianCache.v2:'
+const MAX_ENTRIES = 400
+
+interface Entry {
+  persian: string
+  persianNote: string | null
+  source: 'library' | 'ai'
+  updatedAt: number
+}
+
+/** In-memory mirror: taps within one session never even parse localStorage. */
+const memory = new Map<string, Map<string, Entry>>()
+
+/** Stable key for one sense: the same surface+sentence reuses its answer. */
+export function persianCacheKey(selection: string, sentence: string): string {
+  return `${selection.trim().toLocaleLowerCase('de')}|||${sentence.trim()}`
+}
+
+function storageKey(videoKey: string): string {
+  return `${CACHE_PREFIX}${encodeURIComponent(videoKey)}`
+}
+
+function load(videoKey: string): Map<string, Entry> {
+  const cached = memory.get(videoKey)
+  if (cached) return cached
+  const entries = new Map<string, Entry>()
+  memory.set(videoKey, entries)
+  if (typeof localStorage === 'undefined') return entries
+  try {
+    const raw = localStorage.getItem(storageKey(videoKey))
+    if (!raw) return entries
+    const parsed = JSON.parse(raw) as unknown
+    if (!Array.isArray(parsed)) return entries
+    for (const row of parsed) {
+      if (typeof row !== 'object' || row === null) continue
+      const { key, persian, persianNote, source, updatedAt } = row as Partial<Entry> & {
+        key?: unknown
+      }
+      if (typeof key !== 'string' || typeof persian !== 'string') continue
+      entries.set(key, {
+        persian,
+        persianNote: typeof persianNote === 'string' ? persianNote : null,
+        source: source === 'library' ? 'library' : 'ai',
+        updatedAt: typeof updatedAt === 'number' ? updatedAt : 0,
+      })
+    }
+  } catch {
+    /* corrupt cache self-heals on the next answer */
+  }
+  return entries
+}
+
+function persist(videoKey: string, entries: Map<string, Entry>): void {
+  if (typeof localStorage === 'undefined') return
+  try {
+    const rows = [...entries.entries()]
+      .sort((a, b) => b[1].updatedAt - a[1].updatedAt)
+      .slice(0, MAX_ENTRIES)
+      .map(([key, entry]) => ({ key, ...entry }))
+    localStorage.setItem(storageKey(videoKey), JSON.stringify(rows))
+  } catch {
+    /* private mode or quota: the session cache still works */
+  }
+}
+
+/** Reads one video's cached instant meaning for this exact sense. */
+export function readPersianCache(
+  videoKey: string | null | undefined,
+  selection: string,
+  sentence: string,
+): PersianResult | null {
+  if (!videoKey) return null
+  const hit = load(videoKey).get(persianCacheKey(selection, sentence))
+  if (!hit) return null
+  return {
+    persian: hit.persian,
+    persianNote: hit.persianNote,
+    error: null,
+    source: hit.source,
+  }
+}
+
+/** Stores one answer in this video's bucket, isolated from every other video. */
+export function writePersianCache(
+  videoKey: string | null | undefined,
+  selection: string,
+  sentence: string,
+  result: PersianResult,
+): void {
+  if (!videoKey || !result.persian) return
+  const entries = load(videoKey)
+  entries.set(persianCacheKey(selection, sentence), {
+    persian: result.persian,
+    persianNote: result.persianNote,
+    source: result.source === 'library' ? 'library' : 'ai',
+    updatedAt: Date.now(),
+  })
+  if (entries.size > MAX_ENTRIES) {
+    const oldest = [...entries.entries()].sort((a, b) => a[1].updatedAt - b[1].updatedAt)
+    for (const [key] of oldest.slice(0, entries.size - MAX_ENTRIES)) entries.delete(key)
+  }
+  persist(videoKey, entries)
+}
+
+/** Test hook: forget everything held in memory (localStorage is untouched). */
+export function clearPersianMemory(): void {
+  memory.clear()
+}

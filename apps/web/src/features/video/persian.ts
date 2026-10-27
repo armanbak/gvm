@@ -5,6 +5,8 @@ export interface PersianResult {
   persian: string | null
   persianNote: string | null
   error: string | null
+  /** Where an instant answer came from; absent for errors/empty answers. */
+  source?: 'library' | 'ai'
 }
 
 /**

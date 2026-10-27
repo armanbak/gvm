@@ -15,6 +15,7 @@ import {
 } from '@wortschatz/shared'
 import { apiSlice } from '../api/apiSlice'
 import { settingsReducer } from '../settings/settingsSlice'
+import { clearPersianMemory } from './persianCache'
 import { queueReducer } from './queueSlice'
 import WatchPage from './WatchPage'
 
@@ -170,6 +171,8 @@ function renderPage(settingsOverride: Partial<Settings> = {}, route = '/watch') 
 beforeEach(() => {
   fetchMock.mockReset()
   vi.stubGlobal('fetch', fetchMock)
+  localStorage.clear()
+  clearPersianMemory()
   URL.createObjectURL = vi.fn(() => 'blob:mock-video') as unknown as typeof URL.createObjectURL
   URL.revokeObjectURL = vi.fn()
   fetchMock.mockImplementation((input) => defaultFetch(input))
@@ -607,6 +610,125 @@ describe('WatchPage', () => {
     expect(await screen.findByRole('button', { name: 'Queue Eins' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Queue Drei' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Queue Vier' })).toBeNull()
+  })
+
+  it('shows playback controls and keeps lines visible in app fullscreen', async () => {
+    fetchMock.mockImplementation((input) => {
+      const url = requestUrl(input)
+      if (url.includes('/api/captions/')) {
+        return Promise.resolve(
+          jsonResponse({
+            videoId: VIDEO_ID,
+            title: 'Deutsch lernen',
+            track: {
+              lang: 'de',
+              kind: 'manual',
+              cues: [{ start: 0, end: 4, text: 'Hallo Welt' }],
+            },
+            cached: true,
+          }),
+        )
+      }
+      return defaultFetch(input)
+    })
+    const store = renderPage({ subtitleMode: 'lines' })
+    openPlayer()
+    await loadYoutubeVideo()
+
+    expect(await screen.findByRole('button', { name: 'Queue Hallo' })).toBeInTheDocument()
+    const bar = document.querySelector('.watch-player-bar') as HTMLElement
+    expect(within(bar).getByLabelText('Subtitle type')).toHaveValue('lines')
+    expect(within(bar).getByLabelText('Word tap action')).toHaveValue('queue')
+    expect(within(bar).getByLabelText('Playback speed')).toHaveValue('1')
+    expect(within(bar).getByLabelText('Video quality')).toHaveValue('auto')
+
+    // jsdom has no Fullscreen API, so this exercises the fixed fallback while
+    // still proving the active cue overlay stays rendered in lines mode.
+    fireEvent.click(within(bar).getByRole('button', { name: 'Fullscreen' }))
+    expect(await within(bar).findByRole('button', { name: 'Exit fullscreen' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Queue Hallo' })).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Subtitles' })).toBeNull()
+
+    fireEvent.click(within(bar).getByRole('button', { name: 'Settings' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Player settings' })
+    expect(within(dialog).getByText('Subtitle lines')).toBeInTheDocument()
+    expect(within(dialog).getByText('Show Persian text')).toBeInTheDocument()
+    expect(within(dialog).getByText('Queue limit')).toBeInTheDocument()
+    expect(within(dialog).getByText('AI model')).toBeInTheDocument()
+
+    fireEvent.change(within(bar).getByLabelText('Subtitle type'), {
+      target: { value: 'overlay' },
+    })
+    fireEvent.change(within(bar).getByLabelText('Word tap action'), {
+      target: { value: 'library_first' },
+    })
+    expect(store.getState().settings.subtitleMode).toBe('overlay')
+    expect(store.getState().settings.subtitleTap).toBe('library_first')
+  })
+
+  it('uses an exact library meaning first without queueing the word', async () => {
+    fetchMock.mockImplementation((input) => {
+      const url = requestUrl(input)
+      if (url.includes('/api/captions/')) {
+        return Promise.resolve(
+          jsonResponse({
+            videoId: VIDEO_ID,
+            title: 'Deutsch lernen',
+            track: {
+              lang: 'de',
+              kind: 'manual',
+              cues: [{ start: 0, end: 4, text: 'Hallo Welt' }],
+            },
+            cached: true,
+          }),
+        )
+      }
+      if (url.includes('/api/words')) {
+        return Promise.resolve(
+          jsonResponse({
+            words: [
+              {
+                id: 'word-1',
+                lemma: 'Hallo',
+                type: 'noun',
+                cefrLevel: 'A1',
+                isImportant: false,
+                knownStatus: 'unknown',
+                notes: null,
+                details: { article: 'das', plural: 'Hallos' },
+                meanings: [
+                  {
+                    isMain: true,
+                    persian: 'سلام',
+                    persianNote: 'درود',
+                    germanExplanation: 'Ein Gruß.',
+                    preposition: null,
+                    prepositionCase: null,
+                    similarWords: [],
+                    examples: [{ de: 'Hallo Welt.' }, { de: 'Hallo, wie geht es dir?' }],
+                  },
+                ],
+                sectionIds: [],
+                createdAt: '2026-10-01T10:00:00.000Z',
+                updatedAt: '2026-10-01T10:00:00.000Z',
+              },
+            ],
+            nextCursor: null,
+          }),
+        )
+      }
+      return defaultFetch(input)
+    })
+    const store = renderPage({ subtitleMode: 'overlay', subtitleTap: 'library_first' })
+    openPlayer()
+    await loadYoutubeVideo()
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Show Persian meaning of Hallo' }),
+    )
+    expect(await screen.findByText('سلام')).toBeInTheDocument()
+    expect(screen.getByText('From your library')).toBeInTheDocument()
+    expect(store.getState().videoQueue).toHaveLength(0)
   })
 
   it('follows the player-reported time instead of its own clock', async () => {

@@ -388,14 +388,15 @@ describe('runGemini', () => {
       }),
     )
     expect(result.ok).toBe(true)
-    const [, init] = fetchImpl.mock.calls[0]!
+    const [url, init] = fetchImpl.mock.calls[0]!
     const body = JSON.parse(String(init.body)) as {
       generationConfig: { temperature?: number; thinkingConfig?: { thinkingLevel?: string }; maxOutputTokens?: number }
     }
     // Library heat settings must not slow the instant bubble down.
+    expect(String(url)).toContain('gemini-3.5-flash-lite')
     expect(body.generationConfig.temperature).toBe(0)
     expect(body.generationConfig.thinkingConfig).toMatchObject({ thinkingLevel: 'low' })
-    expect(body.generationConfig.maxOutputTokens).toBe(256)
+    expect(body.generationConfig.maxOutputTokens).toBe(160)
   })
 
   it('tries every key for meaning_for_selection before reporting quota', async () => {

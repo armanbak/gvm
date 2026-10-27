@@ -7,10 +7,21 @@ interface UploadPlayerProps {
   seekSignal: { time: number; nonce: number } | null
   /** While true the video stays paused (e.g. a Persian bubble is open). */
   paused?: boolean
+  /** Playback speed from the Watch controls. */
+  playbackRate?: number
+  /** Fill the fullscreen stage instead of keeping the 16:9 inline shape. */
+  fill?: boolean
 }
 
 /** A plain video element for uploaded files; time flows to the subtitles. */
-export function UploadPlayer({ src, onTime, seekSignal, paused = false }: UploadPlayerProps) {
+export function UploadPlayer({
+  src,
+  onTime,
+  seekSignal,
+  paused = false,
+  playbackRate = 1,
+  fill = false,
+}: UploadPlayerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null)
   // Remembers whether playback was running when the pause arrived, so closing
   // the bubble resumes only what was actually playing.
@@ -25,6 +36,16 @@ export function UploadPlayer({ src, onTime, seekSignal, paused = false }: Upload
       }
     }
   }, [seekSignal])
+
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video || !Number.isFinite(playbackRate)) return
+    try {
+      video.playbackRate = playbackRate
+    } catch {
+      /* some browsers reject unusual rates before metadata is ready */
+    }
+  }, [playbackRate])
 
   useEffect(() => {
     const video = videoRef.current
@@ -45,14 +66,19 @@ export function UploadPlayer({ src, onTime, seekSignal, paused = false }: Upload
   }, [paused])
 
   return (
-    <div className="overflow-hidden rounded-card border border-border bg-black">
+    <div
+      className={[
+        'player-frame overflow-hidden bg-black',
+        fill ? 'h-full w-full' : 'rounded-card border border-border',
+      ].join(' ')}
+    >
       <video
         ref={videoRef}
         src={src}
         controls
         playsInline
         preload="metadata"
-        className="aspect-video w-full"
+        className={fill ? 'h-full w-full' : 'aspect-video w-full'}
         onTimeUpdate={(event) => onTime(event.currentTarget.currentTime)}
         onSeeked={(event) => onTime(event.currentTarget.currentTime)}
         onLoadedMetadata={(event) => onTime(event.currentTarget.currentTime)}

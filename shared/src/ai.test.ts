@@ -91,6 +91,8 @@ describe('flexible validation', () => {
       register: null,
     },
     meanings: [meaning],
+    contextMeaning: null,
+    contextNote: null,
     needsReview: false,
     reviewNote: null,
   }
@@ -100,6 +102,8 @@ describe('flexible validation', () => {
     cefrLevel: null,
     details: { article: 'das', plural: null },
     meanings: [meaning],
+    contextMeaning: null,
+    contextNote: null,
     needsReview: false,
     reviewNote: null,
   }
@@ -176,6 +180,8 @@ describe('aiWordToWord blank details', () => {
       usageNote: null,
     },
     meanings: [meaning],
+    contextMeaning: null,
+    contextNote: null,
     needsReview: false,
     reviewNote: null,
   }
@@ -214,6 +220,8 @@ describe('aiWordToWord blank details', () => {
         usageNote: null,
       },
       meanings: [meaning],
+      contextMeaning: null,
+      contextNote: null,
       needsReview: false,
       reviewNote: null,
     }
@@ -247,6 +255,8 @@ describe('aiWordToWord blank details', () => {
         usageNote: null,
       },
       meanings: [meaning],
+      contextMeaning: null,
+      contextNote: null,
       needsReview: false,
       reviewNote: null,
     }
@@ -285,6 +295,8 @@ describe('aiWordToWord blank details', () => {
           similarWords: [{ word: 'sich aufregen', differenceFa: 'شدیدتر است.' }],
         },
       ],
+      contextMeaning: null,
+      contextNote: null,
       needsReview: false,
       reviewNote: null,
     }

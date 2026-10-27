@@ -1,9 +1,20 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+} from 'react'
+import { createPortal } from 'react-dom'
 import { X } from '@phosphor-icons/react'
 import { detectSeparableVerb, separableSplitLabel, type SubtitleTap } from '@wortschatz/shared'
 import { useAppSelector } from '../../app/hooks'
 import { Spinner } from '../../components/ui/Spinner'
 import { type PersianResult } from './persian'
+import { readPersianCache } from './persianCache'
+import { queueForVideo } from './queueSlice'
 
 interface WordToken {
   key: string
@@ -46,7 +57,7 @@ interface SubtitleTextProps {
   sentence: string
   /** Next cue's text: verb and particle often split across the line break. */
   nextCue?: string
-  /** What a tap does: instant Persian bubble (+queue), Persian only, or queue only. */
+  /** What a tap does: instant Persian (+queue), Persian only, queue only, or library-first. */
   tap: SubtitleTap
   onLookup: (selection: string, sentence: string) => void
   onQueue: (surface: string, sentence: string, separable?: TappedSeparable | null) => void
@@ -59,6 +70,16 @@ interface SubtitleTextProps {
    */
   openBubbleKey: string | null
   onBubbleKeyChange: (key: string | null) => void
+  /** Current video's bucket; keeps queues/caches isolated per video. */
+  videoKey?: string | null
+}
+
+interface Anchor {
+  top: number
+  right: number
+  bottom: number
+  left: number
+  width: number
 }
 
 interface Bubble {
@@ -68,8 +89,21 @@ interface Bubble {
   splitLabel: string | null
   persian: string | null
   persianNote: string | null
+  source: 'library' | 'ai' | null
   error: string | null
   loading: boolean
+  anchor: Anchor
+}
+
+function anchorFrom(target: HTMLElement): Anchor {
+  const rect = target.getBoundingClientRect()
+  return {
+    top: rect.top,
+    right: rect.right,
+    bottom: rect.bottom,
+    left: rect.left,
+    width: rect.width,
+  }
 }
 
 /**
@@ -77,7 +111,18 @@ interface Bubble {
  * recombined before any lookup, with the sentence as context so the AI can
  * overrule a bad guess.
  */
-export function SubtitleText({ text, sentence, nextCue, tap, onLookup, onQueue, onExplainPersian, openBubbleKey, onBubbleKeyChange }: SubtitleTextProps) {
+export function SubtitleText({
+  text,
+  sentence,
+  nextCue,
+  tap,
+  onLookup,
+  onQueue,
+  onExplainPersian,
+  openBubbleKey,
+  onBubbleKeyChange,
+  videoKey,
+}: SubtitleTextProps) {
   const [bubble, setBubble] = useState<Bubble | null>(null)
   // Unique per rendered cue: the parent matches it against the single open
   // key, so only one instance's bubble is ever visible.
@@ -85,7 +130,11 @@ export function SubtitleText({ text, sentence, nextCue, tap, onLookup, onQueue, 
   const isOpen = openBubbleKey === bubbleKey
   // Looked-up meanings land here; the bubble reads them first so
   // repeat taps open instantly without another network round-trip.
-  const queuedPersian = useAppSelector((state) => state.videoQueue)
+  const allQueue = useAppSelector((state) => state.videoQueue)
+  const queuedPersian = useMemo(
+    () => (videoKey ? queueForVideo(allQueue, videoKey) : allQueue),
+    [allQueue, videoKey],
+  )
 
   // A bubble outliving its cue (seek unmounts it) must not wedge the video
   // paused: closing on unmount resumes playback.
@@ -143,6 +192,8 @@ export function SubtitleText({ text, sentence, nextCue, tap, onLookup, onQueue, 
 
   /** One request per selection+sentence; successful answers outlive the call. */
   function requestPersian(key: string, word: string, selection: string): Promise<PersianResult> {
+    const persistent = readPersianCache(videoKey, selection, sentence)
+    if (persistent) return Promise.resolve(persistent)
     const cached = persianCacheRef.current.get(key)
     if (cached) return cached
     const pending = onExplainPersian(word, selection, sentence)
@@ -159,16 +210,62 @@ export function SubtitleText({ text, sentence, nextCue, tap, onLookup, onQueue, 
     return pending
   }
 
-  function explainWord(word: string, selection: string): void {
+  function showResult(
+    word: string,
+    selection: string,
+    splitLabel: string | null,
+    anchor: Anchor,
+    result: PersianResult,
+  ): void {
+    setBubble({
+      word,
+      selection,
+      splitLabel,
+      persian: result.persian,
+      persianNote: result.persianNote,
+      source: result.source ?? null,
+      error: result.error,
+      loading: false,
+      anchor,
+    })
+    onBubbleKeyChange(bubbleKey)
+  }
+
+  function explainWord(word: string, selection: string, anchor: Anchor): void {
     const splitLabel = splitLabelFor(word)
-    setBubble({ word, selection, splitLabel, persian: null, persianNote: null, error: null, loading: true })
+    const cached = readPersianCache(videoKey, selection, sentence)
+    if (cached) {
+      showResult(word, selection, splitLabel, anchor, cached)
+      return
+    }
+    setBubble({
+      word,
+      selection,
+      splitLabel,
+      persian: null,
+      persianNote: null,
+      source: null,
+      error: null,
+      loading: true,
+      anchor,
+    })
     // Opening here replaces any other open bubble (single-bubble rule).
     onBubbleKeyChange(bubbleKey)
     const pending = requestPersian(requestKey(selection), word, selection)
     void pending.then((result) =>
       setBubble((current) =>
         current && current.word === word
-          ? { word, selection, splitLabel, persian: result.persian, persianNote: result.persianNote, error: result.error, loading: false }
+          ? {
+              word,
+              selection,
+              splitLabel,
+              persian: result.persian,
+              persianNote: result.persianNote,
+              source: result.source ?? null,
+              error: result.error,
+              loading: false,
+              anchor: current.anchor,
+            }
           : current,
       ),
     )
@@ -176,13 +273,14 @@ export function SubtitleText({ text, sentence, nextCue, tap, onLookup, onQueue, 
 
   /** Hover/focus prefetch: an answer a later tap reuses, so the bubble opens instantly. */
   function prefetchWord(word: string): void {
-    if (tap !== 'persian' && tap !== 'persian_only') return
+    if (tap !== 'persian' && tap !== 'persian_only' && tap !== 'library_first') return
     const hit = queuedPersian.find(
       (item) => item.surface.toLowerCase() === word.toLowerCase(),
     )
     const fresh = hit && (!hit.persianSentence || hit.persianSentence === sentence) ? hit : null
     if (fresh?.persianStatus === 'ready' || fresh?.persianStatus === 'loading') return
     const selection = recombined(word)
+    if (readPersianCache(videoKey, selection, sentence)) return
     const key = requestKey(selection)
     if (persianCacheRef.current.has(key)) return
     requestPersian(key, word, selection)
@@ -200,15 +298,22 @@ export function SubtitleText({ text, sentence, nextCue, tap, onLookup, onQueue, 
     }
   }
 
-  function tapWord(word: string): void {
+  function tapWord(word: string, event: ReactMouseEvent<HTMLButtonElement>): void {
+    const anchor = anchorFrom(event.currentTarget)
     if (tap === 'queue') {
       onQueue(word, sentence, tappedSeparable(word))
       return
     }
-    if (tap === 'persian' || tap === 'persian_only') {
-      // 'persian' also queues for the full entry; 'persian_only' just shows the bubble.
+    if (tap === 'persian' || tap === 'persian_only' || tap === 'library_first') {
+      // 'persian' also queues for the full entry; the instant-only choices just
+      // show the bubble. 'library_first' checks the saved library before AI.
       if (tap === 'persian') onQueue(word, sentence, tappedSeparable(word))
       const selection = recombined(word)
+      const persisted = readPersianCache(videoKey, selection, sentence)
+      if (persisted) {
+        showResult(word, selection, splitLabelFor(word), anchor, persisted)
+        return
+      }
       const hit = queuedPersian.find(
         (item) => item.surface.toLowerCase() === word.toLowerCase(),
       )
@@ -216,22 +321,27 @@ export function SubtitleText({ text, sentence, nextCue, tap, onLookup, onQueue, 
       // translation from a different sentence.
       const fresh = hit && (!hit.persianSentence || hit.persianSentence === sentence) ? hit : null
       if (fresh?.persianStatus === 'ready' && fresh.persian) {
-        setBubble({ word, selection, splitLabel: splitLabelFor(word), persian: fresh.persian, persianNote: fresh.persianNote ?? null, error: null, loading: false })
-        onBubbleKeyChange(bubbleKey)
+        const result: PersianResult = {
+          persian: fresh.persian,
+          persianNote: fresh.persianNote ?? null,
+          error: null,
+          source: 'ai',
+        }
+        showResult(word, selection, splitLabelFor(word), anchor, result)
         return
       }
-      explainWord(word, selection)
+      explainWord(word, selection, anchor)
     }
   }
 
   function wordButton(token: WordToken) {
-    const prefetchable = tap === 'persian' || tap === 'persian_only'
+    const prefetchable = tap === 'persian' || tap === 'persian_only' || tap === 'library_first'
     return (
       <button
         type="button"
         className="rounded px-0.5 font-medium underline decoration-dotted decoration-muted underline-offset-4 hover:bg-surface-2 hover:no-underline"
         aria-label={prefetchable ? `Show Persian meaning of ${token.word}` : `Queue ${token.word}`}
-        onClick={() => tapWord(token.word)}
+        onClick={(event) => tapWord(token.word, event)}
         onMouseEnter={prefetchable ? () => schedulePrefetch(token.word) : undefined}
         onMouseLeave={prefetchable ? cancelPrefetch : undefined}
         onFocus={prefetchable ? () => schedulePrefetch(token.word) : undefined}
@@ -243,7 +353,7 @@ export function SubtitleText({ text, sentence, nextCue, tap, onLookup, onQueue, 
   }
 
   return (
-    <span className="relative min-w-0">
+    <span className="min-w-0">
       {tokenize(text).map((token) => {
         if (!token.word) return <span key={token.key}>{token.trailing || ' '}</span>
         return (
@@ -255,66 +365,161 @@ export function SubtitleText({ text, sentence, nextCue, tap, onLookup, onQueue, 
         )
       })}
       {isOpen && bubble && (
-        <span
-          role="dialog"
-          aria-label={`Persian meaning of ${bubble.word}`}
-          className="absolute bottom-full left-1/2 z-10 mb-2 block w-56 -translate-x-1/2 rounded-control border border-border bg-surface p-3 text-left shadow-card"
-        >
-          <span className="flex items-start justify-between gap-2">
-            <span className="min-w-0 flex-1 truncate font-semibold" title={bubble.splitLabel ?? undefined}>{bubble.splitLabel ?? bubble.word}</span>
-            <button
-              type="button"
-              className="icon-btn h-7 w-7 shrink-0"
-              aria-label="Close meaning"
-              onClick={closeBubble}
-            >
-              <X size={14} />
-            </button>
+        <PersianBubble
+          bubble={bubble}
+          tap={tap}
+          onClose={closeBubble}
+          onRetry={() => explainWord(bubble.word, bubble.selection, bubble.anchor)}
+          onLookup={() => {
+            onLookup(bubble.selection, sentence)
+            closeBubble()
+          }}
+        />
+      )}
+    </span>
+  )
+}
+
+interface PersianBubbleProps {
+  bubble: Bubble
+  tap: SubtitleTap
+  onClose: () => void
+  onRetry: () => void
+  onLookup: () => void
+}
+
+/**
+ * Viewport-aware bubble rendered in a portal. The old absolutely-positioned
+ * bubble was clipped by the player's overflow-hidden wrapper; a fixed portal
+ * (inside the fullscreen element when one exists) can never be clipped and
+ * flips above/below plus clamps horizontally on narrow screens.
+ */
+function PersianBubble({ bubble, tap, onClose, onRetry, onLookup }: PersianBubbleProps) {
+  const ref = useRef<HTMLDivElement | null>(null)
+  const [position, setPosition] = useState({ top: -9999, left: -9999 })
+
+  useLayoutEffect(() => {
+    const element = ref.current
+    if (!element) return
+    function place(): void {
+      const box = ref.current
+      if (!box) return
+      const gap = 8
+      const margin = 8
+      const width = box.offsetWidth
+      const height = box.offsetHeight
+      const viewportWidth = document.documentElement.clientWidth || window.innerWidth
+      const viewportHeight = document.documentElement.clientHeight || window.innerHeight
+      let left = bubble.anchor.left + bubble.anchor.width / 2 - width / 2
+      left = Math.min(Math.max(margin, left), Math.max(margin, viewportWidth - width - margin))
+      let top = bubble.anchor.top - height - gap
+      if (top < margin) top = bubble.anchor.bottom + gap
+      top = Math.min(Math.max(margin, top), Math.max(margin, viewportHeight - height - margin))
+      setPosition({ top, left })
+    }
+    place()
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+    }
+  }, [bubble.anchor, bubble.loading, bubble.persian, bubble.error, bubble.persianNote])
+
+  useEffect(() => {
+    function onPointer(event: PointerEvent): void {
+      if (ref.current && !ref.current.contains(event.target as Node)) onClose()
+    }
+    function onKey(event: KeyboardEvent): void {
+      if (event.key === 'Escape') onClose()
+    }
+    document.addEventListener('pointerdown', onPointer)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onPointer)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [onClose])
+
+  if (typeof document === 'undefined') return null
+  const target = document.fullscreenElement ?? document.body
+
+  return createPortal(
+    <div
+      ref={ref}
+      role="dialog"
+      aria-label={`Persian meaning of ${bubble.word}`}
+      data-selectable
+      style={{
+        position: 'fixed',
+        top: position.top,
+        left: position.left,
+        width: 'min(18rem, calc(100vw - 1rem))',
+        maxHeight: 'min(60vh, 24rem)',
+        overflowY: 'auto',
+      }}
+      className="z-[120] rounded-control border border-border bg-surface p-3 text-left shadow-card"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <span className="block truncate font-semibold" title={bubble.splitLabel ?? undefined}>
+            {bubble.splitLabel ?? bubble.word}
           </span>
-          {bubble.loading ? (
-            <span className="mt-2 flex justify-center py-2">
-              <Spinner size={18} />
+          {bubble.source && (
+            <span className="mt-0.5 block text-[10px] font-semibold uppercase tracking-wide text-muted">
+              {bubble.source === 'library' ? 'From your library' : 'Instant AI'}
             </span>
-          ) : bubble.persian ? (
-            <>
-              <span dir="rtl" lang="fa" className="fa mt-1 block text-right">
-                {bubble.persian}
-              </span>
-              {bubble.persianNote && (
-                <span dir="rtl" lang="fa" className="fa mt-1 block text-right text-sm text-muted">
-                  {bubble.persianNote}
-                </span>
-              )}
-            </>
-          ) : (
-            <>
-              <span className="mt-1 block text-sm text-muted italic">
-                {bubble.error ?? 'Nothing came back.'}
-              </span>
-              <button
-                type="button"
-                className="btn btn-ghost mt-2 min-h-9 w-full px-2 text-sm"
-                onClick={() => explainWord(bubble.word, bubble.selection)}
-              >
-                Retry
-              </button>
-            </>
           )}
-          {tap === 'persian' && (
-            <span className="mt-1 block text-xs text-muted">Queued for the full entry.</span>
+        </div>
+        <button
+          type="button"
+          className="icon-btn h-7 w-7 shrink-0"
+          aria-label="Close meaning"
+          onClick={onClose}
+        >
+          <X size={14} />
+        </button>
+      </div>
+      {bubble.loading ? (
+        <span className="mt-2 flex justify-center py-2">
+          <Spinner size={18} />
+        </span>
+      ) : bubble.persian ? (
+        <>
+          <span dir="rtl" lang="fa" className="fa mt-1 block text-right">
+            {bubble.persian}
+          </span>
+          {bubble.persianNote && (
+            <span dir="rtl" lang="fa" className="fa mt-1 block text-right text-sm text-muted">
+              {bubble.persianNote}
+            </span>
           )}
+        </>
+      ) : (
+        <>
+          <span className="mt-1 block text-sm text-muted italic">
+            {bubble.error ?? 'Nothing came back.'}
+          </span>
           <button
             type="button"
             className="btn btn-ghost mt-2 min-h-9 w-full px-2 text-sm"
-            onClick={() => {
-              onLookup(bubble.selection, sentence)
-              closeBubble()
-            }}
+            onClick={onRetry}
           >
-            Full meaning
+            Retry
           </button>
-        </span>
+        </>
       )}
-    </span>
+      {tap === 'persian' && (
+        <span className="mt-1 block text-xs text-muted">Queued for the full entry.</span>
+      )}
+      <button
+        type="button"
+        className="btn btn-ghost mt-2 min-h-9 w-full px-2 text-sm"
+        onClick={onLookup}
+      >
+        Full meaning
+      </button>
+    </div>,
+    target,
   )
 }

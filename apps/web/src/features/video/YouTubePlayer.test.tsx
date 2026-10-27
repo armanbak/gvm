@@ -2,12 +2,26 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { YouTubePlayer } from './YouTubePlayer'
 
-function installYtMock(current: { value: number }, events: { onStateChange?: (event: { data: number }) => void } = {}) {
+function installYtMock(
+  current: { value: number },
+  events: {
+    onStateChange?: (event: { data: number }) => void
+    onReady?: () => void
+    onPlaybackRateChange?: (event: { data: number }) => void
+    onPlaybackQualityChange?: (event: { data: string }) => void
+  } = {},
+) {
   const seekTo = vi.fn((seconds: number) => {
     current.value = seconds
   })
   const pauseVideo = vi.fn()
   const playVideo = vi.fn()
+  const setPlaybackRate = vi.fn()
+  const getPlaybackRate = vi.fn(() => 1)
+  const setPlaybackQuality = vi.fn()
+  const getAvailableQualityLevels = vi.fn(() => ['hd1080', 'hd720'])
+  const unloadModule = vi.fn()
+  const setOption = vi.fn()
   const instances: unknown[] = []
   const PlayerMock = vi.fn(function (
     this: unknown,
@@ -16,12 +30,23 @@ function installYtMock(current: { value: number }, events: { onStateChange?: (ev
   ) {
     instances.push(this)
     if (options.events?.onStateChange) events.onStateChange = options.events.onStateChange
+    if (options.events?.onReady) events.onReady = options.events.onReady
+    if (options.events?.onPlaybackRateChange)
+      events.onPlaybackRateChange = options.events.onPlaybackRateChange
+    if (options.events?.onPlaybackQualityChange)
+      events.onPlaybackQualityChange = options.events.onPlaybackQualityChange
     return {
       getCurrentTime: () => current.value,
       seekTo,
       loadVideoById: vi.fn(),
       pauseVideo,
       playVideo,
+      setPlaybackRate,
+      getPlaybackRate,
+      setPlaybackQuality,
+      getAvailableQualityLevels,
+      unloadModule,
+      setOption,
       destroy: vi.fn(),
     }
   })
@@ -33,7 +58,17 @@ function installYtMock(current: { value: number }, events: { onStateChange?: (ev
     configurable: true,
     writable: true,
   })
-  return { seekTo, pauseVideo, playVideo, PlayerMock }
+  return {
+    seekTo,
+    pauseVideo,
+    playVideo,
+    PlayerMock,
+    setPlaybackRate,
+    setPlaybackQuality,
+    getAvailableQualityLevels,
+    unloadModule,
+    setOption,
+  }
 }
 
 afterEach(() => {
@@ -109,6 +144,59 @@ describe('YouTubePlayer', () => {
     expect(img).not.toBeNull()
     fireEvent.error(img!)
     expect(screen.getByText('YouTube thumbnail blocked')).toBeInTheDocument()
+  })
+
+  it('keeps native captions and fullscreen off, and applies speed and quality', async () => {
+    const current = { value: 0 }
+    const events: Parameters<typeof installYtMock>[1] = {}
+    const mock = installYtMock(current, events)
+    const onQualitiesChange = vi.fn()
+    const onQualityChange = vi.fn()
+    const { rerender } = render(
+      <YouTubePlayer
+        videoId="dQw4w9WgXcQ"
+        seekSignal={null}
+        playbackRate={1.5}
+        quality="hd720"
+        onQualitiesChange={onQualitiesChange}
+        onQualityChange={onQualityChange}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Load the YouTube player' }))
+    const frame = await screen.findByTitle('YouTube video')
+    expect(frame).toHaveAttribute(
+      'src',
+      expect.stringMatching(/cc_load_policy=0.*fs=0|fs=0.*cc_load_policy=0/),
+    )
+    // The app owns fullscreen so its subtitle overlay stays in the same DOM.
+    expect(frame.hasAttribute('allowfullscreen')).toBe(false)
+
+    await act(async () => {
+      events.onReady?.()
+    })
+    expect(mock.unloadModule).toHaveBeenCalledWith('captions')
+    expect(mock.setOption).toHaveBeenCalledWith('captions', 'track', {})
+    expect(mock.setPlaybackRate).toHaveBeenCalledWith(1.5)
+    expect(mock.setPlaybackQuality).toHaveBeenCalledWith('hd720')
+    expect(onQualitiesChange).toHaveBeenCalledWith(['hd1080', 'hd720'])
+
+    await act(async () => {
+      events.onPlaybackQualityChange?.({ data: 'hd1080' })
+    })
+    expect(onQualityChange).toHaveBeenCalledWith('hd1080')
+
+    rerender(
+      <YouTubePlayer
+        videoId="dQw4w9WgXcQ"
+        seekSignal={null}
+        playbackRate={1.5}
+        quality="auto"
+        onQualitiesChange={onQualitiesChange}
+        onQualityChange={onQualityChange}
+      />,
+    )
+    await waitFor(() => expect(mock.setPlaybackQuality).toHaveBeenCalledWith('default'))
   })
 
   it('pauses while a bubble is open and resumes on close', async () => {

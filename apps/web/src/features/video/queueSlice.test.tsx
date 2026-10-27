@@ -1,6 +1,20 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { configureStore } from '@reduxjs/toolkit'
-import { clearQueue, dequeue, enqueue, persianFailed, persianLoading, persianReady, persistQueue, queueReducer, MAX_QUEUE_ITEMS, QUEUE_STORAGE_KEY } from './queueSlice'
+import {
+  clearQueue,
+  clearVideoQueue,
+  dequeue,
+  enqueue,
+  persianFailed,
+  persianLoading,
+  persianReady,
+  persistQueue,
+  queueForVideo,
+  queueReducer,
+  queueStorageKey,
+  MAX_QUEUE_ITEMS,
+  QUEUE_INDEX_STORAGE_KEY,
+} from './queueSlice'
 
 function item(surface: string) {
   return {
@@ -15,6 +29,8 @@ function item(surface: string) {
 }
 
 describe('videoQueue', () => {
+  beforeEach(() => localStorage.clear())
+
   it('enqueues words with generated ids', () => {
     const store = configureStore({ reducer: { videoQueue: queueReducer } })
     store.dispatch(enqueue(item('Haus')))
@@ -85,16 +101,61 @@ describe('videoQueue', () => {
     expect(store.getState().videoQueue).toEqual([])
   })
 
-  it('persists the queue across reloads', async () => {
+  it('persists each video in its own bucket across reloads', async () => {
     const store = configureStore({ reducer: { videoQueue: queueReducer } })
     store.dispatch(enqueue(item('Haus')))
     persistQueue(store.getState().videoQueue)
-    const stored = JSON.parse(localStorage.getItem(QUEUE_STORAGE_KEY) ?? '[]') as { surface: string }[]
+
+    const index = JSON.parse(localStorage.getItem(QUEUE_INDEX_STORAGE_KEY) ?? '[]') as string[]
+    expect(index).toEqual(['yt:dQw4w9WgXcQ'])
+    const stored = JSON.parse(
+      localStorage.getItem(queueStorageKey('yt:dQw4w9WgXcQ')) ?? '[]',
+    ) as { surface: string }[]
     expect(stored.map((entry) => entry.surface)).toEqual(['Haus'])
+
     // A fresh module read picks the stored items back up.
     vi.resetModules()
     const fresh = await import('./queueSlice')
     const reloaded = configureStore({ reducer: { videoQueue: fresh.queueReducer } })
     expect(reloaded.getState().videoQueue.map((entry) => entry.surface)).toEqual(['Haus'])
+  })
+
+  it('keeps queues isolated per video and clears only the selected one', () => {
+    const store = configureStore({ reducer: { videoQueue: queueReducer } })
+    store.dispatch(enqueue({ ...item('Haus'), videoKey: 'yt:first' }))
+    store.dispatch(enqueue({ ...item('Baum'), videoKey: 'yt:second' }))
+
+    expect(queueForVideo(store.getState().videoQueue, 'yt:first').map((e) => e.surface)).toEqual([
+      'Haus',
+    ])
+    expect(queueForVideo(store.getState().videoQueue, 'yt:second').map((e) => e.surface)).toEqual([
+      'Baum',
+    ])
+    expect(queueForVideo(store.getState().videoQueue, 'yt:missing')).toEqual([])
+
+    store.dispatch(clearVideoQueue('yt:first'))
+    expect(store.getState().videoQueue.map((entry) => entry.surface)).toEqual(['Baum'])
+  })
+
+  it('migrates the legacy flat queue into per-video buckets', async () => {
+    localStorage.setItem(
+      'wortschatz.videoQueue.v1',
+      JSON.stringify([
+        { ...item('Haus'), id: 'legacy-1' },
+        { ...item('Baum'), id: 'legacy-2', videoId: 'otherVideo12' },
+      ]),
+    )
+    vi.resetModules()
+    const fresh = await import('./queueSlice')
+    const store = configureStore({ reducer: { videoQueue: fresh.queueReducer } })
+
+    expect(fresh.queueForVideo(store.getState().videoQueue, 'yt:dQw4w9WgXcQ').map((e) => e.surface)).toEqual([
+      'Haus',
+    ])
+    expect(fresh.queueForVideo(store.getState().videoQueue, 'yt:otherVideo12').map((e) => e.surface)).toEqual([
+      'Baum',
+    ])
+    expect(localStorage.getItem('wortschatz.videoQueue.v1')).toBeNull()
+    expect(localStorage.getItem(fresh.queueStorageKey('yt:dQw4w9WgXcQ'))).not.toBeNull()
   })
 })

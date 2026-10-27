@@ -1,12 +1,14 @@
 import { describe, expect, it, beforeEach } from 'vitest'
 import {
   DISMISSED_STORAGE_KEY,
+  dismissedStorageKey,
   linkCachedResults,
   loadCachedResults,
   loadDismissedIds,
   persistCachedResults,
   persistDismissedIds,
   removeCachedResults,
+  resultsStorageKey,
   RESULTS_STORAGE_KEY,
   type CachedLookup,
 } from './queueResults'
@@ -70,6 +72,34 @@ describe('queueResults cache', () => {
     expect(loaded[0]?.word.lemma).toBe('Haus')
   })
 
+  it('keeps cached meanings in each video’s own bucket', () => {
+    persistCachedResults([entry('q1')], 'yt:one')
+    persistCachedResults([entry('q2')], 'yt:two')
+
+    expect(loadCachedResults('yt:one').map((e) => e.item.id)).toEqual(['q1'])
+    expect(loadCachedResults('yt:two').map((e) => e.item.id)).toEqual(['q2'])
+    expect(loadCachedResults('yt:three')).toEqual([])
+    expect(localStorage.getItem(resultsStorageKey('yt:one'))).not.toBeNull()
+    expect(localStorage.getItem(resultsStorageKey('yt:two'))).not.toBeNull()
+  })
+
+  it('migrates the legacy results into the matching video bucket', () => {
+    localStorage.setItem(RESULTS_STORAGE_KEY, JSON.stringify([{ item: item('q1'), word: WORD }]))
+
+    expect(loadCachedResults('yt:dQw4w9WgXcQ').map((e) => e.item.id)).toEqual(['q1'])
+    expect(localStorage.getItem(resultsStorageKey('yt:dQw4w9WgXcQ'))).not.toBeNull()
+    expect(loadCachedResults('yt:another')).toEqual([])
+  })
+
+  it('removes only the selected video’s cached meanings', () => {
+    persistCachedResults([entry('q1'), entry('q2')], 'yt:one')
+    persistCachedResults([entry('q2')], 'yt:two')
+
+    removeCachedResults(new Set(['q1']), 'yt:one')
+    expect(loadCachedResults('yt:one').map((e) => e.item.id)).toEqual(['q2'])
+    expect(loadCachedResults('yt:two').map((e) => e.item.id)).toEqual(['q2'])
+  })
+
   it('returns empty without storage and survives garbage', () => {
     expect(loadCachedResults()).toEqual([])
     localStorage.setItem(RESULTS_STORAGE_KEY, 'not json{')
@@ -115,5 +145,14 @@ describe('queueResults cache', () => {
     expect(loadDismissedIds()).toEqual(new Set())
     localStorage.setItem(DISMISSED_STORAGE_KEY, JSON.stringify({ nope: true }))
     expect(loadDismissedIds()).toEqual(new Set())
+  })
+
+  it('keeps dismissed ids isolated per video', () => {
+    persistDismissedIds(['q1'], 'yt:one')
+    persistDismissedIds(['q2'], 'yt:two')
+
+    expect(loadDismissedIds('yt:one')).toEqual(new Set(['q1']))
+    expect(loadDismissedIds('yt:two')).toEqual(new Set(['q2']))
+    expect(localStorage.getItem(dismissedStorageKey('yt:one'))).not.toBeNull()
   })
 })

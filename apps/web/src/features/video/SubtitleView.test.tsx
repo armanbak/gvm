@@ -2,9 +2,10 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { configureStore } from '@reduxjs/toolkit'
 import { Provider } from 'react-redux'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SubtitleView } from './SubtitleView'
 import { queueReducer } from './queueSlice'
+import { clearPersianMemory, writePersianCache } from './persianCache'
 import { settingsReducer } from '../settings/settingsSlice'
 
 const CUES = [
@@ -40,6 +41,11 @@ function setup(mode: 'overlay' | 'lines' = 'lines', time = 5) {
 }
 
 describe('SubtitleView', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    clearPersianMemory()
+  })
+
   it('shows the last lines below the video with older ones cut off', () => {
     setup('lines', 8)
 
@@ -194,6 +200,83 @@ describe('SubtitleView', () => {
     fireEvent.click(button)
     expect(await screen.findByText('فردا')).toBeInTheDocument()
     expect(onExplainPersian).toHaveBeenCalledTimes(1)
+  })
+
+  it('uses a saved answer instantly instead of asking again', async () => {
+    const sentence = 'Hallo Welt Ich fange morgen an Gute Nacht'
+    writePersianCache('yt:test', 'Hallo', sentence, {
+      persian: 'سلام',
+      persianNote: null,
+      error: null,
+      source: 'library',
+    })
+    const onExplainPersian = vi.fn()
+    function Wrapper() {
+      const [openBubbleKey, setOpenBubbleKey] = useState<string | null>(null)
+      const store = configureStore({ reducer: { settings: settingsReducer, videoQueue: queueReducer } })
+      return (
+        <Provider store={store}>
+          <SubtitleView
+            cues={CUES}
+            time={2}
+            mode="overlay"
+            lines={2}
+            tap="persian_only"
+            onLookup={() => {}}
+            onQueue={() => {}}
+            onExplainPersian={onExplainPersian}
+            onSeek={() => {}}
+            openBubbleKey={openBubbleKey}
+            onBubbleKeyChange={setOpenBubbleKey}
+            videoKey="yt:test"
+          />
+        </Provider>
+      )
+    }
+    render(<Wrapper />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show Persian meaning of Hallo' }))
+    expect(await screen.findByText('سلام')).toBeInTheDocument()
+    expect(screen.getByText('From your library')).toBeInTheDocument()
+    expect(onExplainPersian).not.toHaveBeenCalled()
+  })
+
+  it('shows library-first answers without queueing the word', async () => {
+    const onQueue = vi.fn()
+    const onExplainPersian = vi.fn(async () => ({
+      persian: 'خانه',
+      persianNote: null,
+      error: null,
+      source: 'library' as const,
+    }))
+    function Wrapper() {
+      const [openBubbleKey, setOpenBubbleKey] = useState<string | null>(null)
+      const store = configureStore({ reducer: { settings: settingsReducer, videoQueue: queueReducer } })
+      return (
+        <Provider store={store}>
+          <SubtitleView
+            cues={CUES}
+            time={2}
+            mode="overlay"
+            lines={2}
+            tap="library_first"
+            onLookup={() => {}}
+            onQueue={onQueue}
+            onExplainPersian={onExplainPersian}
+            onSeek={() => {}}
+            openBubbleKey={openBubbleKey}
+            onBubbleKeyChange={setOpenBubbleKey}
+            videoKey="yt:test"
+          />
+        </Provider>
+      )
+    }
+    render(<Wrapper />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show Persian meaning of Hallo' }))
+    expect(await screen.findByText('خانه')).toBeInTheDocument()
+    expect(screen.getByText('From your library')).toBeInTheDocument()
+    expect(onQueue).not.toHaveBeenCalled()
   })
 
   it('shows the miss reason with a retry when Persian comes back empty', async () => {

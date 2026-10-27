@@ -35,9 +35,15 @@ const TIMEOUT_MS = 45_000
 /** Vision + structured review answers are bigger: they get their own budget. */
 const REVIEW_TIMEOUT_MS = 60_000
 /** Instant Persian bubble: tiny JSON answer, so fail fast and let the UI retry. */
-const PERSIAN_ONLY_TIMEOUT_MS = 25_000
+const PERSIAN_ONLY_TIMEOUT_MS = 15_000
 /** Instant Persian bubble: tiny output budget keeps latency low. */
-const PERSIAN_ONLY_MAX_OUTPUT_TOKENS = 256
+const PERSIAN_ONLY_MAX_OUTPUT_TOKENS = 160
+/**
+ * The bubble is latency-critical: the lite model answers a one-line JSON
+ * payload noticeably faster than the user's full-entry model, and the prompt
+ * still carries every exactness rule.
+ */
+export const PERSIAN_ONLY_MODEL = 'gemini-3.5-flash-lite'
 /** The wire schema caps answers at 20 words; extras are reported, not parsed. */
 const MAX_RESPONSE_WORDS = 20
 
@@ -107,7 +113,12 @@ export async function runGemini(options: GeminiOptions): Promise<GeminiResult> {
   const keys = splitKeys(options.keys)
   if (keys.length === 0) return { ok: false, error: mapGeminiError({ noKeys: true }) }
 
-  const model = options.model ?? DEFAULT_MODEL_ID
+  // The instant bubble ignores the user's full-entry model: lite is the
+  // difference between a snappy tap and a visible wait.
+  const model =
+    options.task === 'persian_only'
+      ? PERSIAN_ONLY_MODEL
+      : (options.model ?? DEFAULT_MODEL_ID)
   if (!isModelId(model)) {
     return { ok: false, error: { kind: 'client', status: 400, message: 'Unknown AI model.' } }
   }

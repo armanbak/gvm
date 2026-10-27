@@ -1,5 +1,5 @@
 import { aiWordSchemaFlexible, type AiWord } from '@wortschatz/shared'
-import { MAX_QUEUE_ITEMS, type QueueItem } from './queueSlice'
+import { MAX_QUEUE_ITEMS, queueItemVideoKey, type QueueItem } from './queueSlice'
 
 /** One fetched full meaning waiting to be saved: the queue item plus its entry. */
 export interface CachedLookup {
@@ -7,9 +7,23 @@ export interface CachedLookup {
   word: AiWord
 }
 
-const STORAGE_KEY = 'wortschatz.videoResults.v1'
-/** Exported for tests: the localStorage key mirroring fetched full meanings. */
-export const RESULTS_STORAGE_KEY = STORAGE_KEY
+const RESULTS_PREFIX = 'wortschatz.videoResults.v2:'
+const DISMISSED_PREFIX = 'wortschatz.videoDismissed.v2:'
+const LEGACY_RESULTS_KEY = 'wortschatz.videoResults.v1'
+const LEGACY_DISMISSED_KEY = 'wortschatz.videoDismissed.v1'
+
+/** Per-video storage key for fetched full meanings. */
+export function resultsStorageKey(videoKey: string): string {
+  return `${RESULTS_PREFIX}${encodeURIComponent(videoKey)}`
+}
+/** Per-video storage key for manually cleared ids. */
+export function dismissedStorageKey(videoKey: string): string {
+  return `${DISMISSED_PREFIX}${encodeURIComponent(videoKey)}`
+}
+/** Exported for tests: the legacy flat key, now only a migration source. */
+export const RESULTS_STORAGE_KEY = LEGACY_RESULTS_KEY
+/** Exported for tests: the legacy flat dismissed key. */
+export const DISMISSED_STORAGE_KEY = LEGACY_DISMISSED_KEY
 
 function isQueueItem(value: unknown): value is QueueItem {
   return (
@@ -21,15 +35,9 @@ function isQueueItem(value: unknown): value is QueueItem {
   )
 }
 
-/**
- * Reads cached full meanings back: drops garbage rows and entries that no
- * longer validate (schema drift self-heals via refetch), keeps the newest
- * first-seen order, and caps at the queue's absolute limit.
- */
-export function loadCachedResults(): CachedLookup[] {
+function parseResults(raw: string | null): CachedLookup[] {
+  if (!raw) return []
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return []
     const parsed = JSON.parse(raw) as unknown
     if (!Array.isArray(parsed)) return []
     const out: CachedLookup[] = []
@@ -44,6 +52,39 @@ export function loadCachedResults(): CachedLookup[] {
       if (out.length >= MAX_QUEUE_ITEMS) break
     }
     return out
+  } catch {
+    return []
+  }
+}
+
+function readLegacyResults(videoKey: string | undefined): CachedLookup[] {
+  if (!videoKey || typeof localStorage === 'undefined') return []
+  const raw = localStorage.getItem(LEGACY_RESULTS_KEY)
+  return parseResults(raw).filter((entry) => queueItemVideoKey(entry.item) === videoKey)
+}
+
+/**
+ * Reads cached full meanings back: drops garbage rows and entries that no
+ * longer validate (schema drift self-heals via refetch), keeps the newest
+ * first-seen order, and caps at the queue's absolute limit. With a `videoKey`
+ * it reads only that video's bucket; absent keeps the legacy global behaviour.
+ */
+export function loadCachedResults(videoKey?: string): CachedLookup[] {
+  if (typeof localStorage === 'undefined') return []
+  try {
+    if (!videoKey) return parseResults(localStorage.getItem(LEGACY_RESULTS_KEY))
+    const key = resultsStorageKey(videoKey)
+    const raw = localStorage.getItem(key)
+    if (raw !== null) return parseResults(raw)
+    const migrated = readLegacyResults(videoKey)
+    if (migrated.length > 0) {
+      try {
+        localStorage.setItem(key, JSON.stringify(migrated))
+      } catch {
+        /* private mode */
+      }
+    }
+    return migrated
   } catch {
     return []
   }
@@ -66,34 +107,42 @@ export function linkCachedResults(cached: CachedLookup[], queue: QueueItem[]): C
   return out
 }
 
-/** Local mirror so fetched full meanings survive a reload. */
-export function persistCachedResults(results: CachedLookup[]): void {
+/** Local mirror so fetched full meanings survive a reload in their video bucket. */
+export function persistCachedResults(results: CachedLookup[], videoKey?: string): void {
+  if (typeof localStorage === 'undefined') return
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(results.slice(0, MAX_QUEUE_ITEMS)))
+    const key = videoKey ? resultsStorageKey(videoKey) : LEGACY_RESULTS_KEY
+    localStorage.setItem(key, JSON.stringify(results.slice(0, MAX_QUEUE_ITEMS)))
   } catch {
     /* private mode or quota: the meanings simply do not survive a refresh */
   }
 }
 
 /** Removes cached meanings, e.g. after their words were saved to the library. */
-export function removeCachedResults(ids: Set<string> | string[]): void {
+export function removeCachedResults(ids: Set<string> | string[], videoKey?: string): void {
   const gone = Array.isArray(ids) ? new Set(ids) : ids
   if (gone.size === 0) return
-  persistCachedResults(loadCachedResults().filter((entry) => !gone.has(entry.item.id)))
+  persistCachedResults(
+    loadCachedResults(videoKey).filter((entry) => !gone.has(entry.item.id)),
+    videoKey,
+  )
 }
-
-const DISMISSED_KEY = 'wortschatz.videoDismissed.v1'
-/** Exported for tests: ids whose fetched meaning was manually cleared. */
-export const DISMISSED_STORAGE_KEY = DISMISSED_KEY
 
 /**
  * Words whose fetched meaning the user cleared on purpose. They stay queued
  * for a later manual retry, but the auto-fetch must not immediately re-add
  * them — otherwise "clear" could never stick.
  */
-export function loadDismissedIds(): Set<string> {
+export function loadDismissedIds(videoKey?: string): Set<string> {
+  if (typeof localStorage === 'undefined') return new Set()
   try {
-    const raw = localStorage.getItem(DISMISSED_KEY)
+    const key = videoKey ? dismissedStorageKey(videoKey) : LEGACY_DISMISSED_KEY
+    let raw = localStorage.getItem(key)
+    if (raw === null && videoKey) {
+      // One-time migration: legacy dismissed ids are global, so only keep ids
+      // whose queued rows belong to this video (when the queue still has them).
+      raw = localStorage.getItem(LEGACY_DISMISSED_KEY)
+    }
     if (!raw) return new Set()
     const parsed = JSON.parse(raw) as unknown
     if (!Array.isArray(parsed)) return new Set()
@@ -104,10 +153,12 @@ export function loadDismissedIds(): Set<string> {
 }
 
 /** Persists manually-cleared ids so they survive a reload. */
-export function persistDismissedIds(ids: Set<string> | string[]): void {
+export function persistDismissedIds(ids: Set<string> | string[], videoKey?: string): void {
+  if (typeof localStorage === 'undefined') return
   try {
     const list = Array.isArray(ids) ? ids : [...ids]
-    localStorage.setItem(DISMISSED_KEY, JSON.stringify(list.slice(0, MAX_QUEUE_ITEMS)))
+    const key = videoKey ? dismissedStorageKey(videoKey) : LEGACY_DISMISSED_KEY
+    localStorage.setItem(key, JSON.stringify(list.slice(0, MAX_QUEUE_ITEMS)))
   } catch {
     /* private mode or quota: auto-fetch may simply refetch after a refresh */
   }

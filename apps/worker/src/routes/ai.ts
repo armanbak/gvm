@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { aiRequestSchema, mapGeminiError, type AiErrorInfo } from '@wortschatz/shared'
 import { HttpError } from '../lib/http'
-import { runGemini } from '../lib/gemini'
+import { PERSIAN_ONLY_MODEL, runGemini } from '../lib/gemini'
 import { allowAiRequest } from '../lib/rateLimit'
 import { parseJsonText } from '../lib/parse'
 import { requireUser } from '../middleware/guards'
@@ -49,8 +49,13 @@ aiRoutes.post('/', requireUser, async (c) => {
 
   // The learner's own AI preferences, read once so every surface honours
   // them: how lemmas should be shaped, and whether empty optional fields
-  // (e.g. a missing superlative) are accepted instead of rejected.
-  const userSettings = (await getUserById(getDb(c.env), c.get('userId')!))?.settings
+  // (e.g. a missing superlative) are accepted instead of rejected. The instant
+  // bubble is deliberately excluded: it ignores those full-entry settings and
+  // skips the D1 round-trip on the latency-critical path.
+  const isPersianOnly = input.task === 'persian_only'
+  const userSettings = isPersianOnly
+    ? undefined
+    : (await getUserById(getDb(c.env), c.get('userId')!))?.settings
   const result = await runGemini({
     keys: c.env.GEMINI_API_KEYS,
     model: input.model,
@@ -88,7 +93,8 @@ aiRoutes.post('/', requireUser, async (c) => {
 
   if (!result.ok) {
     // One line per failure. Only model/task/status/message — never keys or prompt text.
-    logAiFailure(input.model ?? 'default', input.task, result.error, input.batchIndex)
+    const model = isPersianOnly ? PERSIAN_ONLY_MODEL : (input.model ?? 'default')
+    logAiFailure(model, input.task, result.error, input.batchIndex)
     throw aiError(result.error, result.slot)
   }
   // Review, grammar and Persian-only answers carry their own payload, not a

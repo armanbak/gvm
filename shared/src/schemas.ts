@@ -249,7 +249,10 @@ export const settingsSchema = z.object({
   subtitleFollow: z.boolean().default(true),
   // Legacy 'ask' taps migrate to 'queue' so old DB rows and clients keep validating.
   subtitleTap: z
-    .preprocess((v) => (v === 'ask' ? 'queue' : v), z.enum(['persian', 'persian_only', 'queue']))
+    .preprocess(
+      (v) => (v === 'ask' ? 'queue' : v),
+      z.enum(['persian', 'persian_only', 'queue', 'library_first']),
+    )
     .default('queue'),
   wordsPerPage: z
     .union([z.literal(10), z.literal(25), z.literal(50), z.literal(100), z.literal(-1)])

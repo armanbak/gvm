@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Checks, ListPlus, Sparkle, X } from '@phosphor-icons/react'
 import {
   aiWordToWord,
@@ -18,6 +18,7 @@ import {
   type InvalidReport,
 } from '../ai/batchFetch'
 import { BatchProblems } from '../ai/BatchProblems'
+import { contextNoteFor } from '../ai/contextMeaning'
 import { useCreateWordMutation, useGenerateWordsMutation } from '../api/apiSlice'
 import { persianErrorMessage } from './persian'
 import {
@@ -28,7 +29,13 @@ import {
   persistDismissedIds,
   removeCachedResults,
 } from './queueResults'
-import { clearQueue, dequeue, type QueueItem } from './queueSlice'
+import {
+  clearQueue,
+  clearVideoQueue,
+  dequeue,
+  queueForVideo,
+  type QueueItem,
+} from './queueSlice'
 import { useVideoSection } from './useVideoSection'
 
 interface LookedUp {
@@ -134,9 +141,22 @@ function matchLookup(
  * The lookup queue: words tapped in subtitles wait here until they are
  * explained one by one or all at once, then saved into the library.
  */
-export function QueuePanel() {
+interface QueuePanelProps {
+  /**
+   * Current video bucket. Production always passes it so each video has its own
+   * queue and cached meanings; omitting it keeps the legacy global behaviour
+   * used by older tests.
+   */
+  videoKey?: string | null
+}
+
+export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
   const dispatch = useAppDispatch()
-  const queue = useAppSelector((state) => state.videoQueue)
+  const allQueue = useAppSelector((state) => state.videoQueue)
+  const queue = useMemo(
+    () => (videoKey ? queueForVideo(allQueue, videoKey) : allQueue),
+    [allQueue, videoKey],
+  )
   const queueLimit = useAppSelector((state) => state.settings.queueLimit)
   const autoFetchBatchSize = useAppSelector((state) => state.settings.autoFetchBatchSize)
   const defaultModel = useAppSelector((state) => state.settings.defaultModel)
@@ -150,7 +170,7 @@ export function QueuePanel() {
     sectionName?: string
   } | null>(null)
   const [results, setResults] = useState<LookedUp[]>(() =>
-    linkCachedResults(loadCachedResults(), queue),
+    linkCachedResults(loadCachedResults(videoKey ?? undefined), queue),
   )
   const [failures, setFailures] = useState<LookupFailure[]>([])
   const [invalid, setInvalid] = useState<InvalidReport[]>([])
@@ -164,7 +184,9 @@ export function QueuePanel() {
    * queued for a later manual retry, but the auto-fetch skips them — without
    * this, clearing a meaning would refetch it as soon as the batch refills.
    */
-  const [dismissed, setDismissed] = useState<Set<string>>(() => loadDismissedIds())
+  const [dismissed, setDismissed] = useState<Set<string>>(() =>
+    loadDismissedIds(videoKey ?? undefined),
+  )
   // Guards the auto-fetch effect against double-firing before `busy` flips.
   const autoFetchingRef = useRef(false)
   const abortRef = useRef<AbortController | null>(null)
@@ -175,8 +197,8 @@ export function QueuePanel() {
   // Mirror fetched meanings to localStorage, pruned to queued ids so removing
   // a word (or clearing the queue) drops its cached meaning too.
   useEffect(() => {
-    persistCachedResults(linkCachedResults(results, queue))
-  }, [results, queue])
+    persistCachedResults(linkCachedResults(results, queue), videoKey ?? undefined)
+  }, [results, queue, videoKey])
 
   // Dropping a queued word drops everything fetched for it: meanings, misses
   // and validation rejects. The reports reference batch positions of the run
@@ -201,10 +223,10 @@ export function QueuePanel() {
     setDismissed((previous) => {
       const next = new Set([...previous].filter((id) => ids.has(id)))
       if (next.size === previous.size) return previous
-      persistDismissedIds(next)
+      persistDismissedIds(next, videoKey ?? undefined)
       return next
     })
-  }, [queue, invalidItems])
+  }, [queue, invalidItems, videoKey])
 
   function selectionFor(item: QueueItem): string {
     if (item.infinitive) return item.infinitive
@@ -229,7 +251,7 @@ export function QueuePanel() {
     setDismissed((previous) => {
       const next = new Set(previous)
       for (const id of ids) next.add(id)
-      persistDismissedIds(next)
+      persistDismissedIds(next, videoKey ?? undefined)
       return next
     })
   }
@@ -294,7 +316,7 @@ export function QueuePanel() {
       setDismissed((previous) => {
         if ([...retried].every((id) => !previous.has(id))) return previous
         const next = new Set([...previous].filter((id) => !retried.has(id)))
-        persistDismissedIds(next)
+        persistDismissedIds(next, videoKey ?? undefined)
         return next
       })
       setBusy(true)
@@ -356,7 +378,7 @@ export function QueuePanel() {
         setProgress(null)
       }
     },
-    [busy, generate, batchSizeSetting, defaultModel],
+    [busy, generate, batchSizeSetting, defaultModel, videoKey],
   )
 
   /**
@@ -420,14 +442,17 @@ export function QueuePanel() {
       let saved = 0
       for (const { item, word } of results) {
         const shelf = shelves.get(`${item.groupId}||${item.categoryId}||${item.videoTitle}`)
-        await createWord({ word: aiWordToWord(word), sectionIds: shelf?.sectionIds ?? [] }).unwrap()
+        await createWord({
+          word: aiWordToWord(word, contextNoteFor(word, item.sentence)),
+          sectionIds: shelf?.sectionIds ?? [],
+        }).unwrap()
         dispatch(dequeue(item.id))
         saved += 1
       }
       setResults([])
       const savedIds = new Set(results.map(({ item }) => item.id))
       // Saved meanings must not come back on refresh.
-      removeCachedResults(savedIds)
+      removeCachedResults(savedIds, videoKey ?? undefined)
       setFailures((previous) => previous.filter((failure) => !savedIds.has(failure.item.id)))
       setStatus(saved === 1 ? 'Saved 1 word.' : `Saved ${saved} words.`)
     } catch {
@@ -452,7 +477,7 @@ export function QueuePanel() {
           <button
             type="button"
             className="btn btn-ghost min-h-9 px-2 text-sm"
-            onClick={() => dispatch(clearQueue())}
+            onClick={() => dispatch(videoKey ? clearVideoQueue(videoKey) : clearQueue())}
           >
             Clear
           </button>
@@ -579,6 +604,7 @@ export function QueuePanel() {
               if (entry) dismissResult(entry.item.id)
             }}
             removeLabel={(word) => `Discard meaning for ${word.lemma}`}
+            contextFor={(_word, index) => results[index]?.item.sentence ?? null}
           />
           <button
             type="button"

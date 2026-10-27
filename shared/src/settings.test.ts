@@ -101,6 +101,7 @@ describe('normalizeSettings', () => {
     expect(normalizeSettings({}).subtitleTap).toBe('queue')
     expect(normalizeSettings({ subtitleTap: 'persian' }).subtitleTap).toBe('persian')
     expect(normalizeSettings({ subtitleTap: 'persian_only' }).subtitleTap).toBe('persian_only')
+    expect(normalizeSettings({ subtitleTap: 'library_first' }).subtitleTap).toBe('library_first')
     expect(normalizeSettings({ subtitleTap: 'queue' }).subtitleTap).toBe('queue')
     expect(normalizeSettings({ subtitleTap: 'tap' as never }).subtitleTap).toBe('queue')
   })

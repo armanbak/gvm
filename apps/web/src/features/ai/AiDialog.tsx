@@ -25,6 +25,7 @@ import {
   type InvalidReport,
 } from './batchFetch'
 import { BatchProblems } from './BatchProblems'
+import { contextNoteFor } from './contextMeaning'
 
 export interface AiDialogProps {
   open: boolean
@@ -345,7 +346,7 @@ export function AiDialog({
     for (const answer of results) {
       let word: Word
       try {
-        word = aiWordToWord(answer)
+        word = aiWordToWord(answer, contextNoteFor(answer, context))
       } catch {
         failedSaves.push({ lemma: answer.lemma, message: 'That entry failed validation.' })
         remaining.push(answer)
@@ -410,7 +411,7 @@ export function AiDialog({
     const answer = results[selected]
     if (!answer || !onFill) return
     try {
-      onFill(aiWordToWord(answer))
+      onFill(aiWordToWord(answer, contextNoteFor(answer, context)))
     } catch {
       setError({ message: 'That entry could not be used. Try generating it again.' })
       return
@@ -569,6 +570,7 @@ export function AiDialog({
               selectable={mode === 'fill'}
               selected={selected}
               onSelect={setSelected}
+              contextFor={() => context ?? null}
             />
           )}
 

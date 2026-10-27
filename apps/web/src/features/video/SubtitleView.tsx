@@ -22,6 +22,8 @@ interface SubtitleViewProps {
   /** Key of the single open Persian bubble (null when none). Owned by the page. */
   openBubbleKey: string | null
   onBubbleKeyChange: (key: string | null) => void
+  /** Current video's bucket; keeps queues/caches isolated per video. */
+  videoKey?: string | null
 }
 
 /**
@@ -29,7 +31,7 @@ interface SubtitleViewProps {
  * N lines below it. Both render tappable words; both are selectable so the
  * global selection toolbar explains dragged phrases with sentence context.
  */
-export function SubtitleView({ cues, time, mode, lines, tap, onLookup, onQueue, onExplainPersian, onSeek, openBubbleKey, onBubbleKeyChange }: SubtitleViewProps) {
+export function SubtitleView({ cues, time, mode, lines, tap, onLookup, onQueue, onExplainPersian, onSeek, openBubbleKey, onBubbleKeyChange, videoKey }: SubtitleViewProps) {
   const dispatch = useAppDispatch()
   const follow = useAppSelector((state) => state.settings.subtitleFollow)
   const active = cueAtTime(cues, time)
@@ -54,9 +56,9 @@ export function SubtitleView({ cues, time, mode, lines, tap, onLookup, onQueue, 
     return (
       <div
         data-selectable
-        className="pointer-events-none absolute inset-x-3 bottom-3 flex justify-center"
+        className="pointer-events-none absolute inset-x-2 bottom-14 flex justify-center sm:bottom-16"
       >
-        <p className="pointer-events-auto max-w-full rounded-control bg-black/60 px-3 py-2 text-center text-[17px] leading-snug text-white backdrop-blur-md">
+        <p className="pointer-events-auto max-w-[min(100%,56rem)] rounded-sm bg-black/80 px-2.5 py-1 text-center text-[18px] font-medium leading-snug text-white shadow-lg">
           <SubtitleText
             text={cue.text}
             sentence={cueContext(cues, active)}
@@ -67,6 +69,7 @@ export function SubtitleView({ cues, time, mode, lines, tap, onLookup, onQueue, 
             onExplainPersian={onExplainPersian}
             openBubbleKey={openBubbleKey}
             onBubbleKeyChange={onBubbleKeyChange}
+            videoKey={videoKey}
           />
         </p>
       </div>
@@ -123,6 +126,7 @@ export function SubtitleView({ cues, time, mode, lines, tap, onLookup, onQueue, 
                 onExplainPersian={onExplainPersian}
                 openBubbleKey={openBubbleKey}
                 onBubbleKeyChange={onBubbleKeyChange}
+                videoKey={videoKey}
               />
             </p>
           </li>

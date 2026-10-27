@@ -34,6 +34,8 @@ const WORD = (lemma: string): AiWord => ({
       examples: [{ de: 'Das ist ein Test.' }, { de: 'Noch ein Test.' }],
     },
   ],
+  contextMeaning: null,
+  contextNote: null,
   needsReview: false,
   reviewNote: null,
 })

@@ -25,6 +25,7 @@ import {
 } from '@phosphor-icons/react'
 import {
   detectSeparableVerb,
+  normalizeGermanLemma,
   type CaptionCue,
   type LibraryVideo,
   type WatchHistoryItem,
@@ -45,6 +46,7 @@ import {
   useGetCaptionsQuery,
   useGetRelatedVideosQuery,
   useGetYoutubeHomeQuery,
+  useLazyListWordsQuery,
   useListFollowedChannelsQuery,
   useListPlaylistsQuery,
   useSavePlaylistMutation,
@@ -53,12 +55,21 @@ import {
 import { PlaylistPanel } from './PlaylistPanel'
 import { QueuePanel } from './QueuePanel'
 import { emptyPersianResult, persianErrorMessage, type PersianResult } from './persian'
+import { readPersianCache, writePersianCache } from './persianCache'
 import { SubtitleView } from './SubtitleView'
 import { UploadPlayer } from './UploadPlayer'
 import { VideoFullscreen } from './VideoFullscreen'
 import { useVideoSection } from './useVideoSection'
 import { VideoLibrary } from './VideoLibrary'
-import { enqueue, persianFailed, persianLoading, persianReady } from './queueSlice'
+import {
+  enqueue,
+  persianFailed,
+  persianLoading,
+  persianReady,
+  queueForVideo,
+  videoKeyFor,
+} from './queueSlice'
+import { WatchPlayerBar } from './WatchPlayerBar'
 import { FollowButton, formatSeconds, relativeDate } from './watch/cards'
 import { SaveVideoDialog, type SaveVideoInput } from './watch/SaveVideoDialog'
 import { WatchChannelView } from './watch/WatchChannelView'
@@ -73,7 +84,14 @@ import { YouTubePlayer } from './YouTubePlayer'
 type Source =
   | { kind: 'none' }
   | { kind: 'youtube'; videoId: string }
-  | { kind: 'upload'; name: string; videoUrl: string | null; cues: CaptionCue[] }
+  | {
+      kind: 'upload'
+      name: string
+      videoUrl: string | null
+      cues: CaptionCue[]
+      /** Stable local bucket, independent of the temporary blob URL. */
+      videoKey: string
+    }
 
 type WatchView =
   | 'home'
@@ -131,6 +149,18 @@ function thumbnailFor(videoId: string): string {
   return `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`
 }
 
+/** The same file keeps its queue/caches after a reload; a different file does not. */
+function uploadKeyForFile(file: File): string {
+  return `local:${file.name}:${file.size}:${file.lastModified}`
+}
+
+/** Pasted subtitles have no file identity, so their track shape stands in for one. */
+function pastedKeyFor(cues: CaptionCue[]): string {
+  const first = cues[0]
+  const last = cues[cues.length - 1]
+  return `local:pasted:${cues.length}:${first?.start ?? 0}:${last?.end ?? 0}`
+}
+
 function viewCountText(count: number | null): string {
   if (!count || count <= 0) return ''
   return `${new Intl.NumberFormat('de-DE').format(count)} Aufrufe`
@@ -166,6 +196,10 @@ export default function WatchPage() {
   const [searchInput, setSearchInput] = useState(searchQuery)
   const [queueFull, setQueueFull] = useState(false)
   const [generatePersianOnly] = useGeneratePersianOnlyMutation()
+  const [fetchWords] = useLazyListWordsQuery()
+  const [playbackRate, setPlaybackRate] = useState(1)
+  const [quality, setQuality] = useState('auto')
+  const [qualities, setQualities] = useState<string[]>([])
 
   const [link, setLink] = useState('')
   const [source, setSource] = useState<Source>({ kind: 'none' })
@@ -216,6 +250,9 @@ export default function WatchPage() {
   const [savePlaylist] = useSavePlaylistMutation()
 
   const youtubeId = source.kind === 'youtube' ? source.videoId : activeVideoId
+  const videoKey =
+    youtubeId !== null ? videoKeyFor(youtubeId) : source.kind === 'upload' ? source.videoKey : null
+  const currentQueue = useMemo(() => queueForVideo(queue, videoKey), [queue, videoKey])
   const captionsQuery = useGetCaptionsQuery(youtubeId ?? '', { skip: !youtubeId })
   const relatedQuery = useGetRelatedVideosQuery(youtubeId ?? '', { skip: !youtubeId })
   const homeQuery = useGetYoutubeHomeQuery(undefined, { skip: view !== 'home' })
@@ -476,6 +513,12 @@ export default function WatchPage() {
     [youtubeId],
   )
 
+  // Quality levels belong to one video; speed is a session preference and stays.
+  useEffect(() => {
+    setQuality('auto')
+    setQualities([])
+  }, [videoKey])
+
   // Switching sources restarts playback position and lookup state.
   useEffect(() => {
     timeVideoRef.current = null
@@ -485,6 +528,7 @@ export default function WatchPage() {
     setSeekSignal(null)
     setLookup(null)
     setOpenBubbleKey(null)
+    setQueueFull(false)
     setPasting(false)
     setPastedText('')
     setFallbackCues(null)
@@ -595,7 +639,13 @@ export default function WatchPage() {
         setProblem(null)
         return
       }
-      setSource({ kind: 'upload', name: 'Pasted subtitles', videoUrl: null, cues })
+      setSource({
+        kind: 'upload',
+        name: 'Pasted subtitles',
+        videoUrl: null,
+        cues,
+        videoKey: pastedKeyFor(cues),
+      })
       setPlaying(null)
       setActiveVideoId(null)
       setSourceOpen(false)
@@ -629,7 +679,13 @@ export default function WatchPage() {
         if (source.kind === 'upload' && source.videoUrl?.startsWith('blob:')) {
           URL.revokeObjectURL(source.videoUrl)
         }
-        setSource({ kind: 'upload', name: video.file.name, videoUrl: video.url, cues })
+        setSource({
+          kind: 'upload',
+          name: video.file.name,
+          videoUrl: video.url,
+          cues,
+          videoKey: uploadKeyForFile(video.file),
+        })
         pendingVideoRef.current = null
         setPendingVideoName(null)
         setSourceOpen(false)
@@ -666,9 +722,50 @@ export default function WatchPage() {
 
   const handleExplainPersian = useCallback(
     async (word: string, selection: string, sentence: string): Promise<PersianResult> => {
+      // The bubble checks this too, but a retry or a meanwhile-opened bubble
+      // still gets the same sentence-bound answer without another request.
+      const cached = readPersianCache(videoKey, selection, sentence)
+      if (cached) return cached
+
+      // Library-first: exact lemma match only. A fuzzy library hit would be a
+      // different word, which is worse than a sentence-aware AI answer.
+      if (subtitleTap === 'library_first') {
+        try {
+          const page = await fetchWords({ q: selection, limit: 20 }).unwrap()
+          const wanted = normalizeGermanLemma(selection)
+          const alternate = wanted.startsWith('sich ') ? wanted.slice(5) : `sich ${wanted}`
+          const hit = page.words.find((entry) => {
+            const lemma = normalizeGermanLemma(entry.lemma)
+            return lemma === wanted || lemma === alternate
+          })
+          const meaning = hit?.meanings.find((entry) => entry.isMain) ?? hit?.meanings[0]
+          if (meaning?.persian) {
+            const result: PersianResult = {
+              persian: meaning.persian,
+              persianNote: meaning.persianNote ?? null,
+              error: null,
+              source: 'library',
+            }
+            writePersianCache(videoKey, selection, sentence, result)
+            dispatch(
+              persianReady({
+                surface: word,
+                persian: meaning.persian,
+                persianNote: meaning.persianNote,
+                sentence,
+                videoKey,
+              }),
+            )
+            return result
+          }
+        } catch {
+          // A library miss (including offline/API errors) falls back to AI.
+        }
+      }
+
       // Queue cache is keyed by the tapped surface form; the AI request carries
       // the recombined infinitive so trennbar verbs translate correctly.
-      dispatch(persianLoading({ surface: word, sentence }))
+      dispatch(persianLoading({ surface: word, sentence, videoKey }))
       try {
         const answer = await generatePersianOnly({
           selection,
@@ -676,18 +773,33 @@ export default function WatchPage() {
           model: defaultModel,
         }).unwrap()
         if (!answer.persian) {
-          dispatch(persianFailed({ surface: word, sentence }))
+          dispatch(persianFailed({ surface: word, sentence, videoKey }))
           return emptyPersianResult()
         }
         const persianNote = typeof answer.persianNote === 'string' ? answer.persianNote : null
-        dispatch(persianReady({ surface: word, persian: answer.persian, persianNote, sentence }))
-        return { persian: answer.persian, persianNote, error: null }
+        const result: PersianResult = {
+          persian: answer.persian,
+          persianNote,
+          error: null,
+          source: 'ai',
+        }
+        writePersianCache(videoKey, selection, sentence, result)
+        dispatch(
+          persianReady({
+            surface: word,
+            persian: answer.persian,
+            persianNote,
+            sentence,
+            videoKey,
+          }),
+        )
+        return result
       } catch (error) {
-        dispatch(persianFailed({ surface: word, sentence }))
+        dispatch(persianFailed({ surface: word, sentence, videoKey }))
         return { persian: null, persianNote: null, error: persianErrorMessage(error) }
       }
     },
-    [dispatch, generatePersianOnly, defaultModel],
+    [dispatch, generatePersianOnly, defaultModel, videoKey, subtitleTap, fetchWords],
   )
 
   const handleQueue = useCallback(
@@ -697,10 +809,10 @@ export default function WatchPage() {
       tapped?: { infinitive: string; particle: string } | null,
     ) => {
       const normalized = surface.toLowerCase()
-      const existing = queue.find(
+      const existing = currentQueue.find(
         (item) => item.surface.toLowerCase() === normalized && item.sentence === sentence,
       )
-      if (!existing && queue.length >= queueLimit) {
+      if (!existing && currentQueue.length >= queueLimit) {
         setQueueFull(true)
         return
       }
@@ -722,6 +834,7 @@ export default function WatchPage() {
           sentence,
           videoId: youtubeId,
           videoTitle: studyTitle,
+          videoKey: videoKey ?? undefined,
           time,
           groupId: playing?.groupId ?? null,
           categoryId: playing?.categoryId ?? null,
@@ -730,7 +843,7 @@ export default function WatchPage() {
         }),
       )
     },
-    [dispatch, studyTitle, youtubeId, time, playing, queue, queueLimit],
+    [dispatch, studyTitle, youtubeId, videoKey, time, playing, currentQueue, queueLimit],
   )
 
   /* ---------------------------------------------------------------- actions */
@@ -1098,48 +1211,78 @@ export default function WatchPage() {
             <>
               <div className="mt-3 overflow-hidden rounded-3xl border border-border bg-[#0b0d12] p-2 shadow-xl sm:p-3">
                 <VideoFullscreen label={displayTitle}>
-                  <div className="overflow-hidden rounded-2xl">
-                    <YouTubePlayer
-                      videoId={youtubeId}
-                      seekSignal={seekSignal}
-                      onTime={handleTime}
-                      onPlayingChange={handlePlayingChange}
-                      onEnded={handleEnded}
-                      paused={bubbleOpen}
-                      startSeconds={resumeAt}
-                    />
-                    {subtitleMode === 'overlay' && cues && (
-                      <SubtitleView
-                        cues={cues}
-                        time={time}
-                        mode="overlay"
-                        lines={subtitleLines}
-                        tap={subtitleTap}
-                        onLookup={handleLookup}
-                        onQueue={handleQueue}
-                        onExplainPersian={handleExplainPersian}
-                        onSeek={seekTo}
-                        openBubbleKey={openBubbleKey}
-                        onBubbleKeyChange={setOpenBubbleKey}
+                  {({ active, supported, toggle }) => (
+                    <>
+                      <div className={active ? 'player-stage relative h-full w-full bg-black' : 'relative'}>
+                        <div
+                          className={
+                            active
+                              ? 'relative h-full w-full overflow-hidden'
+                              : 'relative overflow-hidden rounded-2xl'
+                          }
+                        >
+                          <YouTubePlayer
+                            videoId={youtubeId}
+                            seekSignal={seekSignal}
+                            onTime={handleTime}
+                            onPlayingChange={handlePlayingChange}
+                            onEnded={handleEnded}
+                            paused={bubbleOpen}
+                            startSeconds={resumeAt}
+                            fill={active}
+                            playbackRate={playbackRate}
+                            quality={quality}
+                            onQualitiesChange={setQualities}
+                          />
+                          {cues && (active || subtitleMode === 'overlay') && (
+                            <SubtitleView
+                              cues={cues}
+                              time={time}
+                              mode="overlay"
+                              lines={subtitleLines}
+                              tap={subtitleTap}
+                              onLookup={handleLookup}
+                              onQueue={handleQueue}
+                              onExplainPersian={handleExplainPersian}
+                              onSeek={seekTo}
+                              openBubbleKey={openBubbleKey}
+                              onBubbleKeyChange={setOpenBubbleKey}
+                              videoKey={videoKey}
+                            />
+                          )}
+                        </div>
+                      </div>
+                      <WatchPlayerBar
+                        videoKey={videoKey}
+                        active={active}
+                        supported={supported}
+                        onToggleFullscreen={toggle}
+                        playbackRate={playbackRate}
+                        onPlaybackRateChange={setPlaybackRate}
+                        quality={quality}
+                        qualities={qualities}
+                        onQualityChange={setQuality}
+                        youtube
                       />
-                    )}
-                  </div>
-                  {subtitleMode === 'lines' && cues && (
-                    <div className="mt-2 max-h-[46vh] overflow-y-auto rounded-2xl bg-surface p-3 text-text">
-                      <SubtitleView
-                        cues={cues}
-                        time={time}
-                        mode="lines"
-                        lines={subtitleLines}
-                        tap={subtitleTap}
-                        onLookup={handleLookup}
-                        onQueue={handleQueue}
-                        onExplainPersian={handleExplainPersian}
-                        onSeek={seekTo}
-                        openBubbleKey={openBubbleKey}
-                        onBubbleKeyChange={setOpenBubbleKey}
-                      />
-                    </div>
+                      {!active && subtitleMode === 'lines' && cues && (
+                        <div className="max-h-[46vh] overflow-y-auto border-t border-white/10 bg-surface p-3 text-text">
+                          <SubtitleView
+                            cues={cues}
+                            time={time}
+                            mode="lines"
+                            lines={subtitleLines}
+                            tap={subtitleTap}
+                            onLookup={handleLookup}
+                            onQueue={handleQueue}
+                            onExplainPersian={handleExplainPersian}
+                            onSeek={seekTo}
+                            openBubbleKey={openBubbleKey}
+                            onBubbleKeyChange={setOpenBubbleKey}
+                            videoKey={videoKey}
+                          />
+                        </div>
+                      )}
+                    </>
                   )}
                 </VideoFullscreen>
               </div>
@@ -1388,6 +1531,7 @@ export default function WatchPage() {
                           onSeek={seekTo}
                           openBubbleKey={openBubbleKey}
                           onBubbleKeyChange={setOpenBubbleKey}
+                          videoKey={videoKey}
                         />
                       </div>
                     </section>
@@ -1403,7 +1547,7 @@ export default function WatchPage() {
                     </p>
                   )}
 
-                  <QueuePanel />
+                  <QueuePanel key={videoKey ?? 'no-video'} videoKey={videoKey} />
                 </div>
 
                 {!focusMode && (
@@ -1498,47 +1642,75 @@ export default function WatchPage() {
             <>
               <div className="mt-3 overflow-hidden rounded-3xl border border-border bg-[#0b0d12] p-2 shadow-xl sm:p-3">
                 <VideoFullscreen label={displayTitle}>
-                  <div className="relative overflow-hidden rounded-2xl">
-                    {source.videoUrl && (
-                      <UploadPlayer
-                        src={source.videoUrl}
-                        onTime={setTime}
-                        seekSignal={seekSignal}
-                        paused={bubbleOpen}
+                  {({ active, supported, toggle }) => (
+                    <>
+                      <div className={active ? 'player-stage relative h-full w-full bg-black' : 'relative'}>
+                        <div
+                          className={
+                            active
+                              ? 'relative h-full w-full overflow-hidden'
+                              : 'relative overflow-hidden rounded-2xl'
+                          }
+                        >
+                          {source.videoUrl && (
+                            <UploadPlayer
+                              src={source.videoUrl}
+                              onTime={setTime}
+                              seekSignal={seekSignal}
+                              paused={bubbleOpen}
+                              playbackRate={playbackRate}
+                              fill={active}
+                            />
+                          )}
+                          {cues && (active || (source.videoUrl && subtitleMode === 'overlay')) && (
+                            <SubtitleView
+                              cues={cues}
+                              time={time}
+                              mode="overlay"
+                              lines={subtitleLines}
+                              tap={subtitleTap}
+                              onLookup={handleLookup}
+                              onQueue={handleQueue}
+                              onExplainPersian={handleExplainPersian}
+                              onSeek={seekTo}
+                              openBubbleKey={openBubbleKey}
+                              onBubbleKeyChange={setOpenBubbleKey}
+                              videoKey={videoKey}
+                            />
+                          )}
+                        </div>
+                      </div>
+                      <WatchPlayerBar
+                        videoKey={videoKey}
+                        active={active}
+                        supported={supported}
+                        onToggleFullscreen={toggle}
+                        playbackRate={playbackRate}
+                        onPlaybackRateChange={setPlaybackRate}
+                        quality={quality}
+                        qualities={qualities}
+                        onQualityChange={setQuality}
+                        youtube={false}
                       />
-                    )}
-                    {subtitleMode === 'overlay' && (
-                      <SubtitleView
-                        cues={cues ?? []}
-                        time={time}
-                        mode="overlay"
-                        lines={subtitleLines}
-                        tap={subtitleTap}
-                        onLookup={handleLookup}
-                        onQueue={handleQueue}
-                        onExplainPersian={handleExplainPersian}
-                        onSeek={seekTo}
-                        openBubbleKey={openBubbleKey}
-                        onBubbleKeyChange={setOpenBubbleKey}
-                      />
-                    )}
-                  </div>
-                  {(subtitleMode === 'lines' || !source.videoUrl) && cues && (
-                    <div className="mt-2 max-h-[46vh] overflow-y-auto rounded-2xl bg-surface p-3 text-text">
-                      <SubtitleView
-                        cues={cues}
-                        time={time}
-                        mode="lines"
-                        lines={subtitleLines}
-                        tap={subtitleTap}
-                        onLookup={handleLookup}
-                        onQueue={handleQueue}
-                        onExplainPersian={handleExplainPersian}
-                        onSeek={seekTo}
-                        openBubbleKey={openBubbleKey}
-                        onBubbleKeyChange={setOpenBubbleKey}
-                      />
-                    </div>
+                      {!active && (subtitleMode === 'lines' || !source.videoUrl) && cues && (
+                        <div className="max-h-[46vh] overflow-y-auto border-t border-white/10 bg-surface p-3 text-text">
+                          <SubtitleView
+                            cues={cues}
+                            time={time}
+                            mode="lines"
+                            lines={subtitleLines}
+                            tap={subtitleTap}
+                            onLookup={handleLookup}
+                            onQueue={handleQueue}
+                            onExplainPersian={handleExplainPersian}
+                            onSeek={seekTo}
+                            openBubbleKey={openBubbleKey}
+                            onBubbleKeyChange={setOpenBubbleKey}
+                            videoKey={videoKey}
+                          />
+                        </div>
+                      )}
+                    </>
                   )}
                 </VideoFullscreen>
               </div>
@@ -1568,7 +1740,7 @@ export default function WatchPage() {
                 </p>
               )}
               <div className="mt-4">
-                <QueuePanel />
+                <QueuePanel key={videoKey ?? 'no-video'} videoKey={videoKey} />
               </div>
             </>
           )}

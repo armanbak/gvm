@@ -15,6 +15,16 @@ interface YouTubePlayerProps {
   startSeconds?: number
   /** Fired once by the IFrame API when playback reaches the end. */
   onEnded?: () => void
+  /** Make the frame fill its (possibly fullscreen) stage. */
+  fill?: boolean
+  /** Desired playback speed; reapplied after a new video loads. */
+  playbackRate?: number
+  onPlaybackRateChange?: (rate: number) => void
+  /** Desired quality (`auto` or a YouTube level); best effort by API design. */
+  quality?: string
+  onQualityChange?: (quality: string) => void
+  /** Quality levels YouTube reports for this video (`[]` when unavailable). */
+  onQualitiesChange?: (qualities: string[]) => void
 }
 
 interface YTPlayer {
@@ -24,6 +34,13 @@ interface YTPlayer {
   pauseVideo?: () => void
   playVideo?: () => void
   destroy: () => void
+  getPlaybackRate?: () => number
+  setPlaybackRate?: (rate: number) => void
+  getAvailableQualityLevels?: () => string[]
+  getPlaybackQuality?: () => string
+  setPlaybackQuality?: (quality: string) => void
+  unloadModule?: (module: string) => void
+  setOption?: (module: string, option: string, value: unknown) => void
 }
 
 interface YTNamespace {
@@ -34,6 +51,8 @@ interface YTNamespace {
       events?: {
         onReady?: () => void
         onStateChange?: (event: { data: number }) => void
+        onPlaybackRateChange?: (event: { data: number }) => void
+        onPlaybackQualityChange?: (event: { data: string }) => void
         onError?: () => void
       }
     },
@@ -102,6 +121,12 @@ export function YouTubePlayer({
   paused = false,
   startSeconds = 0,
   onEnded,
+  fill = false,
+  playbackRate = 1,
+  onPlaybackRateChange,
+  quality = 'auto',
+  onQualityChange,
+  onQualitiesChange,
 }: YouTubePlayerProps) {
   const [started, setStarted] = useState(false)
   const [thumbFailed, setThumbFailed] = useState(false)
@@ -116,10 +141,20 @@ export function YouTubePlayer({
   const onPlayingChangeRef = useRef(onPlayingChange)
   const onEndedRef = useRef(onEnded)
   const startSecondsRef = useRef(startSeconds)
+  const playbackRateRef = useRef(playbackRate)
+  const qualityRef = useRef(quality)
+  const onPlaybackRateChangeRef = useRef(onPlaybackRateChange)
+  const onQualityChangeRef = useRef(onQualityChange)
+  const onQualitiesChangeRef = useRef(onQualitiesChange)
   onTimeRef.current = onTime
   onPlayingChangeRef.current = onPlayingChange
   onEndedRef.current = onEnded
   startSecondsRef.current = startSeconds
+  playbackRateRef.current = playbackRate
+  qualityRef.current = quality
+  onPlaybackRateChangeRef.current = onPlaybackRateChange
+  onQualityChangeRef.current = onQualityChange
+  onQualitiesChangeRef.current = onQualitiesChange
 
   useEffect(() => {
     // Once the frame exists, a new video keeps using it (related/autoplay).
@@ -138,6 +173,30 @@ export function YouTubePlayer({
       }
     }
   }, [videoId, started])
+
+  // Settings changes apply immediately; the refs also survive video reloads.
+  useEffect(() => {
+    const player = playerRef.current
+    if (!player) return
+    try {
+      if (player.setPlaybackRate && player.getPlaybackRate?.() !== playbackRate) {
+        player.setPlaybackRate(playbackRate)
+      }
+    } catch {
+      /* rate control unavailable */
+    }
+  }, [playbackRate])
+
+  useEffect(() => {
+    const player = playerRef.current
+    if (!player) return
+    try {
+      // 'default' asks YouTube to manage quality again after an explicit pick.
+      player.setPlaybackQuality?.(quality === 'auto' ? 'default' : quality)
+    } catch {
+      /* quality control unavailable */
+    }
+  }, [quality])
 
   // Seeks go through the player API — no iframe reload, no re-buffer.
   useEffect(() => {
@@ -170,6 +229,39 @@ export function YouTubePlayer({
       }, 250)
     }
 
+    function applyPreferences(player: YTPlayer): void {
+      try {
+        const rate = playbackRateRef.current
+        if (
+          Number.isFinite(rate) &&
+          player.setPlaybackRate &&
+          player.getPlaybackRate?.() !== rate
+        ) {
+          player.setPlaybackRate(rate)
+        }
+      } catch {
+        /* playback-rate control is rejected in some embeds */
+      }
+      try {
+        if (qualityRef.current !== 'auto' && player.setPlaybackQuality) {
+          player.setPlaybackQuality(qualityRef.current)
+        }
+      } catch {
+        /* quality is best effort; YouTube may ignore it */
+      }
+    }
+
+    function publishQualities(player: YTPlayer): void {
+      try {
+        const levels = player.getAvailableQualityLevels?.() ?? []
+        onQualitiesChangeRef.current?.(
+          Array.isArray(levels) ? levels.filter((level) => typeof level === 'string') : [],
+        )
+      } catch {
+        onQualitiesChangeRef.current?.([])
+      }
+    }
+
     void loadYouTubeApi()
       .then((yt) => {
         if (cancelled || !iframe.isConnected) return
@@ -178,6 +270,15 @@ export function YouTubePlayer({
           events: {
             onReady: () => {
               if (cancelled) return
+              // Our DOM captions are the only captions on screen.
+              try {
+                player.unloadModule?.('captions')
+                player.setOption?.('captions', 'track', {})
+              } catch {
+                /* captions module unavailable */
+              }
+              applyPreferences(player)
+              publishQualities(player)
               const resume = Math.max(0, startSecondsRef.current)
               if (resume > 1) {
                 try {
@@ -198,12 +299,28 @@ export function YouTubePlayer({
               const playing = event.data === yt.PlayerState.PLAYING
               playingRef.current = playing
               onPlayingChangeRef.current?.(playing)
+              // A newly loaded video resets speed/quality; reapply on play.
+              if (playing) {
+                applyPreferences(player)
+                // Quality levels may only be known once the stream starts.
+                publishQualities(player)
+              }
               // Snap the clock on every transition so pauses never drift.
               try {
                 const current = player.getCurrentTime()
                 if (Number.isFinite(current)) onTimeRef.current?.(current)
               } catch {
                 /* ignore */
+              }
+            },
+            onPlaybackRateChange: (event) => {
+              if (!cancelled && Number.isFinite(event.data)) {
+                onPlaybackRateChangeRef.current?.(event.data)
+              }
+            },
+            onPlaybackQualityChange: (event) => {
+              if (!cancelled && typeof event.data === 'string') {
+                onQualityChangeRef.current?.(event.data)
               }
             },
             onError: () => {
@@ -263,7 +380,10 @@ export function YouTubePlayer({
     return (
       <button
         type="button"
-        className="relative block w-full overflow-hidden rounded-card border border-border"
+        className={[
+          'player-frame relative block w-full overflow-hidden',
+          fill ? 'h-full' : 'rounded-card border border-border',
+        ].join(' ')}
         onClick={() => {
           setStarted(true)
           onTimeRef.current?.(Math.max(0, startSecondsRef.current))
@@ -271,7 +391,12 @@ export function YouTubePlayer({
         aria-label="Load the YouTube player"
       >
         {thumbFailed ? (
-          <span className="flex aspect-video w-full flex-col items-center justify-center gap-2 bg-surface-2 text-muted">
+          <span
+            className={[
+              'flex w-full flex-col items-center justify-center gap-2 bg-surface-2 text-muted',
+              fill ? 'h-full' : 'aspect-video',
+            ].join(' ')}
+          >
             <Play size={28} weight="fill" />
             <span className="text-sm font-semibold">YouTube thumbnail blocked</span>
           </span>
@@ -279,7 +404,7 @@ export function YouTubePlayer({
           <img
             src={`https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`}
             alt=""
-            className="aspect-video w-full object-cover"
+            className={['w-full object-cover', fill ? 'h-full' : 'aspect-video'].join(' ')}
             loading="lazy"
             onError={() => setThumbFailed(true)}
           />
@@ -297,19 +422,26 @@ export function YouTubePlayer({
   const resumeParam = startSeconds > 1 ? `&start=${Math.floor(startSeconds)}` : ''
   const src =
     `https://www.youtube-nocookie.com/embed/${videoId}` +
-    `?enablejsapi=1&rel=0&cc_load_policy=0&playsinline=1${resumeParam}` +
+    `?enablejsapi=1&rel=0&cc_load_policy=0&playsinline=1&fs=0&iv_load_policy=3${resumeParam}` +
     (origin ? `&origin=${encodeURIComponent(origin)}` : '')
 
   return (
-    <div className="overflow-hidden rounded-card border border-border">
+    <div
+      className={[
+        'player-frame overflow-hidden',
+        fill ? 'h-full w-full' : 'rounded-card border border-border',
+      ].join(' ')}
+    >
       <iframe
         ref={iframeRef}
         src={src}
         title="YouTube video"
-        className="aspect-video w-full"
+        // fs=0 hides YouTube's fullscreen button; dropping allowFullScreen
+        // also blocks its `f` shortcut, so the app owns the fullscreen layout
+        // (the only way our subtitle overlay can stay visible).
+        className={fill ? 'h-full w-full' : 'aspect-video w-full'}
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
         referrerPolicy="strict-origin-when-cross-origin"
-        allowFullScreen
       />
       {failed && (
         <p role="alert" className="bg-surface-2 px-3 py-2 text-sm text-muted">

@@ -20,8 +20,12 @@ export type ExampleLength = 'short' | 'medium' | 'long'
 /** How video subtitles render: overlaid on the video or as lines below it. */
 export type SubtitleMode = 'overlay' | 'lines'
 
-/** What tapping a subtitle word does: instant Persian (+queue), Persian only, or queue only. */
-export type SubtitleTap = 'persian' | 'persian_only' | 'queue'
+/**
+ * What tapping a subtitle word does: instant Persian (+queue), Persian only,
+ * queue only, or look the instant meaning up in the library first and only ask
+ * the AI when the word is not there yet.
+ */
+export type SubtitleTap = 'persian' | 'persian_only' | 'queue' | 'library_first'
 
 /** Colors a reader highlight can use. Kept as keys so each theme can tune its own shade. */
 export const HIGHLIGHT_COLORS = ['yellow', 'green', 'blue', 'pink', 'purple', 'teal'] as const
@@ -195,7 +199,12 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
   const tap = (raw as { subtitleTap?: unknown }).subtitleTap
   if (tap === 'ask') {
     merged.subtitleTap = 'queue'
-  } else if (tap !== 'persian' && tap !== 'persian_only' && tap !== 'queue') {
+  } else if (
+    tap !== 'persian' &&
+    tap !== 'persian_only' &&
+    tap !== 'queue' &&
+    tap !== 'library_first'
+  ) {
     merged.subtitleTap = DEFAULT_SETTINGS.subtitleTap
   }
   if (typeof raw.subtitleFollow !== 'boolean') {

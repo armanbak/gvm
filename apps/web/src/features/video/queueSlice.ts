@@ -14,6 +14,12 @@ export interface QueueItem {
   /** Library shelf; nulls resolve through My Videos at save time. */
   groupId: string | null
   categoryId: string | null
+  /**
+   * Stable per-video bucket (`yt:<id>` or `local:<name>:<size>:<modified>`).
+   * Optional only so old tests and old persisted rows keep validating; the
+   * reducer fills it on enqueue.
+   */
+  videoKey?: string
   /** Recombined trennbar infinitive (e.g. "anfangen" for "fange … an"); null when none. */
   infinitive?: string | null
   /** Split particle found with the infinitive (e.g. "an"); null when none. */
@@ -26,9 +32,18 @@ export interface QueueItem {
   persianSentence?: string | null
 }
 
-const STORAGE_KEY = 'wortschatz.videoQueue.v1'
-/** Exported for tests: the localStorage key mirroring the queue. */
-export const QUEUE_STORAGE_KEY = STORAGE_KEY
+const QUEUE_PREFIX = 'wortschatz.videoQueue.v2:'
+const QUEUE_INDEX_KEY = 'wortschatz.videoQueue.v2.index'
+const LEGACY_STORAGE_KEY = 'wortschatz.videoQueue.v1'
+
+/** Exported for tests: one localStorage key per video bucket. */
+export function queueStorageKey(videoKey: string): string {
+  return `${QUEUE_PREFIX}${encodeURIComponent(videoKey)}`
+}
+/** Exported for tests: the index ordering the per-video keys. */
+export const QUEUE_INDEX_STORAGE_KEY = QUEUE_INDEX_KEY
+/** Legacy flat key, kept only for migrating old queues. */
+export const QUEUE_STORAGE_KEY = LEGACY_STORAGE_KEY
 /**
  * Absolute safety cap (largest queueLimit option). The user-facing limit lives
  * in settings and is enforced at queue time; the reducer never drops below it.
@@ -37,10 +52,43 @@ export const MAX_QUEUE_ITEMS = 200
 /** Previous hardcoded cap, kept for tests migrating old expectations. */
 export const DEFAULT_QUEUE_LIMIT = 20
 
-function load(): QueueItem[] {
+/** Stable bucket for a YouTube video. Uploads get their own local key. */
+export function videoKeyFor(videoId: string | null | undefined): string | null {
+  return videoId ? `yt:${videoId}` : null
+}
+
+/** The bucket an item belongs to, deriving it for old rows without `videoKey`. */
+export function queueItemVideoKey(item: Pick<QueueItem, 'videoKey' | 'videoId'>): string {
+  return item.videoKey ?? videoKeyFor(item.videoId) ?? 'legacy'
+}
+
+/** Current video's queue, without leaking other videos' words into the panel. */
+export function queueForVideo(queue: QueueItem[], videoKey: string | null | undefined): QueueItem[] {
+  if (!videoKey) return []
+  return queue.filter((item) => queueItemVideoKey(item) === videoKey)
+}
+
+function normalizeItem(item: QueueItem, fallbackKey: string): QueueItem {
+  return {
+    ...item,
+    videoId: item.videoId ?? null,
+    videoTitle: item.videoTitle ?? null,
+    time: item.time ?? null,
+    groupId: item.groupId ?? null,
+    categoryId: item.categoryId ?? null,
+    videoKey: item.videoKey ?? videoKeyFor(item.videoId) ?? fallbackKey,
+    infinitive: typeof item.infinitive === 'string' ? item.infinitive : null,
+    particle: typeof item.particle === 'string' ? item.particle : null,
+    persian: typeof item.persian === 'string' ? item.persian : null,
+    persianNote: typeof item.persianNote === 'string' ? item.persianNote : null,
+    persianSentence: typeof item.persianSentence === 'string' ? item.persianSentence : null,
+    persianStatus: item.persianStatus ?? 'idle',
+  }
+}
+
+function parseItems(raw: string | null, fallbackKey: string): QueueItem[] {
+  if (!raw) return []
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return []
     const parsed = JSON.parse(raw) as unknown
     if (!Array.isArray(parsed)) return []
     return parsed
@@ -51,21 +99,92 @@ function load(): QueueItem[] {
           typeof (item as QueueItem).surface === 'string' &&
           typeof (item as QueueItem).sentence === 'string',
       )
-      .map((item) => ({
-        ...item,
-        videoId: item.videoId ?? null,
-        videoTitle: item.videoTitle ?? null,
-        time: item.time ?? null,
-        groupId: item.groupId ?? null,
-        categoryId: item.categoryId ?? null,
-        infinitive: typeof item.infinitive === 'string' ? item.infinitive : null,
-        particle: typeof item.particle === 'string' ? item.particle : null,
-        persian: typeof item.persian === 'string' ? item.persian : null,
-        persianNote: typeof item.persianNote === 'string' ? item.persianNote : null,
-        persianSentence: typeof item.persianSentence === 'string' ? item.persianSentence : null,
-        persianStatus: item.persianStatus ?? 'idle',
-      }))
+      .map((item) => normalizeItem(item, fallbackKey))
       .slice(0, MAX_QUEUE_ITEMS)
+  } catch {
+    return []
+  }
+}
+
+function readIndex(): string[] {
+  if (typeof localStorage === 'undefined') return []
+  try {
+    const raw = localStorage.getItem(QUEUE_INDEX_KEY)
+    if (raw === null) return []
+    const parsed = JSON.parse(raw) as unknown
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter((key): key is string => typeof key === 'string')
+  } catch {
+    return []
+  }
+}
+
+function groupByVideo(queue: QueueItem[]): Map<string, QueueItem[]> {
+  const groups = new Map<string, QueueItem[]>()
+  for (const item of queue) {
+    const key = queueItemVideoKey(item)
+    const bucket = groups.get(key) ?? []
+    bucket.push(item)
+    groups.set(key, bucket)
+  }
+  return groups
+}
+
+function writeGroups(groups: Map<string, QueueItem[]>): void {
+  const keys = [...groups.keys()]
+  let previous: string[] = []
+  try {
+    previous = readIndex()
+    for (const [key, items] of groups) {
+      localStorage.setItem(queueStorageKey(key), JSON.stringify(items.slice(0, MAX_QUEUE_ITEMS)))
+    }
+    localStorage.setItem(QUEUE_INDEX_KEY, JSON.stringify(keys))
+  } catch {
+    /* private mode: the queue simply does not survive a refresh */
+    return
+  }
+  // Drop per-video keys that no longer have a queue (cleared/removed).
+  try {
+    for (const key of previous) {
+      if (!groups.has(key)) localStorage.removeItem(queueStorageKey(key))
+    }
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+function load(): QueueItem[] {
+  if (typeof localStorage === 'undefined') return []
+  try {
+    const indexed = readIndex()
+    const keys = indexed.length > 0 ? indexed : []
+    const out: QueueItem[] = []
+    const seen = new Set<string>()
+    if (keys.length > 0) {
+      for (const key of keys) {
+        for (const item of parseItems(localStorage.getItem(queueStorageKey(key)), key)) {
+          if (seen.has(item.id)) continue
+          seen.add(item.id)
+          out.push(item)
+        }
+      }
+      return out
+    }
+
+    // No v2 index yet: migrate the old flat queue once, grouping each row by
+    // its video id. The legacy key is removed so an empty v2 queue stays empty.
+    const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY)
+    if (legacyRaw === null) return []
+    const legacy = parseItems(legacyRaw, 'legacy')
+    if (legacy.length === 0) return []
+    for (const item of legacy) {
+      if (seen.has(item.id)) continue
+      seen.add(item.id)
+      out.push(item)
+    }
+    writeGroups(groupByVideo(out))
+    localStorage.removeItem(LEGACY_STORAGE_KEY)
+    return out
   } catch {
     return []
   }
@@ -78,11 +197,14 @@ const queueSlice = createSlice({
   initialState,
   reducers: {
     enqueue(state, action: PayloadAction<Omit<QueueItem, 'id'>>) {
-      if (state.length >= MAX_QUEUE_ITEMS) return
+      const videoKey =
+        action.payload.videoKey ?? videoKeyFor(action.payload.videoId) ?? 'legacy'
+      const inVideo = state.filter((item) => queueItemVideoKey(item) === videoKey)
+      if (inVideo.length >= MAX_QUEUE_ITEMS) return
       const { surface, sentence } = action.payload
       // Same surface in a different sentence is a different sense/particle.
       if (
-        state.some(
+        inVideo.some(
           (item) =>
             item.surface.toLowerCase() === surface.toLowerCase() && item.sentence === sentence,
         )
@@ -92,49 +214,70 @@ const queueSlice = createSlice({
         persian: null,
         persianStatus: 'idle',
         ...action.payload,
+        videoKey,
         id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
       })
     },
     dequeue(state, action: PayloadAction<string>) {
       return state.filter((item) => item.id !== action.payload)
     },
+    /** Clears every video's queue. */
     clearQueue() {
       return []
     },
-    persianLoading(state, action: PayloadAction<string | { surface: string; sentence?: string | null }>) {
+    /** Clears only one video's queue; other videos keep theirs. */
+    clearVideoQueue(state, action: PayloadAction<string>) {
+      return state.filter((item) => queueItemVideoKey(item) !== action.payload)
+    },
+    persianLoading(
+      state,
+      action: PayloadAction<
+        string | { surface: string; sentence?: string | null; videoKey?: string | null }
+      >,
+    ) {
       const surface = typeof action.payload === 'string' ? action.payload : action.payload.surface
       const sentence = typeof action.payload === 'string' ? undefined : action.payload.sentence
+      const videoKey = typeof action.payload === 'string' ? undefined : action.payload.videoKey
+      const matches = (entry: QueueItem): boolean =>
+        entry.surface.toLowerCase() === surface.toLowerCase() &&
+        (videoKey === undefined || queueItemVideoKey(entry) === videoKey)
       const exact =
         sentence === undefined
           ? undefined
-          : state.find(
-              (entry) =>
-                entry.surface.toLowerCase() === surface.toLowerCase() && entry.sentence === sentence,
-            )
+          : state.find((entry) => matches(entry) && entry.sentence === sentence)
       // Sentence-bound when one is given: a miss must never poke another
       // sentence's row (only the legacy string payload keeps surface-only).
       const item =
         sentence === undefined
-          ? state.find((entry) => entry.surface.toLowerCase() === surface.toLowerCase())
+          ? state.find(matches)
           : exact
       if (item && item.persianStatus !== 'ready') item.persianStatus = 'loading'
     },
-    persianReady(state, action: PayloadAction<{ surface: string; persian: string; persianNote?: string | null; sentence?: string | null }>) {
+    persianReady(
+      state,
+      action: PayloadAction<{
+        surface: string
+        persian: string
+        persianNote?: string | null
+        sentence?: string | null
+        videoKey?: string | null
+      }>,
+    ) {
+      const matches = (entry: QueueItem): boolean =>
+        entry.surface.toLowerCase() === action.payload.surface.toLowerCase() &&
+        (action.payload.videoKey === undefined ||
+          queueItemVideoKey(entry) === action.payload.videoKey)
       const exact =
         action.payload.sentence === undefined || action.payload.sentence === null
           ? undefined
           : state.find(
-              (entry) =>
-                entry.surface.toLowerCase() === action.payload.surface.toLowerCase() &&
-                entry.sentence === action.payload.sentence,
+              (entry) => matches(entry) && entry.sentence === action.payload.sentence,
             )
       // Sentence-bound when one is given; only the legacy no-sentence payload
       // falls back to the first row with that surface.
       const item =
         action.payload.sentence === undefined || action.payload.sentence === null
-          ? state.find(
-              (entry) => entry.surface.toLowerCase() === action.payload.surface.toLowerCase(),
-            )
+          ? state.find(matches)
           : exact
       if (item) {
         item.persian = action.payload.persian
@@ -143,34 +286,44 @@ const queueSlice = createSlice({
         item.persianStatus = 'ready'
       }
     },
-    persianFailed(state, action: PayloadAction<string | { surface: string; sentence?: string | null }>) {
+    persianFailed(
+      state,
+      action: PayloadAction<
+        string | { surface: string; sentence?: string | null; videoKey?: string | null }
+      >,
+    ) {
       const surface = typeof action.payload === 'string' ? action.payload : action.payload.surface
       const sentence = typeof action.payload === 'string' ? undefined : action.payload.sentence
+      const videoKey = typeof action.payload === 'string' ? undefined : action.payload.videoKey
+      const matches = (entry: QueueItem): boolean =>
+        entry.surface.toLowerCase() === surface.toLowerCase() &&
+        (videoKey === undefined || queueItemVideoKey(entry) === videoKey)
       const exact =
         sentence === undefined
           ? undefined
-          : state.find(
-              (entry) =>
-                entry.surface.toLowerCase() === surface.toLowerCase() && entry.sentence === sentence,
-            )
+          : state.find((entry) => matches(entry) && entry.sentence === sentence)
       const item =
         sentence === undefined
-          ? state.find((entry) => entry.surface.toLowerCase() === surface.toLowerCase())
+          ? state.find(matches)
           : exact
       if (item && item.persianStatus !== 'ready') item.persianStatus = 'failed'
     },
   },
 })
 
-export const { enqueue, dequeue, clearQueue, persianLoading, persianReady, persianFailed } =
-  queueSlice.actions
+export const {
+  enqueue,
+  dequeue,
+  clearQueue,
+  clearVideoQueue,
+  persianLoading,
+  persianReady,
+  persianFailed,
+} = queueSlice.actions
 export const queueReducer = queueSlice.reducer
 
-/** Local mirror so the queue survives a reload. */
+/** Local mirror so each video's queue survives a reload in its own bucket. */
 export function persistQueue(queue: QueueItem[]): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(queue))
-  } catch {
-    /* private mode: the queue simply does not survive a refresh */
-  }
+  if (typeof localStorage === 'undefined') return
+  writeGroups(groupByVideo(queue))
 }

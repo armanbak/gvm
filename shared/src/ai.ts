@@ -101,6 +101,13 @@ const aiWordBase = z.object({
   cefrLevel: z.string().max(8).nullable().default(null),
   details: aiDetailsSchema.prefault({}),
   meanings: z.array(aiMeaningSchema).min(1).max(6),
+  /**
+   * The meaning this word has in the sentence it was tapped in. Only context
+   * tasks fill this; null means "same as the general/main meaning".
+   */
+  contextMeaning: z.string().trim().max(300).nullable().default(null),
+  /** Nuance for that sentence-specific meaning, written in Persian. */
+  contextNote: z.string().trim().max(600).nullable().default(null),
   needsReview: z.boolean().default(false),
   reviewNote: z.string().max(600).nullable().default(null),
 })
@@ -277,14 +284,14 @@ function normalizeCefr(value: string | null): CefrLevel | null {
 }
 
 /** Turns one validated AI word into the app's own word representation. */
-export function aiWordToWord(ai: AiWord): Word {
+export function aiWordToWord(ai: AiWord, notes: string | null = null): Word {
   return wordSchema.parse({
     lemma: ai.lemma,
     type: ai.type,
     cefrLevel: normalizeCefr(ai.cefrLevel),
     isImportant: false,
     knownStatus: 'unknown',
-    notes: null,
+    notes,
     details: pickDetails(ai),
     meanings: ai.meanings.map((m) => ({
       persian: m.persian,
