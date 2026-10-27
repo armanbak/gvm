@@ -189,6 +189,7 @@ export const videoCaptions = sqliteTable('video_captions', {
   videoId: text('video_id').primaryKey(),
   title: text('title').notNull(),
   captionsJson: text('captions_json').notNull(),
+  metaJson: text('meta_json'),
   fetchedAt: text('fetched_at').notNull(),
 })
 
@@ -227,12 +228,20 @@ export const libraryVideos = sqliteTable(
     kind: text('kind').notNull(),
     videoId: text('video_id').notNull(),
     title: text('title').notNull(),
+    thumbnailUrl: text('thumbnail_url'),
+    channelId: text('channel_id'),
+    channelTitle: text('channel_title'),
+    durationText: text('duration_text'),
     ...timestamps,
   },
   (table) => [
     index('library_videos_user_idx').on(table.userId, table.createdAt),
     index('library_videos_group_idx').on(table.groupId, table.createdAt),
-    uniqueIndex('library_videos_user_group_video_idx').on(table.userId, table.groupId, table.videoId),
+    uniqueIndex('library_videos_user_group_video_idx').on(
+      table.userId,
+      table.groupId,
+      table.videoId,
+    ),
   ],
 )
 
@@ -251,6 +260,10 @@ export const savedPlaylists = sqliteTable(
     playlistId: text('playlist_id').notNull(),
     title: text('title').notNull(),
     groupId: text('group_id').references(() => videoGroups.id, { onDelete: 'set null' }),
+    thumbnailUrl: text('thumbnail_url'),
+    channelId: text('channel_id'),
+    channelTitle: text('channel_title'),
+    videoCountText: text('video_count_text'),
     ...timestamps,
   },
   (table) => [
@@ -258,6 +271,62 @@ export const savedPlaylists = sqliteTable(
     uniqueIndex('saved_playlists_user_playlist_idx').on(table.userId, table.playlistId),
   ],
 )
+
+/** A public YouTube channel followed by one user; no Google account needed. */
+export const followedChannels = sqliteTable(
+  'followed_channels',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    channelId: text('channel_id').notNull(),
+    title: text('title').notNull(),
+    handle: text('handle').notNull().default(''),
+    avatarUrl: text('avatar_url').notNull().default(''),
+    bannerUrl: text('banner_url').notNull().default(''),
+    description: text('description').notNull().default(''),
+    subscriberText: text('subscriber_text').notNull().default(''),
+    category: text('category').notNull().default('other'),
+    ...timestamps,
+  },
+  (table) => [
+    index('followed_channels_user_idx').on(table.userId, table.createdAt),
+    uniqueIndex('followed_channels_user_channel_idx').on(table.userId, table.channelId),
+  ],
+)
+
+/** Resume points for the Watch player, one row per user and video. */
+export const watchHistory = sqliteTable(
+  'watch_history',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    videoId: text('video_id').notNull(),
+    title: text('title').notNull(),
+    channelId: text('channel_id'),
+    channelTitle: text('channel_title').notNull().default(''),
+    thumbnailUrl: text('thumbnail_url').notNull(),
+    durationText: text('duration_text'),
+    positionSeconds: integer('position_seconds').notNull().default(0),
+    durationSeconds: integer('duration_seconds'),
+    watchedAt: text('watched_at').notNull(),
+    ...timestamps,
+  },
+  (table) => [
+    index('watch_history_user_idx').on(table.userId, table.watchedAt),
+    uniqueIndex('watch_history_user_video_idx').on(table.userId, table.videoId),
+  ],
+)
+
+/** Tiny shared cache for channel pages and RSS feeds (one row per key). */
+export const youtubeCache = sqliteTable('youtube_cache', {
+  cacheKey: text('cache_key').primaryKey(),
+  payloadJson: text('payload_json').notNull(),
+  fetchedAt: text('fetched_at').notNull(),
+})
 
 /**
  * FTS5 shadow of the words table. The words repository keeps it in sync on every

@@ -14,6 +14,7 @@ import { sectionsRoutes } from './sections'
 import { usersRoutes } from './users'
 import { videosRoutes } from './videos'
 import { wordsRoutes } from './words'
+import { youtubeRoutes } from './youtube'
 import type { AppEnv } from '../types'
 
 /** Version 1 of the API. Route modules are mounted here as phases land. */
@@ -33,6 +34,7 @@ api.route('/sections', sectionsRoutes)
 api.route('/words', wordsRoutes)
 api.route('/ai', aiRoutes)
 api.route('/captions', captionsRoutes)
+api.route('/youtube', youtubeRoutes)
 api.route('/videos', videosRoutes)
 api.route('/playlists', playlistsRoutes)
 api.route('/grammar', grammarRoutes)
