@@ -24,9 +24,7 @@ export type CaptionTrack = z.infer<typeof captionTrackSchema>
 
 /** Everything the player needs for one video. */
 export const videoCaptionsSchema = z.object({
-  videoId: z
-    .string()
-    .regex(/^[A-Za-z0-9_-]{11}$/, 'Not a YouTube video id.'),
+  videoId: z.string().regex(/^[A-Za-z0-9_-]{11}$/, 'Not a YouTube video id.'),
   title: z.string().max(300),
   tracks: z.array(captionTrackSchema).max(10),
 })
@@ -36,6 +34,10 @@ export type VideoCaptions = z.infer<typeof videoCaptionsSchema>
 export const playlistVideoSchema = z.object({
   videoId: z.string().regex(/^[A-Za-z0-9_-]{11}$/),
   title: z.string().max(300),
+  thumbnailUrl: z.string().max(2000).optional(),
+  channelId: z.string().max(64).nullable().optional(),
+  channelTitle: z.string().max(300).optional(),
+  durationText: z.string().max(40).nullable().optional(),
 })
 export type PlaylistVideo = z.infer<typeof playlistVideoSchema>
 
@@ -68,6 +70,10 @@ export const libraryVideoSchema = z.object({
   kind: z.literal('youtube'),
   videoId: z.string().regex(/^[A-Za-z0-9_-]{11}$/),
   title: z.string().min(1).max(120),
+  thumbnailUrl: z.string().max(2000).nullable().optional(),
+  channelId: z.string().max(64).nullable().optional(),
+  channelTitle: z.string().max(300).nullable().optional(),
+  durationText: z.string().max(40).nullable().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 })
@@ -77,6 +83,10 @@ export const createLibraryVideoSchema = z.object({
   groupId: z.string().min(1).max(64),
   videoId: z.string().regex(/^[A-Za-z0-9_-]{11}$/),
   title: z.string().trim().min(1).max(120),
+  thumbnailUrl: z.string().max(2000).optional(),
+  channelId: z.string().max(64).nullable().optional(),
+  channelTitle: z.string().max(300).optional(),
+  durationText: z.string().max(40).nullable().optional(),
 })
 export type CreateLibraryVideo = z.infer<typeof createLibraryVideoSchema>
 
@@ -92,6 +102,10 @@ export const savedPlaylistSchema = z.object({
   playlistId: z.string().min(10).max(64),
   title: z.string().min(1).max(300),
   groupId: z.string().min(1).max(64).nullable(),
+  thumbnailUrl: z.string().max(2000).nullable().optional(),
+  channelId: z.string().max(64).nullable().optional(),
+  channelTitle: z.string().max(300).nullable().optional(),
+  videoCountText: z.string().max(80).nullable().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 })
@@ -101,7 +115,11 @@ export const createSavedPlaylistSchema = z.object({
   playlistId: z.string().regex(/^[A-Za-z0-9_-]{10,64}$/),
   title: z.string().trim().min(1).max(300).optional(),
   groupId: z.string().min(1).max(64).optional(),
-  groupName: z.string().trim().min(1).max(60).optional(),
+  groupName: z.string().trim().max(60).optional(),
+  thumbnailUrl: z.string().max(2000).optional(),
+  channelId: z.string().max(64).optional(),
+  channelTitle: z.string().max(300).optional(),
+  videoCountText: z.string().max(80).optional(),
 })
 export type CreateSavedPlaylist = z.infer<typeof createSavedPlaylistSchema>
 
@@ -112,6 +130,10 @@ export const importPlaylistVideosSchema = z.object({
       z.object({
         videoId: z.string().regex(/^[A-Za-z0-9_-]{11}$/),
         title: z.string().trim().min(1).max(300),
+        thumbnailUrl: z.string().max(2000).optional(),
+        channelId: z.string().max(64).nullable().optional(),
+        channelTitle: z.string().max(300).optional(),
+        durationText: z.string().max(40).nullable().optional(),
       }),
     )
     .min(1)
@@ -313,38 +335,118 @@ function toSeparableInfinitive(surface: string, particle: string): string {
  * is still "anfangen"). Coordinating "und/oder/aber/sondern" likewise ends
  * the verb bracket ("macht das Licht aus und geht").
  */
-const SUBORDINATE_SPLIT = /\b(dass|weil|wenn|als|ob|obwohl|damit|sodass|so\s*dass|während|bevor|nachdem|bis|seitdem|sobald|falls)\b/iu
+const SUBORDINATE_SPLIT =
+  /\b(dass|weil|wenn|als|ob|obwohl|damit|sodass|so\s*dass|während|bevor|nachdem|bis|seitdem|sobald|falls)\b/iu
 
 const COORD_SPLIT = /\b(und|oder|aber|sondern)\b/iu
 
 /** Words a preposition governs: determiner/possessive before its noun. */
 const DETERMINERS = new Set([
-  'der', 'die', 'das', 'den', 'dem', 'des',
-  'ein', 'eine', 'einen', 'einem', 'einer', 'eines',
-  'mein', 'meine', 'meinen', 'meinem', 'meiner',
-  'dein', 'deine', 'deinen', 'deinem', 'deiner',
-  'sein', 'seine', 'seinen', 'seinem', 'seiner',
-  'ihr', 'ihre', 'ihren', 'ihrem', 'ihrer',
-  'unser', 'unsere', 'unseren', 'unserem',
-  'euer', 'eure', 'euren', 'eurem',
-  'kein', 'keine', 'keinen', 'keinem', 'keiner',
-  'dieser', 'diese', 'diesen', 'diesem', 'dieses',
-  'jeder', 'jede', 'jeden', 'jedem',
-  'alle', 'allen', 'allem',
-  'beim', 'vom', 'zum', 'zur', 'im', 'am', 'ans', 'aufs',
+  'der',
+  'die',
+  'das',
+  'den',
+  'dem',
+  'des',
+  'ein',
+  'eine',
+  'einen',
+  'einem',
+  'einer',
+  'eines',
+  'mein',
+  'meine',
+  'meinen',
+  'meinem',
+  'meiner',
+  'dein',
+  'deine',
+  'deinen',
+  'deinem',
+  'deiner',
+  'sein',
+  'seine',
+  'seinen',
+  'seinem',
+  'seiner',
+  'ihr',
+  'ihre',
+  'ihren',
+  'ihrem',
+  'ihrer',
+  'unser',
+  'unsere',
+  'unseren',
+  'unserem',
+  'euer',
+  'eure',
+  'euren',
+  'eurem',
+  'kein',
+  'keine',
+  'keinen',
+  'keinem',
+  'keiner',
+  'dieser',
+  'diese',
+  'diesen',
+  'diesem',
+  'dieses',
+  'jeder',
+  'jede',
+  'jeden',
+  'jedem',
+  'alle',
+  'allen',
+  'allem',
+  'beim',
+  'vom',
+  'zum',
+  'zur',
+  'im',
+  'am',
+  'ans',
+  'aufs',
 ])
 
 /** Pronouns a preposition governs ("mit dir", "auf dich"). */
 const GOVERNED_PRONOUNS = new Set([
-  'mir', 'mich', 'dir', 'dich', 'ihm', 'ihn', 'ihr', 'sich',
-  'uns', 'euch', 'ihnen', 'sich',
+  'mir',
+  'mich',
+  'dir',
+  'dich',
+  'ihm',
+  'ihn',
+  'ihr',
+  'sich',
+  'uns',
+  'euch',
+  'ihnen',
+  'sich',
 ])
 
 /** Clause boundary words: the verb bracket ends before a new clause. */
 const BOUNDARY_WORDS = new Set([
-  'und', 'oder', 'aber', 'sondern', 'denn',
-  'dass', 'weil', 'wenn', 'als', 'ob', 'obwohl', 'damit', 'sodass',
-  'während', 'bevor', 'nachdem', 'bis', 'seitdem', 'sobald', 'falls',
+  'und',
+  'oder',
+  'aber',
+  'sondern',
+  'denn',
+  'dass',
+  'weil',
+  'wenn',
+  'als',
+  'ob',
+  'obwohl',
+  'damit',
+  'sodass',
+  'während',
+  'bevor',
+  'nachdem',
+  'bis',
+  'seitdem',
+  'sobald',
+  'falls',
 ])
 
 /** Clause containing the tapped stem: punctuation plus conjunction splits. */
@@ -380,7 +482,18 @@ function hasNominalComplement(next: string | undefined): boolean {
  * ("fange mit dem Training an") never steals the true final particle.
  */
 /** geben-forms of the existential "es gibt" ("there is"), never separable. */
-const EXISTENTIAL_GEBEN = new Set(['gebe', 'gibst', 'gibt', 'gebt', 'geben', 'gib', 'gab', 'gabst', 'gaben', 'gabt'])
+const EXISTENTIAL_GEBEN = new Set([
+  'gebe',
+  'gibst',
+  'gibt',
+  'gebt',
+  'geben',
+  'gib',
+  'gab',
+  'gabst',
+  'gaben',
+  'gabt',
+])
 
 function particleInClause(surface: string, clause: string): SeparableDetection | null {
   const stemLower = lowerWord(surface.trim())
@@ -411,7 +524,12 @@ function particleInClause(surface: string, clause: string): SeparableDetection |
     continue
   }
   if (!found) return null
-  return { surface, particle: found, infinitive: toSeparableInfinitive(surface, found), split: true }
+  return {
+    surface,
+    particle: found,
+    infinitive: toSeparableInfinitive(surface, found),
+    split: true,
+  }
 }
 
 /**
