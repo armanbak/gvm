@@ -11,6 +11,10 @@ interface YouTubePlayerProps {
   onPlayingChange?: (playing: boolean) => void
   /** While true the video stays paused (e.g. a Persian bubble is open). */
   paused?: boolean
+  /** Resume point in seconds, applied when the player becomes ready. */
+  startSeconds?: number
+  /** Fired once by the IFrame API when playback reaches the end. */
+  onEnded?: () => void
 }
 
 interface YTPlayer {
@@ -90,7 +94,15 @@ function loadYouTubeApi(): Promise<YTNamespace> {
  * playback position (play/pause/seek/buffering included). The thumbnail
  * facade stays: no API script or iframe exists until the reader taps play.
  */
-export function YouTubePlayer({ videoId, seekSignal, onTime, onPlayingChange, paused = false }: YouTubePlayerProps) {
+export function YouTubePlayer({
+  videoId,
+  seekSignal,
+  onTime,
+  onPlayingChange,
+  paused = false,
+  startSeconds = 0,
+  onEnded,
+}: YouTubePlayerProps) {
   const [started, setStarted] = useState(false)
   const [thumbFailed, setThumbFailed] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -102,11 +114,16 @@ export function YouTubePlayer({ videoId, seekSignal, onTime, onPlayingChange, pa
   const autoResumeRef = useRef(false)
   const onTimeRef = useRef(onTime)
   const onPlayingChangeRef = useRef(onPlayingChange)
+  const onEndedRef = useRef(onEnded)
+  const startSecondsRef = useRef(startSeconds)
   onTimeRef.current = onTime
   onPlayingChangeRef.current = onPlayingChange
+  onEndedRef.current = onEnded
+  startSecondsRef.current = startSeconds
 
   useEffect(() => {
-    setStarted(false)
+    // Once the frame exists, a new video keeps using it (related/autoplay).
+    // An unstarted facade stays a facade until the reader taps play.
     setThumbFailed(false)
     setFailed(false)
   }, [videoId])
@@ -160,10 +177,24 @@ export function YouTubePlayer({ videoId, seekSignal, onTime, onPlayingChange, pa
           host: 'https://www.youtube-nocookie.com',
           events: {
             onReady: () => {
-              if (!cancelled) startPolling(player)
+              if (cancelled) return
+              const resume = Math.max(0, startSecondsRef.current)
+              if (resume > 1) {
+                try {
+                  player.seekTo(resume, true)
+                  onTimeRef.current?.(resume)
+                } catch {
+                  /* the first poll will report the real position */
+                }
+              }
+              startPolling(player)
             },
             onStateChange: (event) => {
               if (cancelled) return
+              if (event.data === yt.PlayerState.ENDED) {
+                onPlayingChangeRef.current?.(false)
+                onEndedRef.current?.()
+              }
               const playing = event.data === yt.PlayerState.PLAYING
               playingRef.current = playing
               onPlayingChangeRef.current?.(playing)
@@ -235,7 +266,7 @@ export function YouTubePlayer({ videoId, seekSignal, onTime, onPlayingChange, pa
         className="relative block w-full overflow-hidden rounded-card border border-border"
         onClick={() => {
           setStarted(true)
-          onTimeRef.current?.(0)
+          onTimeRef.current?.(Math.max(0, startSecondsRef.current))
         }}
         aria-label="Load the YouTube player"
       >
@@ -263,9 +294,10 @@ export function YouTubePlayer({ videoId, seekSignal, onTime, onPlayingChange, pa
   }
 
   const origin = typeof window !== 'undefined' ? window.location.origin : ''
+  const resumeParam = startSeconds > 1 ? `&start=${Math.floor(startSeconds)}` : ''
   const src =
     `https://www.youtube-nocookie.com/embed/${videoId}` +
-    `?enablejsapi=1&rel=0&cc_load_policy=0&playsinline=1` +
+    `?enablejsapi=1&rel=0&cc_load_policy=0&playsinline=1${resumeParam}` +
     (origin ? `&origin=${encodeURIComponent(origin)}` : '')
 
   return (

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { cueAtTime, cueContext, cueWindow, parseSubtitleFile, parseVideoLink } from './captions'
+import {
+  cueAtTime,
+  cueContext,
+  cueWindow,
+  parsePlaylistLink,
+  parseSubtitleFile,
+  parseVideoLink,
+} from './captions'
 
 const CUES = [
   { start: 1, end: 3, text: 'Hallo Welt' },
@@ -30,6 +37,22 @@ describe('parseVideoLink', () => {
     ).toEqual({ kind: 'playlist', playlistId: 'PL1234567890abcdef' })
     expect(parseVideoLink('')).toEqual({ kind: 'none' })
     expect(parseVideoLink('just some words')).toEqual({ kind: 'none' })
+  })
+})
+
+describe('parsePlaylistLink', () => {
+  it('prefers the list parameter when a watch url contains both ids', () => {
+    expect(
+      parsePlaylistLink(
+        'https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PL1234567890abcdef',
+      ),
+    ).toBe('PL1234567890abcdef')
+  })
+
+  it('accepts bare playlist ids and rejects videos', () => {
+    expect(parsePlaylistLink('PL1234567890abcdef')).toBe('PL1234567890abcdef')
+    expect(parsePlaylistLink('dQw4w9WgXcQ')).toBeNull()
+    expect(parsePlaylistLink('')).toBeNull()
   })
 })
 

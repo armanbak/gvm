@@ -10,6 +10,20 @@ const VIDEO_ID_PATTERNS = [
   /(?:youtube\.com\/watch\?(?:.*[?&])?v=|youtu\.be\/|youtube\.com\/shorts\/|youtube\.com\/embed\/)([A-Za-z0-9_-]{11})/,
 ]
 const PLAYLIST_PATTERN = /[?&]list=([A-Za-z0-9_-]{10,64})/
+const BARE_PLAYLIST_PATTERN = /^(?:PL|UU|OL|RD|FL|LL)[A-Za-z0-9_-]{10,60}$/
+
+/**
+ * Playlist-first parsing for the "save a playlist" flow. A watch URL with a
+ * `list` parameter is treated as its playlist, which is what the user pasted.
+ */
+export function parsePlaylistLink(input: string): string | null {
+  const text = input.trim()
+  if (!text) return null
+  const list = PLAYLIST_PATTERN.exec(text)
+  if (list?.[1]) return list[1]
+  if (BARE_PLAYLIST_PATTERN.test(text)) return text
+  return null
+}
 
 /** Parses a pasted YouTube URL into a video id, a playlist id, or neither. */
 export function parseVideoLink(input: string): VideoLink {
