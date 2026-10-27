@@ -1,7 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { CaretDown, Check, FolderPlus, PencilSimple, Play, Plus, Trash, VideoCamera, X } from '@phosphor-icons/react'
+import {
+  CaretDown,
+  Check,
+  FolderPlus,
+  PencilSimple,
+  Play,
+  Plus,
+  Trash,
+  VideoCamera,
+  X,
+} from '@phosphor-icons/react'
 import type { LibraryVideo, VideoGroup } from '@wortschatz/shared'
 import { useAppSelector } from '../../app/hooks'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
@@ -18,6 +28,7 @@ import {
   useRenameVideoGroupMutation,
   useUpdateLibraryVideoMutation,
 } from '../api/apiSlice'
+import { formatSeconds } from './watch/cards'
 
 interface VideoLibraryProps {
   onPlay: (video: LibraryVideo, categoryId: string) => void
@@ -183,11 +194,39 @@ export function VideoLibrary({ onPlay }: VideoLibraryProps) {
     setVideoError(null)
     try {
       let title = videoTitle.trim()
-      if (!title) {
+      let meta: {
+        thumbnailUrl: string
+        channelId: string | null
+        channelTitle: string
+        durationText: string | null
+      } | null = null
+      try {
+        // One public request also fills the card's photo, channel and duration.
         const captions = await fetchCaptions(parsed.videoId).unwrap()
-        title = captions.title
+        if (!title) title = captions.title
+        if (captions.meta) {
+          meta = {
+            thumbnailUrl: captions.meta.thumbnailUrl,
+            channelId: captions.meta.channelId,
+            channelTitle: captions.meta.channelTitle,
+            durationText: captions.meta.durationSeconds
+              ? formatSeconds(captions.meta.durationSeconds)
+              : null,
+          }
+        }
+      } catch {
+        // A video without German captions can still be saved under its own name.
+        if (!title) {
+          setVideoError('No German captions were found. Type a name, then save again.')
+          return
+        }
       }
-      await createVideo({ groupId: targetGroupId, videoId: parsed.videoId, title }).unwrap()
+      await createVideo({
+        groupId: targetGroupId,
+        videoId: parsed.videoId,
+        title,
+        ...(meta ?? {}),
+      }).unwrap()
       setLink('')
       setVideoTitle('')
       setFormOpen(null)
@@ -239,8 +278,8 @@ export function VideoLibrary({ onPlay }: VideoLibraryProps) {
               <div>
                 <Dialog.Title className="text-lg font-bold">New group</Dialog.Title>
                 <Dialog.Description className="mt-1 text-base text-muted">
-                  Creating a group also creates a matching category — learned words file
-                  into it automatically.
+                  Creating a group also creates a matching category — learned words file into it
+                  automatically.
                 </Dialog.Description>
               </div>
               <button
@@ -330,7 +369,10 @@ export function VideoLibrary({ onPlay }: VideoLibraryProps) {
                   label="Group"
                   value={targetGroupId}
                   options={[
-                    { value: '', label: groups.length > 0 ? 'Pick a group' : 'Create a group first' },
+                    {
+                      value: '',
+                      label: groups.length > 0 ? 'Pick a group' : 'Create a group first',
+                    },
                     ...groups.map((group) => ({ value: group.id, label: group.name })),
                   ]}
                   onChange={setTargetGroupId}
@@ -350,7 +392,7 @@ export function VideoLibrary({ onPlay }: VideoLibraryProps) {
                 onClick={() => void addVideo()}
               >
                 <Plus size={18} weight="bold" />
-                {captionsState.isFetching ? 'Reading the title…' : 'Save video'}
+                {captionsState.isFetching ? 'Reading video details…' : 'Save video'}
               </button>
             </div>
             {videoError && (
@@ -456,7 +498,10 @@ export function VideoLibrary({ onPlay }: VideoLibraryProps) {
                         <SelectField
                           label={`Move ${video.title} to`}
                           value={movingVideo.groupId}
-                          options={groups.map((target) => ({ value: target.id, label: target.name }))}
+                          options={groups.map((target) => ({
+                            value: target.id,
+                            label: target.name,
+                          }))}
                           onChange={(groupId) => setMovingVideo({ id: video.id, groupId })}
                         />
                       </div>
@@ -521,40 +566,75 @@ export function VideoLibrary({ onPlay }: VideoLibraryProps) {
                   ) : (
                     <li
                       key={video.id}
-                      className="flex min-w-0 items-center gap-2 rounded-control border border-border bg-surface-2 px-3 py-2"
+                      className="group flex min-w-0 items-center gap-3 rounded-2xl border border-border bg-surface-2/60 p-2 transition-colors hover:border-accent/40"
                     >
                       <button
                         type="button"
-                        className="icon-btn h-9 w-9 shrink-0"
+                        className="relative w-[132px] shrink-0 overflow-hidden rounded-xl bg-surface-2 text-left sm:w-[168px]"
                         aria-label={`Play ${video.title}`}
                         onClick={() => onPlay(video, group.categoryId)}
                       >
-                        <Play size={18} weight="fill" />
+                        <img
+                          src={
+                            video.thumbnailUrl ??
+                            `https://i.ytimg.com/vi/${video.videoId}/hqdefault.jpg`
+                          }
+                          alt=""
+                          loading="lazy"
+                          className="aspect-video w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                          onError={(event) => {
+                            event.currentTarget.style.display = 'none'
+                          }}
+                        />
+                        <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition-opacity group-hover:bg-black/25 group-hover:opacity-100">
+                          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-sm">
+                            <Play size={16} weight="fill" />
+                          </span>
+                        </span>
+                        {video.durationText && (
+                          <span className="absolute bottom-1.5 right-1.5 rounded bg-black/80 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                            {video.durationText}
+                          </span>
+                        )}
                       </button>
-                      <span className="min-w-0 flex-1 truncate font-semibold">{video.title}</span>
-                      <button
-                        type="button"
-                        className="btn btn-ghost min-h-9 shrink-0 px-2 text-sm"
-                        onClick={() => setMovingVideo({ id: video.id, groupId: group.id })}
-                      >
-                        Move
-                      </button>
-                      <button
-                        type="button"
-                        className="icon-btn h-9 w-9 shrink-0"
-                        aria-label={`Rename ${video.title}`}
-                        onClick={() => setEditingVideo({ id: video.id, title: video.title })}
-                      >
-                        <PencilSimple size={16} />
-                      </button>
-                      <button
-                        type="button"
-                        className="icon-btn h-9 w-9 shrink-0"
-                        aria-label={`Remove ${video.title}`}
-                        onClick={() => setDeletingVideo(video)}
-                      >
-                        <Trash size={16} />
-                      </button>
+                      <div className="min-w-0 flex-1">
+                        <button
+                          type="button"
+                          className="line-clamp-2 text-left text-sm font-semibold leading-snug hover:text-accent-strong"
+                          onClick={() => onPlay(video, group.categoryId)}
+                          title={video.title}
+                        >
+                          {video.title}
+                        </button>
+                        <p className="mt-1 truncate text-xs text-muted">
+                          {video.channelTitle || 'Saved YouTube video'}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-0.5">
+                        <button
+                          type="button"
+                          className="btn btn-ghost min-h-9 shrink-0 px-2 text-sm"
+                          onClick={() => setMovingVideo({ id: video.id, groupId: group.id })}
+                        >
+                          Move
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-btn h-9 w-9 shrink-0"
+                          aria-label={`Rename ${video.title}`}
+                          onClick={() => setEditingVideo({ id: video.id, title: video.title })}
+                        >
+                          <PencilSimple size={16} />
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-btn h-9 w-9 shrink-0"
+                          aria-label={`Remove ${video.title}`}
+                          onClick={() => setDeletingVideo(video)}
+                        >
+                          <Trash size={16} />
+                        </button>
+                      </div>
                     </li>
                   ),
                 )}
@@ -600,7 +680,13 @@ export function VideoLibrary({ onPlay }: VideoLibraryProps) {
   )
 }
 
-function VideoLibraryFab({ onAddGroup, onAddVideo }: { onAddGroup: () => void; onAddVideo: () => void }) {
+function VideoLibraryFab({
+  onAddGroup,
+  onAddVideo,
+}: {
+  onAddGroup: () => void
+  onAddVideo: () => void
+}) {
   const locked = useAppSelector((state) => state.settings.fabLocked)
   const reduceMotion = useReducedMotion() ?? false
   const [open, setOpen] = useState(false)
