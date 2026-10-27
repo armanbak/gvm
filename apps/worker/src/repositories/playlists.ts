@@ -8,8 +8,19 @@ export interface SavedPlaylistRow {
   playlistId: string
   title: string
   groupId: string | null
+  thumbnailUrl: string | null
+  channelId: string | null
+  channelTitle: string | null
+  videoCountText: string | null
   createdAt: string
   updatedAt: string
+}
+
+export interface SavedPlaylistMeta {
+  thumbnailUrl?: string | null
+  channelId?: string | null
+  channelTitle?: string | null
+  videoCountText?: string | null
 }
 
 function toRow(row: typeof t.savedPlaylists.$inferSelect): SavedPlaylistRow {
@@ -18,6 +29,10 @@ function toRow(row: typeof t.savedPlaylists.$inferSelect): SavedPlaylistRow {
     playlistId: row.playlistId,
     title: row.title,
     groupId: row.groupId,
+    thumbnailUrl: row.thumbnailUrl,
+    channelId: row.channelId,
+    channelTitle: row.channelTitle,
+    videoCountText: row.videoCountText,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }
@@ -47,6 +62,7 @@ export async function savePlaylist(
   playlistId: string,
   title: string,
   groupId: string | null,
+  meta: SavedPlaylistMeta = {},
 ): Promise<SavedPlaylistRow | null> {
   const now = nowIso()
   const existing = await db
@@ -55,14 +71,35 @@ export async function savePlaylist(
     .where(and(eq(t.savedPlaylists.userId, userId), eq(t.savedPlaylists.playlistId, playlistId)))
     .limit(1)
   if (existing[0]) {
+    const patch: Partial<typeof t.savedPlaylists.$inferInsert> = {
+      title,
+      groupId,
+      updatedAt: now,
+    }
+    if (meta.thumbnailUrl !== undefined) patch.thumbnailUrl = meta.thumbnailUrl
+    if (meta.channelId !== undefined) patch.channelId = meta.channelId
+    if (meta.channelTitle !== undefined) patch.channelTitle = meta.channelTitle
+    if (meta.videoCountText !== undefined) patch.videoCountText = meta.videoCountText
     const updated = await db
       .update(t.savedPlaylists)
-      .set({ title, groupId, updatedAt: now })
+      .set(patch)
       .where(and(eq(t.savedPlaylists.userId, userId), eq(t.savedPlaylists.id, existing[0].id)))
       .returning()
     return updated[0] ? toRow(updated[0]) : null
   }
-  const row = { id: ulid(), userId, playlistId, title, groupId, createdAt: now, updatedAt: now }
+  const row = {
+    id: ulid(),
+    userId,
+    playlistId,
+    title,
+    groupId,
+    thumbnailUrl: meta.thumbnailUrl ?? null,
+    channelId: meta.channelId ?? null,
+    channelTitle: meta.channelTitle ?? null,
+    videoCountText: meta.videoCountText ?? null,
+    createdAt: now,
+    updatedAt: now,
+  }
   await db.insert(t.savedPlaylists).values(row)
   return toRow(row)
 }

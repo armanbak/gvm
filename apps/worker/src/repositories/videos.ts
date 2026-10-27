@@ -15,9 +15,20 @@ export interface GroupWithVideos {
     kind: string
     videoId: string
     title: string
+    thumbnailUrl: string | null
+    channelId: string | null
+    channelTitle: string | null
+    durationText: string | null
     createdAt: string
     updatedAt: string
   }[]
+}
+
+export interface VideoDisplayMeta {
+  thumbnailUrl?: string
+  channelId?: string | null
+  channelTitle?: string
+  durationText?: string | null
 }
 
 /** Every group with its videos, oldest group first. */
@@ -73,8 +84,12 @@ export async function renameGroup(db: Db, userId: string, id: string, name: stri
 export async function deleteGroup(db: Db, userId: string, id: string): Promise<boolean> {
   const group = await getGroup(db, userId, id)
   if (!group) return false
-  await db.delete(t.libraryVideos).where(and(eq(t.libraryVideos.userId, userId), eq(t.libraryVideos.groupId, id)))
-  await db.delete(t.videoGroups).where(and(eq(t.videoGroups.userId, userId), eq(t.videoGroups.id, id)))
+  await db
+    .delete(t.libraryVideos)
+    .where(and(eq(t.libraryVideos.userId, userId), eq(t.libraryVideos.groupId, id)))
+  await db
+    .delete(t.videoGroups)
+    .where(and(eq(t.videoGroups.userId, userId), eq(t.videoGroups.id, id)))
   return true
 }
 
@@ -84,7 +99,8 @@ export async function createVideo(
   groupId: string,
   videoId: string,
   title: string,
-): Promise<(typeof t.libraryVideos.$inferSelect) | null> {
+  meta: VideoDisplayMeta = {},
+): Promise<typeof t.libraryVideos.$inferSelect | null> {
   const group = await getGroup(db, userId, groupId)
   if (!group) return null
   const now = nowIso()
@@ -95,6 +111,10 @@ export async function createVideo(
     kind: 'youtube',
     videoId,
     title,
+    thumbnailUrl: meta.thumbnailUrl ?? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+    channelId: meta.channelId ?? null,
+    channelTitle: meta.channelTitle ?? null,
+    durationText: meta.durationText ?? null,
     createdAt: now,
     updatedAt: now,
   }

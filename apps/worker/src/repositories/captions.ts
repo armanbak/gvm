@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm'
-import type { CaptionTrack } from '@wortschatz/shared'
+import type { CaptionTrack, VideoMetadata } from '@wortschatz/shared'
 import { nowIso } from '../lib/ids'
 import type { Db } from './db'
 import * as t from './schema'
@@ -10,6 +10,7 @@ export const CAPTIONS_TTL_MS = 30 * 24 * 60 * 60 * 1000
 export interface CachedCaptions {
   title: string
   track: CaptionTrack
+  meta: VideoMetadata | null
   fetchedAt: string
 }
 
@@ -26,7 +27,15 @@ export async function getCachedCaptions(db: Db, videoId: string): Promise<Cached
   try {
     const parsed = JSON.parse(row.captionsJson) as { track?: CaptionTrack }
     if (!parsed.track || !Array.isArray(parsed.track.cues)) return null
-    return { title: row.title, track: parsed.track, fetchedAt: row.fetchedAt }
+    let meta: VideoMetadata | null = null
+    if (row.metaJson) {
+      try {
+        meta = JSON.parse(row.metaJson) as VideoMetadata
+      } catch {
+        meta = null
+      }
+    }
+    return { title: row.title, track: parsed.track, meta, fetchedAt: row.fetchedAt }
   } catch {
     return null
   }
@@ -38,12 +47,20 @@ export async function saveCaptions(
   videoId: string,
   title: string,
   track: CaptionTrack,
+  meta?: VideoMetadata | null,
 ): Promise<void> {
+  const metaJson = meta ? JSON.stringify(meta) : null
   await db
     .insert(t.videoCaptions)
-    .values({ videoId, title, captionsJson: JSON.stringify({ track }), fetchedAt: nowIso() })
+    .values({
+      videoId,
+      title,
+      captionsJson: JSON.stringify({ track }),
+      metaJson,
+      fetchedAt: nowIso(),
+    })
     .onConflictDoUpdate({
       target: t.videoCaptions.videoId,
-      set: { title, captionsJson: JSON.stringify({ track }), fetchedAt: nowIso() },
+      set: { title, captionsJson: JSON.stringify({ track }), metaJson, fetchedAt: nowIso() },
     })
 }

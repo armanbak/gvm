@@ -65,9 +65,7 @@ describe('pickGermanTrack', () => {
   })
 
   it('reports available languages when no German track exists', () => {
-    const { track, available } = pickGermanTrack([
-      { lang: 'en', kind: 'manual', baseUrl: 'e' },
-    ])
+    const { track, available } = pickGermanTrack([{ lang: 'en', kind: 'manual', baseUrl: 'e' }])
     expect(track).toBeNull()
     expect(available).toEqual(['en'])
   })
@@ -103,7 +101,10 @@ describe('fetchTrackList', () => {
       seenUrl = String(url)
       return jsonResponse(playerResponse())
     })
-    const { title, tracks } = await fetchTrackList('dQw4w9WgXcQ', fetchImpl as unknown as typeof fetch)
+    const { title, tracks } = await fetchTrackList(
+      'dQw4w9WgXcQ',
+      fetchImpl as unknown as typeof fetch,
+    )
     expect(title).toBe('Deutsch lernen')
     expect(tracks).toHaveLength(3)
     expect(seenUrl).toContain('/youtubei/v1/player')
@@ -151,7 +152,8 @@ describe('fetchTrackList', () => {
     expect(JSON.stringify(bodies[1])).toContain('TOKEN-ABC')
   })
 
-  it('falls back to the embed page token when the refusal has none', async () => {    const fetched: string[] = []
+  it('falls back to the embed page token when the refusal has none', async () => {
+    const fetched: string[] = []
     const fetchImpl = vi.fn(async (url: string | URL | Request) => {
       const href = String(url)
       fetched.push(href)
@@ -236,27 +238,29 @@ describe('fetchTrackList', () => {
   })
 
   it('names age gates, embed blocks and bare failures', async () => {
-    const gatedFetch = vi.fn(
-      async () => jsonResponse(playerResponse({ playabilityStatus: { status: 'AGE_GATE' } })),
+    const gatedFetch = vi.fn(async () =>
+      jsonResponse(playerResponse({ playabilityStatus: { status: 'AGE_GATE' } })),
     )
     await expect(
       fetchTrackList('ccccccccccc', gatedFetch as unknown as typeof fetch),
     ).rejects.toThrow('age-gate')
 
-    const embedFetch = vi.fn(
-      async () =>
-        jsonResponse(
-          playerResponse({
-            playabilityStatus: { status: 'UNPLAYABLE', reason: 'Playback on other websites has been disabled' },
-          }),
-        ),
+    const embedFetch = vi.fn(async () =>
+      jsonResponse(
+        playerResponse({
+          playabilityStatus: {
+            status: 'UNPLAYABLE',
+            reason: 'Playback on other websites has been disabled',
+          },
+        }),
+      ),
     )
     await expect(
       fetchTrackList('ddddddddddd', embedFetch as unknown as typeof fetch),
     ).rejects.toThrow('embed-disabled')
 
-    const deadFetch = vi.fn(
-      async () => jsonResponse(playerResponse({ playabilityStatus: { status: 'ERROR' } })),
+    const deadFetch = vi.fn(async () =>
+      jsonResponse(playerResponse({ playabilityStatus: { status: 'ERROR' } })),
     )
     await expect(
       fetchTrackList('eeeeeeeeeee', deadFetch as unknown as typeof fetch),
@@ -300,13 +304,17 @@ describe('fetchVideoCaptions', () => {
   })
 
   it('names the available languages when German is missing', async () => {
-    const fetchImpl = vi.fn(async () => jsonResponse(playerResponse({
-      captions: {
-        playerCaptionsTracklistRenderer: {
-          captionTracks: [{ languageCode: 'en', kind: '', baseUrl: 'https://x/en' }],
-        },
-      },
-    })))
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse(
+        playerResponse({
+          captions: {
+            playerCaptionsTracklistRenderer: {
+              captionTracks: [{ languageCode: 'en', kind: '', baseUrl: 'https://x/en' }],
+            },
+          },
+        }),
+      ),
+    )
     await expect(
       fetchVideoCaptions('dQw4w9WgXcQ', fetchImpl as unknown as typeof fetch),
     ).rejects.toThrow('no-german:en')
@@ -369,8 +377,22 @@ describe('fetchPlaylistVideos', () => {
       fetchImpl as unknown as typeof fetch,
     )
     expect(videos).toEqual([
-      { videoId: 'dQw4w9WgXcQ', title: 'Eins' },
-      { videoId: 'aaaaaaaaaaa', title: 'Zwei' },
+      {
+        videoId: 'dQw4w9WgXcQ',
+        title: 'Eins',
+        thumbnailUrl: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg',
+        channelId: null,
+        channelTitle: '',
+        durationText: null,
+      },
+      {
+        videoId: 'aaaaaaaaaaa',
+        title: 'Zwei',
+        thumbnailUrl: 'https://i.ytimg.com/vi/aaaaaaaaaaa/hqdefault.jpg',
+        channelId: null,
+        channelTitle: '',
+        durationText: null,
+      },
     ])
   })
 })
@@ -400,7 +422,9 @@ describe('fetchPlaylistPage', () => {
                                     },
                                   },
                                 ],
-                                continuations: [{ nextContinuationData: { continuation: 'TOKEN-1' } }],
+                                continuations: [
+                                  { nextContinuationData: { continuation: 'TOKEN-1' } },
+                                ],
                               },
                             },
                           ],
@@ -422,7 +446,12 @@ describe('fetchPlaylistPage', () => {
           continuationContents: {
             playlistVideoListContinuation: {
               contents: [
-                { playlistVideoRenderer: { videoId: 'aaaaaaaaaaa', title: { runs: [{ text: 'Zwei' }] } } },
+                {
+                  playlistVideoRenderer: {
+                    videoId: 'aaaaaaaaaaa',
+                    title: { runs: [{ text: 'Zwei' }] },
+                  },
+                },
               ],
             },
           },
@@ -435,11 +464,22 @@ describe('fetchPlaylistPage', () => {
       null,
       fetchImpl as unknown as typeof fetch,
     )
-    expect(first.videos).toEqual([{ videoId: 'dQw4w9WgXcQ', title: 'Eins' }])
+    expect(first.videos).toEqual([
+      {
+        videoId: 'dQw4w9WgXcQ',
+        title: 'Eins',
+        thumbnailUrl: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg',
+        channelId: null,
+        channelTitle: '',
+        durationText: null,
+      },
+    ])
     expect(first.nextCursor).toBe('TOKEN-1')
     expect(first.title).toBe('Deutschkurs')
 
-    const bodies = fetchImpl.mock.calls.map((call) => JSON.parse(String((call[1] as RequestInit)?.body ?? '{}')))
+    const bodies = fetchImpl.mock.calls.map((call) =>
+      JSON.parse(String((call[1] as RequestInit)?.body ?? '{}')),
+    )
     expect(bodies[0]).toMatchObject({ browseId: 'VLPL12345678901234567890123456789012' })
 
     const second = await fetchPlaylistPage(
@@ -447,7 +487,16 @@ describe('fetchPlaylistPage', () => {
       first.nextCursor,
       fetchImpl as unknown as typeof fetch,
     )
-    expect(second.videos).toEqual([{ videoId: 'aaaaaaaaaaa', title: 'Zwei' }])
+    expect(second.videos).toEqual([
+      {
+        videoId: 'aaaaaaaaaaa',
+        title: 'Zwei',
+        thumbnailUrl: 'https://i.ytimg.com/vi/aaaaaaaaaaa/hqdefault.jpg',
+        channelId: null,
+        channelTitle: '',
+        durationText: null,
+      },
+    ])
     expect(second.nextCursor).toBeNull()
     const secondBodies = fetchImpl.mock.calls.map((call) =>
       JSON.parse(String((call[1] as RequestInit)?.body ?? '{}')),

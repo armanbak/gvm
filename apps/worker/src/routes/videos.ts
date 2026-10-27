@@ -73,7 +73,8 @@ videosRoutes.delete('/groups/:id', requireUser, async (c) => {
 
 videosRoutes.post('/videos', requireUser, async (c) => {
   const input = parseJsonText(await c.req.raw.text(), createLibraryVideoSchema)
-  const video = await createVideo(getDb(c.env), c.get('userId')!, input.groupId, input.videoId, input.title)
+  const { groupId, videoId, title, ...meta } = input
+  const video = await createVideo(getDb(c.env), c.get('userId')!, groupId, videoId, title, meta)
   if (!video) {
     throw new HttpError(400, 'bad_request', 'That video is already in this group.')
   }

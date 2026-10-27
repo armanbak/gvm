@@ -29,10 +29,18 @@ playlistsRoutes.post('/', requireUser, async (c) => {
   const db = getDb(c.env)
   const userId = c.get('userId')!
   let title = input.title?.trim()
+  let thumbnailUrl = input.thumbnailUrl
+  let channelId = input.channelId
+  let channelTitle = input.channelTitle
+  let videoCountText = input.videoCountText
   if (!title) {
     try {
       const page = await fetchPlaylistPage(input.playlistId, null)
       title = page.title ?? input.playlistId
+      thumbnailUrl = thumbnailUrl ?? page.thumbnailUrl ?? undefined
+      channelId = channelId ?? page.channelId ?? undefined
+      channelTitle = channelTitle ?? page.channelTitle ?? undefined
+      videoCountText = videoCountText ?? page.videoCountText ?? undefined
     } catch {
       title = input.playlistId
     }
@@ -49,7 +57,12 @@ playlistsRoutes.post('/', requireUser, async (c) => {
     const group = await getGroup(db, userId, groupId)
     if (!group) throw notFound('That video group no longer exists.')
   }
-  const playlist = await savePlaylist(db, userId, input.playlistId, title.slice(0, 300), groupId)
+  const playlist = await savePlaylist(db, userId, input.playlistId, title.slice(0, 300), groupId, {
+    thumbnailUrl,
+    channelId: channelId ?? null,
+    channelTitle,
+    videoCountText,
+  })
   return c.json({ playlist }, 201, { 'Cache-Control': 'no-store' })
 })
 
@@ -65,7 +78,19 @@ playlistsRoutes.post('/:id/import', requireUser, async (c) => {
   let skipped = 0
   for (const item of input.videos) {
     // createVideo returns null on duplicate (UNIQUE user/group/video).
-    const created = await createVideo(db, userId, input.groupId, item.videoId, item.title.slice(0, 120))
+    const created = await createVideo(
+      db,
+      userId,
+      input.groupId,
+      item.videoId,
+      item.title.slice(0, 120),
+      {
+        thumbnailUrl: item.thumbnailUrl,
+        channelId: item.channelId,
+        channelTitle: item.channelTitle,
+        durationText: item.durationText,
+      },
+    )
     if (created) added += 1
     else skipped += 1
   }

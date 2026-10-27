@@ -7,7 +7,12 @@
  * Flow: player(videoId) → captionTracks → pick German (manual, else ASR) →
  * timedtext XML/VTT → cues. Playlists resolve through the browse endpoint.
  */
-import type { CaptionCue, CaptionTrack, PlaylistVideo } from '@wortschatz/shared'
+import type {
+  CaptionCue,
+  CaptionTrack,
+  PlaylistVideo,
+  VideoMetadata,
+} from '@wortschatz/shared'
 
 /** Google's public embed key, shipped in every YouTube embed. */
 const INNERTUBE_KEY = 'AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8'
@@ -71,7 +76,22 @@ export interface TrackInfo {
 
 interface PlayerResponse {
   playabilityStatus?: { status?: string; reason?: string }
-  videoDetails?: { title?: string }
+  videoDetails?: {
+    title?: string
+    author?: string
+    channelId?: string
+    lengthSeconds?: string
+    viewCount?: string
+    shortDescription?: string
+    thumbnail?: { thumbnails?: { url?: string; width?: number; height?: number }[] }
+  }
+  microformat?: {
+    playerMicroformatRenderer?: {
+      publishDate?: string
+      uploadDate?: string
+      ownerChannelName?: string
+    }
+  }
   captions?: {
     playerCaptionsTracklistRenderer?: {
       captionTracks?: {
@@ -181,11 +201,37 @@ async function classifyUnplayable(
   return new Error(`unplayable${suffix}`)
 }
 
+/** Canonical thumbnail host used everywhere (already allowed by the CSP). */
+export function videoThumbnail(videoId: string): string {
+  return `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`
+}
+
+function positiveInt(raw: string | undefined): number | null {
+  const value = Number(raw)
+  return Number.isFinite(value) && value > 0 ? Math.round(value) : null
+}
+
+function parsePlayerMeta(videoId: string, player: PlayerResponse): VideoMetadata {
+  const details = player.videoDetails ?? {}
+  const micro = player.microformat?.playerMicroformatRenderer
+  return {
+    videoId,
+    title: details.title ?? videoId,
+    channelId: details.channelId ?? null,
+    channelTitle: details.author ?? micro?.ownerChannelName ?? '',
+    thumbnailUrl: videoThumbnail(videoId),
+    durationSeconds: positiveInt(details.lengthSeconds),
+    viewCount: positiveInt(details.viewCount),
+    description: (details.shortDescription ?? '').slice(0, 5000),
+    publishedAt: micro?.publishDate ?? micro?.uploadDate ?? null,
+  }
+}
+
 /** Caption tracks of one video, in API order. Throws a coded error otherwise. */
 export async function fetchTrackList(
   videoId: string,
   fetchImpl: typeof fetch = fetch,
-): Promise<{ title: string; tracks: TrackInfo[] }> {
+): Promise<{ title: string; tracks: TrackInfo[]; meta: VideoMetadata }> {
   let player: PlayerResponse
   const attempt = async (token?: string, host?: string): Promise<PlayerResponse> => {
     try {
@@ -237,7 +283,8 @@ export async function fetchTrackList(
       baseUrl: track.baseUrl,
     })
   }
-  return { title: player.videoDetails?.title ?? videoId, tracks }
+  const meta = parsePlayerMeta(videoId, player)
+  return { title: meta.title, tracks, meta }
 }
 
 /**
@@ -348,15 +395,15 @@ export async function fetchTrackCues(
 export async function fetchVideoCaptions(
   videoId: string,
   fetchImpl: typeof fetch = fetch,
-): Promise<{ title: string; track: CaptionTrack }> {
-  const { title, tracks } = await fetchTrackList(videoId, fetchImpl)
+): Promise<{ title: string; track: CaptionTrack; meta: VideoMetadata }> {
+  const { title, tracks, meta } = await fetchTrackList(videoId, fetchImpl)
   const { track, available } = pickGermanTrack(tracks)
   if (!track) {
     const have = available.length > 0 ? available.join(', ') : 'none'
     throw new Error(`no-german:${have}`)
   }
   const cues = await fetchTrackCues(track, fetchImpl)
-  return { title, track: { lang: track.lang, kind: track.kind, cues } }
+  return { title, track: { lang: track.lang, kind: track.kind, cues }, meta }
 }
 
 interface BrowseResponse {
@@ -377,13 +424,31 @@ function collectPlaylistVideos(node: unknown, out: PlaylistVideo[]): void {
   if (typeof node !== 'object' || node === null) return
   const record = node as Record<string, unknown>
   const renderer = record['playlistVideoRenderer'] as
-    | { videoId?: unknown; title?: { runs?: { text?: unknown }[] } }
+    | {
+        videoId?: unknown
+        title?: { runs?: { text?: unknown }[] }
+        thumbnail?: { thumbnails?: { url?: unknown }[] }
+        shortBylineText?: {
+          runs?: {
+            text?: unknown
+            navigationEndpoint?: { browseEndpoint?: { browseId?: unknown } }
+          }[]
+        }
+        lengthText?: { simpleText?: unknown }
+      }
     | undefined
   if (renderer && typeof renderer.videoId === 'string' && /^[A-Za-z0-9_-]{11}$/.test(renderer.videoId)) {
     const title = renderer.title?.runs?.[0]?.text
+    const byline = renderer.shortBylineText?.runs?.[0]
+    const channelId = byline?.navigationEndpoint?.browseEndpoint?.browseId
+    const duration = renderer.lengthText?.simpleText
     out.push({
       videoId: renderer.videoId,
       title: typeof title === 'string' && title.length > 0 ? title.slice(0, 300) : renderer.videoId,
+      thumbnailUrl: videoThumbnail(renderer.videoId),
+      channelId: typeof channelId === 'string' ? channelId : null,
+      channelTitle: typeof byline?.text === 'string' ? byline.text : '',
+      durationText: typeof duration === 'string' ? duration : null,
     })
     return
   }
@@ -446,10 +511,41 @@ function collectPlaylistTitle(data: BrowseResponse): string | null {
   return null
 }
 
+/** Best-effort text for a known renderer key (simpleText or runs). */
+function collectTextByKeys(data: unknown, keys: string[]): string | null {
+  const stack: unknown[] = [data]
+  while (stack.length > 0) {
+    const node = stack.pop()
+    if (Array.isArray(node)) {
+      stack.push(...node)
+      continue
+    }
+    if (typeof node !== 'object' || node === null) continue
+    const record = node as Record<string, unknown>
+    for (const key of keys) {
+      const value = record[key]
+      if (typeof value === 'string' && value.trim()) return value.trim().slice(0, 80)
+      if (typeof value === 'object' && value !== null) {
+        const simple = (value as { simpleText?: unknown }).simpleText
+        if (typeof simple === 'string' && simple.trim()) return simple.trim().slice(0, 80)
+        const runs = (value as { runs?: { text?: unknown }[] }).runs
+        const text = runs?.map((run) => run.text).filter((part): part is string => typeof part === 'string').join('')
+        if (text?.trim()) return text.trim().slice(0, 80)
+      }
+    }
+    stack.push(...Object.values(record))
+  }
+  return null
+}
+
 export interface PlaylistPage {
   videos: PlaylistVideo[]
   nextCursor: string | null
   title: string | null
+  thumbnailUrl: string | null
+  channelId: string | null
+  channelTitle: string | null
+  videoCountText: string | null
 }
 
 /**
@@ -475,7 +571,23 @@ export async function fetchPlaylistPage(
   collectPlaylistVideos(data?.contents ?? data, videos)
   const seen = new Set<string>()
   const deduped = videos.filter((v) => (seen.has(v.videoId) ? false : (seen.add(v.videoId), true)))
-  return { videos: deduped, nextCursor: collectContinuation(data), title: collectPlaylistTitle(data) }
+  const first = pageFirstVideo(data)
+  return {
+    videos: deduped,
+    nextCursor: collectContinuation(data),
+    title: collectPlaylistTitle(data),
+    thumbnailUrl: first?.thumbnailUrl ?? null,
+    channelId: first?.channelId ?? null,
+    channelTitle: first?.channelTitle ?? null,
+    videoCountText: collectTextByKeys(data, ['numVideosText', 'videoCountText', 'videoCount']),
+  }
+}
+
+/** Reads the first playlist row from any renderer shape the Android client uses. */
+function pageFirstVideo(data: unknown): PlaylistVideo | null {
+  const videos: PlaylistVideo[] = []
+  collectPlaylistVideos(data, videos)
+  return videos[0] ?? null
 }
 
 /** Every video of a playlist (first page, up to a few hundred entries). */
