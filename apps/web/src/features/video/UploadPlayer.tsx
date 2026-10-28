@@ -67,10 +67,7 @@ export function UploadPlayer({
 
   return (
     <div
-      className={[
-        'player-frame overflow-hidden bg-black',
-        fill ? 'h-full w-full' : 'rounded-card border border-border',
-      ].join(' ')}
+      className={['player-frame overflow-hidden bg-black', fill ? 'h-full w-full' : ''].join(' ')}
     >
       <video
         ref={videoRef}

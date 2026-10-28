@@ -6,6 +6,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SubtitleView } from './SubtitleView'
 import { queueReducer } from './queueSlice'
 import { clearPersianMemory, writePersianCache } from './persianCache'
+import {
+  DEFAULT_SUBTITLE_LAYOUT,
+  readSubtitleLayout,
+  writeSubtitleLayout,
+  type SubtitleLayout,
+} from './subtitleLayout'
 import { settingsReducer } from '../settings/settingsSlice'
 
 const CUES = [
@@ -14,7 +20,14 @@ const CUES = [
   { start: 7, end: 9, text: 'Gute Nacht' },
 ]
 
-function setup(mode: 'overlay' | 'lines' = 'lines', time = 5) {
+function setup(
+  mode: 'overlay' | 'lines' = 'lines',
+  time = 5,
+  layout?: SubtitleLayout,
+  onLayoutChange?: (layout: SubtitleLayout, commit?: boolean) => void,
+  moveMode = false,
+  onMoveModeChange?: (active: boolean) => void,
+) {
   const onLookup = vi.fn()
   const onQueue = vi.fn()
   const onSeek = vi.fn()
@@ -27,6 +40,10 @@ function setup(mode: 'overlay' | 'lines' = 'lines', time = 5) {
         time={time}
         mode={mode}
         lines={2}
+        layout={layout}
+        onLayoutChange={onLayoutChange}
+        moveMode={moveMode}
+        onMoveModeChange={onMoveModeChange}
         tap="queue"
         onLookup={onLookup}
         onQueue={onQueue}
@@ -66,7 +83,9 @@ describe('SubtitleView', () => {
     const onLookup = vi.fn()
     function Wrapper() {
       const [openBubbleKey, setOpenBubbleKey] = useState<string | null>(null)
-      const store = configureStore({ reducer: { settings: settingsReducer, videoQueue: queueReducer } })
+      const store = configureStore({
+        reducer: { settings: settingsReducer, videoQueue: queueReducer },
+      })
       return (
         <Provider store={store}>
           <SubtitleView
@@ -108,10 +127,109 @@ describe('SubtitleView', () => {
 
     expect(screen.getByRole('button', { name: 'Queue Hallo' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Queue Nacht' })).toBeNull()
+    const overlay = document.querySelector('[data-subtitle-x="50"]') as HTMLElement
+    expect(overlay).not.toBeNull()
+    expect(overlay.style.left).toBe('50%')
+    expect(overlay.style.top).toBe('84%')
+    expect(overlay).toHaveAttribute('data-subtitle-font-size', '18')
+    expect(overlay).toHaveAttribute('data-subtitle-move-mode', 'false')
+    // Touch screens only show the grip during a deliberate move session, and
+    // a hidden grip must not sit in the tab order or the accessibility tree.
+    const grip = document.querySelector('.subtitle-drag-grip') as HTMLElement
+    expect(grip).toHaveAttribute('data-visible', 'false')
+    expect(grip).toHaveAttribute('tabindex', '-1')
+    expect(grip).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('reveals the subtitle grip only during a move session', () => {
+    const onMoveModeChange = vi.fn()
+    setup('overlay', 2, undefined, undefined, true, onMoveModeChange)
+
+    const grip = screen.getByRole('button', { name: 'Drag subtitles' })
+    expect(grip).toHaveAttribute('data-visible', 'true')
+    expect(grip).toHaveAttribute('tabindex', '0')
+    expect(grip).not.toHaveAttribute('aria-hidden')
+    expect(document.querySelector('[data-subtitle-move-mode="true"]')).not.toBeNull()
+  })
+
+  it('places overlaid subtitles exactly where the viewer put them and scales the text', () => {
+    setup('overlay', 2, { x: 27.5, y: 31.25, fontSize: 26 })
+
+    const overlay = document.querySelector('[data-subtitle-x="27.5"]') as HTMLElement
+    expect(overlay).not.toBeNull()
+    expect(overlay.style.left).toBe('27.5%')
+    expect(overlay.style.top).toBe('31.25%')
+    expect(overlay.querySelector('p')).toHaveStyle({ fontSize: '26px' })
+  })
+
+  it('remembers the subtitle layout per video', () => {
+    writeSubtitleLayout('yt:one', { x: 27.5, y: 31.25, fontSize: 24 })
+    writeSubtitleLayout('yt:one', { x: 60, y: 40, fontSize: 26 })
+
+    expect(readSubtitleLayout('yt:one')).toEqual({ x: 60, y: 40, fontSize: 26 })
+    expect(readSubtitleLayout('yt:two')).toEqual(DEFAULT_SUBTITLE_LAYOUT)
+
+    // The old top/middle/bottom presets migrate to the matching height.
+    localStorage.setItem(`wortschatz.subtitlePosition.v1:${encodeURIComponent('yt:legacy')}`, 'top')
+    expect(readSubtitleLayout('yt:legacy')).toEqual({
+      ...DEFAULT_SUBTITLE_LAYOUT,
+      y: 18,
+    })
+  })
+
+  it('drags the overlay to an exact position and commits on release', () => {
+    const onLayoutChange = vi.fn()
+    const onMoveModeChange = vi.fn()
+    const store = configureStore({
+      reducer: { settings: settingsReducer, videoQueue: queueReducer },
+    })
+    const { container } = render(
+      <Provider store={store}>
+        <div data-testid="stage" className="relative">
+          <SubtitleView
+            cues={CUES}
+            time={2}
+            mode="overlay"
+            lines={2}
+            layout={{ x: 50, y: 50, fontSize: 18 }}
+            onLayoutChange={onLayoutChange}
+            moveMode
+            onMoveModeChange={onMoveModeChange}
+            tap="queue"
+            onLookup={() => {}}
+            onQueue={() => {}}
+            onExplainPersian={async () => ({ persian: null, persianNote: null, error: null })}
+            onSeek={() => {}}
+            openBubbleKey={null}
+            onBubbleKeyChange={() => {}}
+          />
+        </div>
+      </Provider>,
+    )
+    const stage = container.querySelector('[data-testid="stage"]') as HTMLElement
+    const overlay = document.querySelector('[data-subtitle-x="50"]') as HTMLElement
+    stage.getBoundingClientRect = () =>
+      ({ left: 0, top: 0, width: 800, height: 450, right: 800, bottom: 450 }) as DOMRect
+    overlay.getBoundingClientRect = () =>
+      ({ left: 360, top: 210, width: 80, height: 30, right: 440, bottom: 240 }) as DOMRect
+
+    const grip = screen.getByRole('button', { name: 'Drag subtitles' })
+    fireEvent.pointerDown(grip, { pointerId: 1, clientX: 400, clientY: 225 })
+    fireEvent.pointerMove(grip, { pointerId: 1, clientX: 500, clientY: 325 })
+
+    const moved = onLayoutChange.mock.calls.at(-1)?.[0] as SubtitleLayout
+    expect(moved).toMatchObject({ x: 62.5, y: 72.22, fontSize: 18 })
+    expect(onLayoutChange.mock.calls.at(-1)?.[1]).toBe(false)
+
+    fireEvent.pointerUp(grip, { pointerId: 1, clientX: 500, clientY: 325 })
+    expect(onLayoutChange).toHaveBeenLastCalledWith(moved, true)
+    expect(onMoveModeChange).toHaveBeenCalledWith(false)
   })
 
   it('renders nothing over gaps', () => {
-    const store = configureStore({ reducer: { settings: settingsReducer, videoQueue: queueReducer } })
+    const store = configureStore({
+      reducer: { settings: settingsReducer, videoQueue: queueReducer },
+    })
     const { container } = render(
       <Provider store={store}>
         <SubtitleView
@@ -122,7 +240,11 @@ describe('SubtitleView', () => {
           tap="queue"
           onLookup={() => {}}
           onQueue={() => {}}
-          onExplainPersian={async () => ({ persian: null, persianNote: null, error: 'Nothing came back.' })}
+          onExplainPersian={async () => ({
+            persian: null,
+            persianNote: null,
+            error: 'Nothing came back.',
+          })}
           onSeek={() => {}}
           openBubbleKey={null}
           onBubbleKeyChange={() => {}}
@@ -137,7 +259,9 @@ describe('SubtitleView', () => {
     const onLookup = vi.fn()
     function Wrapper() {
       const [openBubbleKey, setOpenBubbleKey] = useState<string | null>(null)
-      const store = configureStore({ reducer: { settings: settingsReducer, videoQueue: queueReducer } })
+      const store = configureStore({
+        reducer: { settings: settingsReducer, videoQueue: queueReducer },
+      })
       return (
         <Provider store={store}>
           <SubtitleView
@@ -168,10 +292,16 @@ describe('SubtitleView', () => {
   })
 
   it('reuses a hover prefetch for an instant tap', async () => {
-    const onExplainPersian = vi.fn(async () => ({ persian: 'فردا', persianNote: null, error: null }))
+    const onExplainPersian = vi.fn(async () => ({
+      persian: 'فردا',
+      persianNote: null,
+      error: null,
+    }))
     function Wrapper() {
       const [openBubbleKey, setOpenBubbleKey] = useState<string | null>(null)
-      const store = configureStore({ reducer: { settings: settingsReducer, videoQueue: queueReducer } })
+      const store = configureStore({
+        reducer: { settings: settingsReducer, videoQueue: queueReducer },
+      })
       return (
         <Provider store={store}>
           <SubtitleView
@@ -213,7 +343,9 @@ describe('SubtitleView', () => {
     const onExplainPersian = vi.fn()
     function Wrapper() {
       const [openBubbleKey, setOpenBubbleKey] = useState<string | null>(null)
-      const store = configureStore({ reducer: { settings: settingsReducer, videoQueue: queueReducer } })
+      const store = configureStore({
+        reducer: { settings: settingsReducer, videoQueue: queueReducer },
+      })
       return (
         <Provider store={store}>
           <SubtitleView
@@ -251,7 +383,9 @@ describe('SubtitleView', () => {
     }))
     function Wrapper() {
       const [openBubbleKey, setOpenBubbleKey] = useState<string | null>(null)
-      const store = configureStore({ reducer: { settings: settingsReducer, videoQueue: queueReducer } })
+      const store = configureStore({
+        reducer: { settings: settingsReducer, videoQueue: queueReducer },
+      })
       return (
         <Provider store={store}>
           <SubtitleView
@@ -280,10 +414,16 @@ describe('SubtitleView', () => {
   })
 
   it('shows the miss reason with a retry when Persian comes back empty', async () => {
-    const onExplainPersian = vi.fn(async () => ({ persian: null, persianNote: null, error: 'Too many lookups.' }))
+    const onExplainPersian = vi.fn(async () => ({
+      persian: null,
+      persianNote: null,
+      error: 'Too many lookups.',
+    }))
     function Wrapper() {
       const [openBubbleKey, setOpenBubbleKey] = useState<string | null>(null)
-      const store = configureStore({ reducer: { settings: settingsReducer, videoQueue: queueReducer } })
+      const store = configureStore({
+        reducer: { settings: settingsReducer, videoQueue: queueReducer },
+      })
       return (
         <Provider store={store}>
           <SubtitleView
@@ -312,7 +452,9 @@ describe('SubtitleView', () => {
 
   it('queues without any dialog on queue taps', () => {
     const onQueue = vi.fn()
-    const store = configureStore({ reducer: { settings: settingsReducer, videoQueue: queueReducer } })
+    const store = configureStore({
+      reducer: { settings: settingsReducer, videoQueue: queueReducer },
+    })
     render(
       <Provider store={store}>
         <SubtitleView
@@ -342,7 +484,9 @@ describe('SubtitleView', () => {
   it('closes the first bubble when another word is tapped', async () => {
     function Wrapper() {
       const [openBubbleKey, setOpenBubbleKey] = useState<string | null>(null)
-      const store = configureStore({ reducer: { settings: settingsReducer, videoQueue: queueReducer } })
+      const store = configureStore({
+        reducer: { settings: settingsReducer, videoQueue: queueReducer },
+      })
       return (
         <Provider store={store}>
           <SubtitleView
@@ -384,7 +528,9 @@ describe('SubtitleView', () => {
     const onQueue = vi.fn()
     function Wrapper() {
       const [openBubbleKey, setOpenBubbleKey] = useState<string | null>(null)
-      const store = configureStore({ reducer: { settings: settingsReducer, videoQueue: queueReducer } })
+      const store = configureStore({
+        reducer: { settings: settingsReducer, videoQueue: queueReducer },
+      })
       return (
         <Provider store={store}>
           <SubtitleView
@@ -395,7 +541,11 @@ describe('SubtitleView', () => {
             tap="persian"
             onLookup={() => {}}
             onQueue={onQueue}
-            onExplainPersian={async () => ({ persian: 'شروع کردن', persianNote: null, error: null })}
+            onExplainPersian={async () => ({
+              persian: 'شروع کردن',
+              persianNote: null,
+              error: null,
+            })}
             onSeek={() => {}}
             openBubbleKey={openBubbleKey}
             onBubbleKeyChange={setOpenBubbleKey}
@@ -418,7 +568,9 @@ describe('SubtitleView', () => {
     const scrollSpy = vi.fn()
     window.HTMLElement.prototype.scrollIntoView = scrollSpy
     try {
-      const store = configureStore({ reducer: { settings: settingsReducer, videoQueue: queueReducer } })
+      const store = configureStore({
+        reducer: { settings: settingsReducer, videoQueue: queueReducer },
+      })
       const view = (time: number) => (
         <Provider store={store}>
           <SubtitleView
@@ -464,7 +616,9 @@ describe('SubtitleView', () => {
   it('shows the separable infinitive and the persian note in the bubble', async () => {
     function Wrapper() {
       const [openBubbleKey, setOpenBubbleKey] = useState<string | null>(null)
-      const store = configureStore({ reducer: { settings: settingsReducer, videoQueue: queueReducer } })
+      const store = configureStore({
+        reducer: { settings: settingsReducer, videoQueue: queueReducer },
+      })
       return (
         <Provider store={store}>
           <SubtitleView
@@ -475,7 +629,11 @@ describe('SubtitleView', () => {
             tap="persian"
             onLookup={() => {}}
             onQueue={() => {}}
-            onExplainPersian={async () => ({ persian: 'شروع کردن', persianNote: 'یعنی کاری را آغاز کردن', error: null })}
+            onExplainPersian={async () => ({
+              persian: 'شروع کردن',
+              persianNote: 'یعنی کاری را آغاز کردن',
+              error: null,
+            })}
             onSeek={() => {}}
             openBubbleKey={openBubbleKey}
             onBubbleKeyChange={setOpenBubbleKey}

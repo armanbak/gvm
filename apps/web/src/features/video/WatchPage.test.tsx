@@ -31,7 +31,9 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 const CHANNEL_ID = 'UC5NOEUbkLheQcaaRldYW5GA'
 const VIDEO_ID = 'dQw4w9WgXcQ'
-const KURZGESAGT = STARTER_CHANNELS.find((channel) => channel.channelId === 'UCwRH985XgMYXQ6NxXDo8npw')!
+const KURZGESAGT = STARTER_CHANNELS.find(
+  (channel) => channel.channelId === 'UCwRH985XgMYXQ6NxXDo8npw',
+)!
 const SCIENCE = YOUTUBE_CATEGORIES.find((category) => category.id === 'science')!
 
 const TRACK = {
@@ -215,9 +217,7 @@ describe('WatchPage', () => {
       const url = requestUrl(input)
       if (url.includes('/api/youtube/channels/follow-starter')) {
         followCalls += 1
-        return Promise.resolve(
-          jsonResponse({ channels: [], added: STARTER_CHANNELS.length }, 201),
-        )
+        return Promise.resolve(jsonResponse({ channels: [], added: STARTER_CHANNELS.length }, 201))
       }
       if (url.includes('/api/youtube/home')) return Promise.resolve(jsonResponse(STARTER_HOME))
       return defaultFetch(input)
@@ -225,16 +225,12 @@ describe('WatchPage', () => {
     renderPage()
 
     expect(await screen.findByRole('heading', { name: 'Science' })).toBeInTheDocument()
-    expect(
-      screen.getByRole('button', { name: `Follow ${KURZGESAGT.title}` }),
-    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: `Follow ${KURZGESAGT.title}` })).toBeInTheDocument()
     expect(followCalls).toBe(0)
 
     fireEvent.click(screen.getByRole('button', { name: 'Follow the starter pack' }))
 
-    expect(
-      await screen.findByText('The starter pack is now in your channels.'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('The starter pack is now in your channels.')).toBeInTheDocument()
     await waitFor(() => expect(followCalls).toBe(1))
   })
 
@@ -254,13 +250,9 @@ describe('WatchPage', () => {
     renderPage({}, '/watch?view=search&q=Kurzgesagt')
 
     expect(await screen.findByRole('heading', { name: 'Kurzgesagt' })).toBeInTheDocument()
-    fireEvent.click(
-      await screen.findByRole('button', { name: `Play ${RELATED_VIDEO.title}` }),
-    )
+    fireEvent.click(await screen.findByRole('button', { name: `Play ${RELATED_VIDEO.title}` }))
 
-    expect(
-      await screen.findByRole('heading', { name: RELATED_VIDEO.title }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: RELATED_VIDEO.title })).toBeInTheDocument()
     expect(screen.queryByText('Open a video')).toBeNull()
   })
 
@@ -289,12 +281,8 @@ describe('WatchPage', () => {
     })
     renderPage({}, `/watch?view=channel&id=${KURZGESAGT.channelId}`)
 
-    expect(
-      await screen.findByRole('heading', { name: KURZGESAGT.title }),
-    ).toBeInTheDocument()
-    expect(
-      screen.getByRole('button', { name: `Follow ${KURZGESAGT.title}` }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: KURZGESAGT.title })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: `Follow ${KURZGESAGT.title}` })).toBeInTheDocument()
     expect(
       await screen.findByRole('button', { name: `Play ${RELATED_VIDEO.title}` }),
     ).toBeInTheDocument()
@@ -311,13 +299,9 @@ describe('WatchPage', () => {
     renderPage({}, `/watch?view=player&v=${VIDEO_ID}`)
 
     expect(await screen.findByRole('heading', { name: 'Deutsch lernen' })).toBeInTheDocument()
-    fireEvent.click(
-      await screen.findByRole('button', { name: new RegExp(RELATED_VIDEO.title) }),
-    )
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(RELATED_VIDEO.title) }))
 
-    expect(
-      await screen.findByRole('heading', { name: RELATED_VIDEO.title }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: RELATED_VIDEO.title })).toBeInTheDocument()
   })
 
   it('saves the active video into a library group with its metadata', async () => {
@@ -328,9 +312,9 @@ describe('WatchPage', () => {
         return jsonResponse({ groups: [GROUP] })
       }
       if (url.includes('/api/videos/videos')) {
-        savedBody = (input instanceof Request
-          ? await input.clone().json()
-          : JSON.parse(String(init?.body))) as Record<string, unknown>
+        savedBody = (
+          input instanceof Request ? await input.clone().json() : JSON.parse(String(init?.body))
+        ) as Record<string, unknown>
         return jsonResponse({ video: { id: 'saved-1' } }, 201)
       }
       return defaultFetch(input)
@@ -398,19 +382,11 @@ describe('WatchPage', () => {
       })
       renderPage()
 
-      expect(
-        await screen.findByRole('heading', { name: 'Continue watching' }),
-      ).toBeInTheDocument()
-      fireEvent.click(
-        screen.getByRole('button', { name: `Play ${HISTORY_ITEM.title}` }),
-      )
-      expect(
-        await screen.findByRole('heading', { name: HISTORY_ITEM.title }),
-      ).toBeInTheDocument()
+      expect(await screen.findByRole('heading', { name: 'Continue watching' })).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: `Play ${HISTORY_ITEM.title}` }))
+      expect(await screen.findByRole('heading', { name: HISTORY_ITEM.title })).toBeInTheDocument()
 
-      fireEvent.click(
-        await screen.findByRole('button', { name: 'Load the YouTube player' }),
-      )
+      fireEvent.click(await screen.findByRole('button', { name: 'Load the YouTube player' }))
       await waitFor(() => expect(seekTo).toHaveBeenCalledWith(21, true))
     } finally {
       delete window.YT
@@ -468,9 +444,7 @@ describe('WatchPage', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Load video' }))
 
-    expect(
-      await screen.findByText('German subtitles are not available.'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('German subtitles are not available.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Paste subtitles instead' }))
     fireEvent.change(screen.getByLabelText('Subtitles (.vtt or .srt text)'), {
       target: { value: 'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHallo Welt' },
@@ -480,9 +454,7 @@ describe('WatchPage', () => {
     expect(await screen.findByText('Using your pasted subtitles')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'YouTube video' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Pasted subtitles' })).toBeNull()
-    expect(
-      screen.getByRole('button', { name: 'Load the YouTube player' }),
-    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Load the YouTube player' })).toBeInTheDocument()
   })
 
   it('needs a subtitle file next to the uploaded video', () => {
@@ -641,6 +613,9 @@ describe('WatchPage', () => {
     expect(within(bar).queryByRole('combobox')).toBeNull()
     expect(within(bar).getByRole('button', { name: 'Settings' })).toBeInTheDocument()
     expect(within(bar).getByRole('button', { name: 'Fullscreen' })).toBeInTheDocument()
+    // YouTube's native strip is hidden, so the bar carries play and seek.
+    expect(within(bar).getByRole('button', { name: 'Play video' })).toBeInTheDocument()
+    expect(within(bar).getByRole('slider', { name: 'Seek video' })).toBeInTheDocument()
 
     // jsdom has no Fullscreen API, so this exercises the fixed fallback while
     // still proving the active cue overlay stays rendered in lines mode.
@@ -648,6 +623,11 @@ describe('WatchPage', () => {
     expect(await within(bar).findByRole('button', { name: 'Exit fullscreen' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Queue Hallo' })).toBeInTheDocument()
     expect(screen.queryByRole('list', { name: 'Subtitles' })).toBeNull()
+    // Fullscreen keeps the overlay on the picture's 16:9 canvas, not the
+    // bottom of a tall phone screen.
+    expect(document.querySelector('[data-subtitle-canvas]')).toContainElement(
+      document.querySelector('[data-subtitle-x]') as HTMLElement,
+    )
 
     fireEvent.click(within(bar).getByRole('button', { name: 'Settings' }))
     const dialog = await screen.findByRole('dialog', { name: 'Player settings' })
@@ -673,6 +653,40 @@ describe('WatchPage', () => {
     expect(store.getState().settings.subtitleMode).toBe('overlay')
     expect(store.getState().settings.subtitleTap).toBe('library_first')
     expect(within(dialog).getByLabelText('Playback speed')).toHaveValue('1.5')
+
+    // Overlay placement is per video; size changes apply immediately.
+    expect(
+      within(dialog).getByText(/Use Move in the player bar to reposition it/),
+    ).toBeInTheDocument()
+    expect(within(dialog).queryByLabelText('Subtitle position')).toBeNull()
+    const subtitleSize = within(dialog).getByLabelText('Subtitle size')
+    expect(subtitleSize).toHaveValue('18')
+    fireEvent.change(subtitleSize, { target: { value: '26' } })
+    expect(subtitleSize).toHaveValue('26')
+    expect(within(dialog).getByText('26px')).toBeInTheDocument()
+    expect(document.querySelector('[data-subtitle-font-size="26"]')).not.toBeNull()
+    expect(
+      localStorage.getItem(`wortschatz.subtitleLayout.v1:${encodeURIComponent(`yt:${VIDEO_ID}`)}`),
+    ).toContain('"fontSize":26')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close player settings' }))
+
+    // On touch screens the grip is hidden until the reader starts moving.
+    const liveBar = document.querySelector('.watch-player-bar') as HTMLElement
+    const moveButton = within(liveBar).getByRole('button', { name: 'Move subtitles' })
+    expect(moveButton).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(moveButton)
+    expect(moveButton).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Drag subtitles' })).toHaveAttribute(
+      'data-visible',
+      'true',
+    )
+
+    // In fullscreen the strip can be dismissed, leaving compact controls.
+    fireEvent.click(within(liveBar).getByRole('button', { name: 'Hide player bar' }))
+    expect(document.querySelector('.watch-player-bar')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Show player bar' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Show player bar' }))
+    expect(document.querySelector('.watch-player-bar')).not.toBeNull()
   })
 
   it('uses an exact library meaning first without queueing the word', async () => {
@@ -732,9 +746,7 @@ describe('WatchPage', () => {
     openPlayer()
     await loadYoutubeVideo()
 
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Show Persian meaning of Hallo' }),
-    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Show Persian meaning of Hallo' }))
     expect(await screen.findByText('سلام')).toBeInTheDocument()
     expect(screen.getByText('From your library')).toBeInTheDocument()
     expect(store.getState().videoQueue).toHaveLength(0)
@@ -748,11 +760,7 @@ describe('WatchPage', () => {
     })
     Object.defineProperty(window, 'YT', {
       value: {
-        Player: vi.fn(function (
-          this: unknown,
-          _element: HTMLIFrameElement,
-          _options: unknown,
-        ) {
+        Player: vi.fn(function (this: unknown, _element: HTMLIFrameElement, _options: unknown) {
           return {
             getCurrentTime: () => current.value,
             seekTo,
@@ -793,9 +801,7 @@ describe('WatchPage', () => {
       renderPage({ subtitleMode: 'lines' })
       openPlayer()
       await loadYoutubeVideo()
-      fireEvent.click(
-        await screen.findByRole('button', { name: 'Load the YouTube player' }),
-      )
+      fireEvent.click(await screen.findByRole('button', { name: 'Load the YouTube player' }))
       expect(await screen.findByRole('button', { name: 'Queue Eins' })).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Queue Vier' })).toBeNull()
 

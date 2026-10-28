@@ -1,9 +1,13 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import {
   ArrowsInSimple,
+  ArrowsOutCardinal,
   ArrowsOutSimple,
+  EyeSlash,
+  Pause,
+  Play,
   SlidersHorizontal,
   X,
 } from '@phosphor-icons/react'
@@ -19,6 +23,13 @@ import {
   setSubtitleTap,
 } from '../settings/settingsSlice'
 import { clearQueue, clearVideoQueue, queueForVideo } from './queueSlice'
+import {
+  DEFAULT_SUBTITLE_LAYOUT,
+  SUBTITLE_FONT_SIZE_MAX,
+  SUBTITLE_FONT_SIZE_MIN,
+  type SubtitleLayout,
+} from './subtitleLayout'
+import { formatSeconds } from './watch/cards'
 
 const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]
 
@@ -56,10 +67,16 @@ function qualityLabel(value: string): string {
 }
 
 const ACTION_BUTTON =
-  'inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.055] px-3 text-xs font-semibold text-white/75 transition-colors hover:border-white/20 hover:bg-white/[0.09] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8a96e8]/40 disabled:pointer-events-none disabled:opacity-40'
+  'inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 rounded-full border border-white/10 bg-white/[0.055] text-xs font-semibold text-white/70 transition-colors hover:border-white/20 hover:bg-white/[0.09] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#aeb8ff]/40 disabled:pointer-events-none disabled:opacity-40 sm:w-auto sm:px-3'
+
+const ACTIVE_ACTION_BUTTON =
+  'inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 rounded-full border border-[#aeb8ff]/40 bg-[#aeb8ff]/15 text-xs font-semibold text-[#e4e8ff] transition-colors hover:border-[#aeb8ff]/60 hover:bg-[#aeb8ff]/25 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#aeb8ff]/50 sm:w-auto sm:px-3'
 
 const ACCENT_ACTION_BUTTON =
-  'inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#8a96e8]/35 bg-[#8a96e8]/15 px-3 text-xs font-semibold text-[#dde2ff] transition-colors hover:border-[#8a96e8]/55 hover:bg-[#8a96e8]/25 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8a96e8]/50'
+  'inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-[#aeb8ff] text-xs font-bold text-[#0b0e14] shadow-[0_10px_24px_-12px_rgba(174,184,255,0.85)] transition-colors hover:bg-[#c6ccff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 disabled:pointer-events-none disabled:opacity-40 sm:w-auto sm:px-3'
+
+const FLOATING_BUTTON =
+  'inline-flex h-8 items-center justify-center gap-1.5 rounded-full px-3 text-[11px] font-semibold text-white/80 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30'
 
 interface WatchPlayerBarProps {
   /** Current video bucket for the queue controls. */
@@ -72,14 +89,28 @@ interface WatchPlayerBarProps {
   quality: string
   qualities: string[]
   onQualityChange: (quality: string) => void
+  /** Overlay placement and text size for this video, saved per video key. */
+  subtitleLayout: SubtitleLayout
+  onSubtitleLayoutChange: (layout: SubtitleLayout, commit?: boolean) => void
+  /** Temporary subtitle edit mode; reveals the grip on touch screens. */
+  subtitleMoveMode: boolean
+  onSubtitleMoveModeChange: (active: boolean) => void
+  /** App-owned YouTube controls; uploads keep the native video controls. */
+  playing?: boolean
+  duration?: number
+  time?: number
+  onSeek?: (seconds: number) => void
+  onTogglePlayback?: () => void
   /** Embedded YouTube can report quality levels; uploads cannot. */
   youtube: boolean
 }
 
 /**
- * Controls that belong next to the picture. Kept outside the iframe/stage so
- * they never cover YouTube's own play bar. In fullscreen the strip sits below
- * the stage, still outside the video pixels.
+ * Controls that belong next to the picture. YouTube's native strip is hidden,
+ * so this bar carries the minimal play/seek controls for it; uploads keep the
+ * native <video> controls. In fullscreen the strip sits below the stage and can
+ * be dismissed, leaving compact floating controls so settings and exit stay
+ * reachable.
  */
 export function WatchPlayerBar({
   videoKey,
@@ -91,6 +122,15 @@ export function WatchPlayerBar({
   quality,
   qualities,
   onQualityChange,
+  subtitleLayout,
+  onSubtitleLayoutChange,
+  subtitleMoveMode,
+  onSubtitleMoveModeChange,
+  playing = false,
+  duration = 0,
+  time = 0,
+  onSeek,
+  onTogglePlayback,
   youtube,
 }: WatchPlayerBarProps) {
   const dispatch = useAppDispatch()
@@ -102,6 +142,13 @@ export function WatchPlayerBar({
   )
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [confirmClear, setConfirmClear] = useState(false)
+  /** The fullscreen bar can be dismissed for an uninterrupted picture. */
+  const [barHidden, setBarHidden] = useState(false)
+
+  // Leaving fullscreen always restores the bar; it is only optional there.
+  useEffect(() => {
+    if (!active) setBarHidden(false)
+  }, [active])
 
   useEffect(() => {
     if (!settingsOpen) {
@@ -136,50 +183,150 @@ export function WatchPlayerBar({
     setConfirmClear(false)
   }
 
-  const target = typeof document === 'undefined' ? null : document.fullscreenElement ?? document.body
+  const target =
+    typeof document === 'undefined' ? null : (document.fullscreenElement ?? document.body)
+  const showPlayback = youtube && onSeek !== undefined && onTogglePlayback !== undefined
+  const showMove = settings.subtitleMode === 'overlay' || active
+  const durationSeconds = duration > 0 ? duration : 0
+  const shownTime = Math.min(Math.max(time, 0), durationSeconds)
+  const progress = durationSeconds > 0 ? (shownTime / durationSeconds) * 100 : 0
 
   return (
     <>
-      <div
-        className={[
-          'watch-player-bar relative overflow-hidden text-white after:pointer-events-none after:absolute after:inset-x-4 after:top-0 after:h-px after:bg-gradient-to-r after:from-transparent after:via-white/20 after:to-transparent',
-          active
-            ? 'shrink-0 border-t border-white/10 bg-[#0b0e14]/95 px-3 py-2.5 backdrop-blur-md'
-            : 'mt-2 rounded-2xl border border-white/10 bg-[linear-gradient(180deg,#151922_0%,#0b0e14_100%)] px-3 py-3 shadow-[0_18px_38px_-24px_rgba(0,0,0,0.85)] sm:px-4',
-        ].join(' ')}
-      >
-        <div className="relative flex items-center justify-end gap-2">
+      {barHidden && active ? (
+        <div
+          className="fixed right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[130] flex items-center gap-1 rounded-full border border-white/10 bg-black/60 p-1 shadow-xl backdrop-blur-md"
+          role="group"
+          aria-label="Fullscreen controls"
+        >
           <button
             type="button"
-            className={ACTION_BUTTON}
-            aria-expanded={settingsOpen}
-            onClick={() => setSettingsOpen(true)}
+            className={FLOATING_BUTTON}
+            aria-label="Show player bar"
+            onClick={() => setBarHidden(false)}
           >
-            <SlidersHorizontal size={15} weight="bold" />
-            Settings
+            <SlidersHorizontal size={14} weight="bold" />
+            Controls
           </button>
           <button
             type="button"
-            className={ACCENT_ACTION_BUTTON}
-            disabled={!supported}
-            aria-label={active ? 'Exit fullscreen' : 'Fullscreen'}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#0b0e14] transition-colors hover:bg-[#eef1ff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+            aria-label="Exit fullscreen"
             onClick={onToggleFullscreen}
           >
-            {active ? (
-              <ArrowsInSimple size={16} weight="bold" />
-            ) : (
-              <ArrowsOutSimple size={16} weight="bold" />
-            )}
-            {active ? 'Exit' : 'Fullscreen'}
+            <ArrowsInSimple size={15} weight="bold" />
           </button>
         </div>
-      </div>
+      ) : (
+        <div
+          className={[
+            'watch-player-bar relative overflow-hidden border-t border-white/10 bg-[linear-gradient(180deg,#11151e_0%,#090c11_100%)] text-white',
+            active
+              ? 'shrink-0 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5 sm:px-4'
+              : 'px-3 py-3 sm:px-4 sm:py-3.5',
+          ].join(' ')}
+        >
+          {showPlayback && (
+            <div className="relative flex items-center gap-2.5">
+              <button
+                type="button"
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-[#0b0e14] shadow-[0_10px_26px_-12px_rgba(255,255,255,0.7)] transition-[transform,background-color] hover:bg-[#eef1ff] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#aeb8ff]/60"
+                aria-label={playing ? 'Pause video' : 'Play video'}
+                onClick={() => onTogglePlayback?.()}
+              >
+                {playing ? <Pause size={17} weight="fill" /> : <Play size={17} weight="fill" />}
+              </button>
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                <span className="w-9 shrink-0 text-right text-[11px] font-semibold leading-none tabular-nums text-white/80">
+                  {formatSeconds(shownTime)}
+                </span>
+                <input
+                  type="range"
+                  aria-label="Seek video"
+                  min={0}
+                  max={durationSeconds}
+                  step={0.1}
+                  value={shownTime}
+                  aria-valuetext={`${formatSeconds(shownTime)} of ${formatSeconds(durationSeconds)}`}
+                  disabled={durationSeconds <= 0}
+                  onChange={(event) => onSeek?.(Number(event.target.value))}
+                  className="player-seek min-w-0 flex-1"
+                  style={{ '--seek-progress': `${progress}%` } as CSSProperties}
+                />
+                <span className="w-9 shrink-0 text-[11px] font-medium leading-none tabular-nums text-white/40">
+                  {durationSeconds > 0 ? formatSeconds(durationSeconds) : '--:--'}
+                </span>
+              </div>
+            </div>
+          )}
+
+          <div
+            className={[
+              'relative flex items-center gap-1.5 sm:gap-2',
+              showPlayback ? 'mt-2' : '',
+            ].join(' ')}
+          >
+            {showMove && (
+              <button
+                type="button"
+                className={subtitleMoveMode ? ACTIVE_ACTION_BUTTON : ACTION_BUTTON}
+                aria-label="Move subtitles"
+                aria-pressed={subtitleMoveMode}
+                title="Move subtitles"
+                onClick={() => onSubtitleMoveModeChange(!subtitleMoveMode)}
+              >
+                <ArrowsOutCardinal size={16} weight="bold" />
+                <span className="hidden sm:inline">Move</span>
+              </button>
+            )}
+            <div className="flex-1" />
+            <button
+              type="button"
+              className={ACTION_BUTTON}
+              aria-label="Settings"
+              aria-expanded={settingsOpen}
+              onClick={() => setSettingsOpen(true)}
+            >
+              <SlidersHorizontal size={16} weight="bold" />
+              <span className="hidden sm:inline">Settings</span>
+            </button>
+            {active && (
+              <button
+                type="button"
+                className={ACTION_BUTTON}
+                aria-label="Hide player bar"
+                onClick={() => {
+                  setSettingsOpen(false)
+                  setBarHidden(true)
+                }}
+              >
+                <EyeSlash size={16} weight="bold" />
+                <span className="hidden sm:inline">Hide bar</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className={ACCENT_ACTION_BUTTON}
+              disabled={!supported}
+              aria-label={active ? 'Exit fullscreen' : 'Fullscreen'}
+              onClick={onToggleFullscreen}
+            >
+              {active ? (
+                <ArrowsInSimple size={16} weight="bold" />
+              ) : (
+                <ArrowsOutSimple size={16} weight="bold" />
+              )}
+              <span className="hidden sm:inline">{active ? 'Exit' : 'Fullscreen'}</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {settingsOpen &&
         target &&
         createPortal(
           <div
-            className="fixed inset-0 z-[200] flex items-end justify-center bg-black/60 p-2 backdrop-blur-sm sm:items-center"
+            className="fixed inset-0 z-[200] flex items-end justify-center bg-black/65 backdrop-blur-sm sm:items-center sm:p-4"
             role="presentation"
             onClick={() => setSettingsOpen(false)}
           >
@@ -187,9 +334,10 @@ export function WatchPlayerBar({
               role="dialog"
               aria-modal="true"
               aria-label="Player settings"
-              className="max-h-[85dvh] w-full max-w-sm overflow-y-auto rounded-3xl border border-border bg-surface p-5 text-text shadow-2xl"
+              className="max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-t-[1.75rem] border-t border-border bg-surface px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 text-text shadow-2xl sm:rounded-3xl sm:border sm:p-5"
               onClick={(event) => event.stopPropagation()}
             >
+              <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-border sm:hidden" />
               <div className="mb-4 flex items-start justify-between gap-3">
                 <div className="flex min-w-0 items-start gap-2.5">
                   <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent-strong">
@@ -246,6 +394,54 @@ export function WatchPlayerBar({
 
               <div className="mt-4 space-y-3 border-t border-border pt-4">
                 <p className="muted-label">Subtitle display</p>
+                {settings.subtitleMode === 'overlay' && (
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor="player-subtitle-size" className="muted-label">
+                        Subtitle size
+                      </label>
+                      <span className="text-xs font-semibold tabular-nums text-muted">
+                        {subtitleLayout.fontSize}px
+                      </span>
+                    </div>
+                    <input
+                      id="player-subtitle-size"
+                      type="range"
+                      min={SUBTITLE_FONT_SIZE_MIN}
+                      max={SUBTITLE_FONT_SIZE_MAX}
+                      step={1}
+                      value={subtitleLayout.fontSize}
+                      onChange={(event) =>
+                        onSubtitleLayoutChange(
+                          { ...subtitleLayout, fontSize: Number(event.target.value) },
+                          true,
+                        )
+                      }
+                      className="mt-2 h-2 w-full cursor-pointer accent-[var(--accent)]"
+                    />
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                      <p className="max-w-[16rem] text-xs text-muted">
+                        Use Move in the player bar to reposition it. Remembered for this video.
+                      </p>
+                      <button
+                        type="button"
+                        className="btn btn-outline min-h-8 shrink-0 px-2.5 text-xs"
+                        onClick={() =>
+                          onSubtitleLayoutChange(
+                            {
+                              ...subtitleLayout,
+                              x: DEFAULT_SUBTITLE_LAYOUT.x,
+                              y: DEFAULT_SUBTITLE_LAYOUT.y,
+                            },
+                            true,
+                          )
+                        }
+                      >
+                        Reset
+                      </button>
+                    </div>
+                  </div>
+                )}
                 <SelectField
                   label="Subtitle lines"
                   value={String(settings.subtitleLines)}

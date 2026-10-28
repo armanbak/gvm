@@ -7,8 +7,12 @@ interface YouTubePlayerProps {
   seekSignal: { time: number; nonce: number } | null
   /** Real playback position in seconds, polled from the player (~4Hz). */
   onTime?: (time: number) => void
+  /** Total duration in seconds once the player knows it. */
+  onDurationChange?: (duration: number) => void
   /** True while the video is actually playing (pauses stop subtitle drift). */
   onPlayingChange?: (playing: boolean) => void
+  /** Bump `nonce` to play or pause without exposing the player instance. */
+  toggleSignal?: { nonce: number } | null
   /** While true the video stays paused (e.g. a Persian bubble is open). */
   paused?: boolean
   /** Resume point in seconds, applied when the player becomes ready. */
@@ -29,6 +33,7 @@ interface YouTubePlayerProps {
 
 interface YTPlayer {
   getCurrentTime: () => number
+  getDuration?: () => number
   seekTo: (seconds: number, allowSeekAhead: boolean) => void
   loadVideoById: (videoId: string) => void
   pauseVideo?: () => void
@@ -117,7 +122,9 @@ export function YouTubePlayer({
   videoId,
   seekSignal,
   onTime,
+  onDurationChange,
   onPlayingChange,
+  toggleSignal,
   paused = false,
   startSeconds = 0,
   onEnded,
@@ -131,13 +138,18 @@ export function YouTubePlayer({
   const [started, setStarted] = useState(false)
   const [thumbFailed, setThumbFailed] = useState(false)
   const [failed, setFailed] = useState(false)
+  // If the API script is blocked, controls=0 would leave a video with no way
+  // to play it. Reload that rare fallback with YouTube's native controls.
+  const [apiFailed, setApiFailed] = useState(false)
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
   const playerRef = useRef<YTPlayer | null>(null)
   // Remembers whether playback was running when the pause arrived, so closing
   // the bubble resumes only what was actually playing.
   const playingRef = useRef(false)
   const autoResumeRef = useRef(false)
+  const pausedRef = useRef(paused)
   const onTimeRef = useRef(onTime)
+  const onDurationChangeRef = useRef(onDurationChange)
   const onPlayingChangeRef = useRef(onPlayingChange)
   const onEndedRef = useRef(onEnded)
   const startSecondsRef = useRef(startSeconds)
@@ -146,7 +158,9 @@ export function YouTubePlayer({
   const onPlaybackRateChangeRef = useRef(onPlaybackRateChange)
   const onQualityChangeRef = useRef(onQualityChange)
   const onQualitiesChangeRef = useRef(onQualitiesChange)
+  pausedRef.current = paused
   onTimeRef.current = onTime
+  onDurationChangeRef.current = onDurationChange
   onPlayingChangeRef.current = onPlayingChange
   onEndedRef.current = onEnded
   startSecondsRef.current = startSeconds
@@ -210,11 +224,34 @@ export function YouTubePlayer({
     }
   }, [seekSignal])
 
+  // The control strip below the video cannot reach the cross-origin player;
+  // it sends a nonce and the player toggles whichever state it is really in.
+  useEffect(() => {
+    if (!toggleSignal) return
+    const player = playerRef.current
+    if (!player) return
+    try {
+      if (playingRef.current) player.pauseVideo?.()
+      else player.playVideo?.()
+    } catch {
+      /* player not ready or tearing down */
+    }
+  }, [toggleSignal])
+
   useEffect(() => {
     if (!started || !iframeRef.current) return
     let cancelled = false
     let pollId = 0
     const iframe = iframeRef.current
+
+    function publishDuration(player: YTPlayer): void {
+      try {
+        const duration = player.getDuration?.()
+        if (Number.isFinite(duration)) onDurationChangeRef.current?.(duration as number)
+      } catch {
+        /* duration is only known once metadata has loaded */
+      }
+    }
 
     function startPolling(player: YTPlayer): void {
       window.clearInterval(pollId)
@@ -226,6 +263,7 @@ export function YouTubePlayer({
         } catch {
           /* frame blocked or tearing down — stay quiet */
         }
+        publishDuration(player)
       }, 250)
     }
 
@@ -251,6 +289,17 @@ export function YouTubePlayer({
       }
     }
 
+    function hideNativeCaptions(player: YTPlayer): void {
+      try {
+        // The app paints the German cue itself; YouTube's own captions would
+        // double up underneath it (and cc_load_policy=0 is only a default).
+        player.unloadModule?.('captions')
+        player.setOption?.('captions', 'track', {})
+      } catch {
+        /* captions module unavailable */
+      }
+    }
+
     function publishQualities(player: YTPlayer): void {
       try {
         const levels = player.getAvailableQualityLevels?.() ?? []
@@ -271,14 +320,10 @@ export function YouTubePlayer({
             onReady: () => {
               if (cancelled) return
               // Our DOM captions are the only captions on screen.
-              try {
-                player.unloadModule?.('captions')
-                player.setOption?.('captions', 'track', {})
-              } catch {
-                /* captions module unavailable */
-              }
+              hideNativeCaptions(player)
               applyPreferences(player)
               publishQualities(player)
+              publishDuration(player)
               const resume = Math.max(0, startSecondsRef.current)
               if (resume > 1) {
                 try {
@@ -286,6 +331,16 @@ export function YouTubePlayer({
                   onTimeRef.current?.(resume)
                 } catch {
                   /* the first poll will report the real position */
+                }
+              }
+              // The facade tap was the reader's play gesture; now that the API
+              // is ready, start playback without a second click. If autoplay
+              // is blocked, the app's control strip can still start it.
+              if (!pausedRef.current) {
+                try {
+                  player.playVideo?.()
+                } catch {
+                  /* autoplay guard */
                 }
               }
               startPolling(player)
@@ -301,6 +356,7 @@ export function YouTubePlayer({
               onPlayingChangeRef.current?.(playing)
               // A newly loaded video resets speed/quality; reapply on play.
               if (playing) {
+                hideNativeCaptions(player)
                 applyPreferences(player)
                 // Quality levels may only be known once the stream starts.
                 publishQualities(player)
@@ -312,6 +368,7 @@ export function YouTubePlayer({
               } catch {
                 /* ignore */
               }
+              publishDuration(player)
             },
             onPlaybackRateChange: (event) => {
               if (!cancelled && Number.isFinite(event.data)) {
@@ -336,9 +393,13 @@ export function YouTubePlayer({
         startPolling(player)
       })
       .catch(() => {
-        // API script blocked (offline/filtered network): the plain iframe
-        // underneath still plays; subtitles just won't auto-follow.
-        if (!cancelled) setFailed(false)
+        // API script blocked (offline/filtered network): fall back to the
+        // native controls so the video is still playable; subtitles just won't
+        // auto-follow until the API can load.
+        if (!cancelled) {
+          setFailed(false)
+          setApiFailed(true)
+        }
       })
 
     return () => {
@@ -382,7 +443,7 @@ export function YouTubePlayer({
         type="button"
         className={[
           'player-frame relative block w-full overflow-hidden',
-          fill ? 'h-full' : 'rounded-card border border-border',
+          fill ? 'h-full' : '',
         ].join(' ')}
         onClick={() => {
           setStarted(true)
@@ -410,8 +471,8 @@ export function YouTubePlayer({
           />
         )}
         <span className="absolute inset-0 flex items-center justify-center">
-          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-black/60 text-white">
-            <Play size={28} weight="fill" />
+          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white/95 text-[#0b0e14] shadow-[0_20px_50px_-20px_rgba(0,0,0,0.9)] ring-1 ring-white/50 backdrop-blur-sm">
+            <Play size={26} weight="fill" />
           </span>
         </span>
       </button>
@@ -422,31 +483,30 @@ export function YouTubePlayer({
   const resumeParam = startSeconds > 1 ? `&start=${Math.floor(startSeconds)}` : ''
   const src =
     `https://www.youtube-nocookie.com/embed/${videoId}` +
-    `?enablejsapi=1&rel=0&cc_load_policy=0&playsinline=1&fs=0&iv_load_policy=3${resumeParam}` +
+    // controls=0 is the only way to remove YouTube's volume, settings and
+    // captions buttons. The app owns play/seek in the control strip instead.
+    // `controls=1` only appears if the API script itself cannot load.
+    `?enablejsapi=1&rel=0&cc_load_policy=0&playsinline=1&controls=${apiFailed ? 1 : 0}&fs=0&iv_load_policy=3${resumeParam}` +
     (origin ? `&origin=${encodeURIComponent(origin)}` : '')
 
   return (
-    <div
-      className={[
-        'player-frame overflow-hidden',
-        fill ? 'h-full w-full' : 'rounded-card border border-border',
-      ].join(' ')}
-    >
+    <div className={['player-frame overflow-hidden', fill ? 'h-full w-full' : ''].join(' ')}>
       <iframe
+        key={apiFailed ? 'native-controls' : 'clean-controls'}
         ref={iframeRef}
         src={src}
         title="YouTube video"
-        // fs=0 hides YouTube's fullscreen button; dropping allowFullScreen
-        // also blocks its `f` shortcut, so the app owns the fullscreen layout
-        // (the only way our subtitle overlay can stay visible).
+        // controls=0 removes the native control strip; fs=0 and dropping
+        // allowFullScreen block YouTube fullscreen too, so the app owns the
+        // layout and its subtitle overlay stays visible.
         className={fill ? 'h-full w-full' : 'aspect-video w-full'}
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
         referrerPolicy="strict-origin-when-cross-origin"
       />
       {failed && (
         <p role="alert" className="bg-surface-2 px-3 py-2 text-sm text-muted">
-          YouTube reported this video cannot be embedded here — it may be restricted. Subtitles
-          stay readable below.
+          YouTube reported this video cannot be embedded here — it may be restricted. Subtitles stay
+          readable below.
         </p>
       )}
     </div>

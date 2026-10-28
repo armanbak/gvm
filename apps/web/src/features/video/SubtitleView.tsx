@@ -1,11 +1,22 @@
-import { ArrowDown } from '@phosphor-icons/react'
-import { useEffect, useRef, type MouseEvent } from 'react'
+import { ArrowDown, ArrowsOutCardinal } from '@phosphor-icons/react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react'
 import type { CaptionCue, SubtitleTap } from '@wortschatz/shared'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
 import { cueAtTime, cueContext, cueWindow } from '../../lib/captions'
 import { setSubtitleFollow } from '../settings/settingsSlice'
 import type { PersianResult } from './persian'
 import { SubtitleText } from './SubtitleText'
+import { DEFAULT_SUBTITLE_LAYOUT, type SubtitleLayout } from './subtitleLayout'
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), Math.max(min, max))
+}
 
 interface SubtitleViewProps {
   cues: CaptionCue[]
@@ -14,6 +25,13 @@ interface SubtitleViewProps {
   mode: 'overlay' | 'lines'
   /** Lines shown below the video in lines mode. */
   lines: number
+  /** Per-video placement and text size for the overlaid cue. */
+  layout?: SubtitleLayout
+  /** Called continuously while dragging and once more (`commit`) on release. */
+  onLayoutChange?: (layout: SubtitleLayout, commit?: boolean) => void
+  /** Temporary edit mode that reveals the drag handle on touch screens. */
+  moveMode?: boolean
+  onMoveModeChange?: (active: boolean) => void
   tap: SubtitleTap
   onLookup: (selection: string, sentence: string) => void
   onQueue: (surface: string, sentence: string) => void
@@ -31,11 +49,130 @@ interface SubtitleViewProps {
  * N lines below it. Both render tappable words; both are selectable so the
  * global selection toolbar explains dragged phrases with sentence context.
  */
-export function SubtitleView({ cues, time, mode, lines, tap, onLookup, onQueue, onExplainPersian, onSeek, openBubbleKey, onBubbleKeyChange, videoKey }: SubtitleViewProps) {
+export function SubtitleView({
+  cues,
+  time,
+  mode,
+  lines,
+  layout = DEFAULT_SUBTITLE_LAYOUT,
+  onLayoutChange,
+  moveMode = false,
+  onMoveModeChange,
+  tap,
+  onLookup,
+  onQueue,
+  onExplainPersian,
+  onSeek,
+  openBubbleKey,
+  onBubbleKeyChange,
+  videoKey,
+}: SubtitleViewProps) {
   const dispatch = useAppDispatch()
   const follow = useAppSelector((state) => state.settings.subtitleFollow)
   const active = cueAtTime(cues, time)
   const currentRef = useRef<HTMLLIElement | null>(null)
+  const overlayRef = useRef<HTMLDivElement | null>(null)
+  const [dragging, setDragging] = useState(false)
+  const latestLayoutRef = useRef(layout)
+  latestLayoutRef.current = layout
+  const dragRef = useRef<{
+    pointerId: number
+    startX: number
+    startY: number
+    centerX: number
+    centerY: number
+    width: number
+    height: number
+    stage: { left: number; top: number; width: number; height: number }
+    layout: SubtitleLayout
+  } | null>(null)
+
+  // The temporary move mode must not leave a handle floating on the video
+  // forever: hide it after a few seconds if the reader changes their mind.
+  useEffect(() => {
+    if (!moveMode || dragging || !onMoveModeChange) return
+    const timer = window.setTimeout(() => onMoveModeChange(false), 10000)
+    return () => window.clearTimeout(timer)
+  }, [dragging, moveMode, onMoveModeChange])
+
+  /** Pointer drag on the grip: exact placement, clamped inside the stage. */
+  function startDrag(event: ReactPointerEvent<HTMLButtonElement>): void {
+    const box = overlayRef.current
+    const stage = box?.parentElement
+    if (!box || !stage || !onLayoutChange) return
+    const stageRect = stage.getBoundingClientRect()
+    const boxRect = box.getBoundingClientRect()
+    if (stageRect.width <= 0 || stageRect.height <= 0) return
+    event.preventDefault()
+    event.stopPropagation()
+    try {
+      event.currentTarget.setPointerCapture?.(event.pointerId)
+    } catch {
+      /* pointer capture is unavailable in some browsers */
+    }
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      centerX: boxRect.left + boxRect.width / 2,
+      centerY: boxRect.top + boxRect.height / 2,
+      width: boxRect.width,
+      height: boxRect.height,
+      stage: {
+        left: stageRect.left,
+        top: stageRect.top,
+        width: stageRect.width,
+        height: stageRect.height,
+      },
+      layout,
+    }
+    latestLayoutRef.current = layout
+    setDragging(true)
+  }
+
+  function moveDrag(event: ReactPointerEvent<HTMLButtonElement>): void {
+    const drag = dragRef.current
+    if (!drag || event.pointerId !== drag.pointerId) return
+    event.preventDefault()
+    const halfWidth = drag.width / 2
+    const halfHeight = drag.height / 2
+    // Keep the grip reachable inside the stage, not just the text box.
+    const marginX = 14
+    const marginTop = 32
+    const marginBottom = 8
+    const centerX = clamp(
+      drag.centerX + event.clientX - drag.startX,
+      drag.stage.left + halfWidth + marginX,
+      drag.stage.left + drag.stage.width - halfWidth - marginX,
+    )
+    const centerY = clamp(
+      drag.centerY + event.clientY - drag.startY,
+      drag.stage.top + halfHeight + marginTop,
+      drag.stage.top + drag.stage.height - halfHeight - marginBottom,
+    )
+    const next: SubtitleLayout = {
+      ...drag.layout,
+      x: Math.round(((centerX - drag.stage.left) / drag.stage.width) * 10000) / 100,
+      y: Math.round(((centerY - drag.stage.top) / drag.stage.height) * 10000) / 100,
+    }
+    latestLayoutRef.current = next
+    onLayoutChange?.(next, false)
+  }
+
+  function endDrag(event: ReactPointerEvent<HTMLButtonElement>): void {
+    const drag = dragRef.current
+    if (!drag || event.pointerId !== drag.pointerId) return
+    dragRef.current = null
+    setDragging(false)
+    try {
+      event.currentTarget.releasePointerCapture?.(event.pointerId)
+    } catch {
+      /* already released */
+    }
+    onLayoutChange?.(latestLayoutRef.current, true)
+    // One drag is usually the whole adjustment; restore the clean reading view.
+    if (moveMode) onMoveModeChange?.(false)
+  }
 
   useEffect(() => {
     if (mode === 'lines' && follow) currentRef.current?.scrollIntoView?.({ block: 'nearest' })
@@ -53,25 +190,62 @@ export function SubtitleView({ cues, time, mode, lines, tap, onLookup, onQueue, 
   if (mode === 'overlay') {
     const cue = active === -1 ? null : cues[active]
     if (!cue) return null
+    const gripVisible = dragging || moveMode
     return (
       <div
+        ref={overlayRef}
         data-selectable
-        className="pointer-events-none absolute inset-x-2 bottom-14 flex justify-center sm:bottom-16"
+        data-subtitle-x={layout.x}
+        data-subtitle-y={layout.y}
+        data-subtitle-font-size={layout.fontSize}
+        data-subtitle-move-mode={moveMode ? 'true' : 'false'}
+        className={`pointer-events-none absolute z-10 max-w-[calc(100%-1rem)] ${dragging ? 'select-none' : ''}`}
+        style={{
+          left: `${layout.x}%`,
+          top: `${layout.y}%`,
+          transform: 'translate(-50%, -50%)',
+        }}
       >
-        <p className="pointer-events-auto max-w-[min(100%,56rem)] rounded-sm bg-black/80 px-2.5 py-1 text-center text-[18px] font-medium leading-snug text-white shadow-lg">
-          <SubtitleText
-            text={cue.text}
-            sentence={cueContext(cues, active)}
-            nextCue={cues[active + 1]?.text}
-            tap={tap}
-            onLookup={onLookup}
-            onQueue={onQueue}
-            onExplainPersian={onExplainPersian}
-            openBubbleKey={openBubbleKey}
-            onBubbleKeyChange={onBubbleKeyChange}
-            videoKey={videoKey}
-          />
-        </p>
+        <div
+          className={`group relative pointer-events-auto rounded-lg transition-shadow ${
+            gripVisible ? 'ring-2 ring-[#aeb8ff]/35 ring-offset-2 ring-offset-black/30' : ''
+          }`}
+        >
+          <button
+            type="button"
+            aria-label="Drag subtitles"
+            title="Drag subtitles"
+            data-visible={gripVisible ? 'true' : 'false'}
+            aria-hidden={gripVisible ? undefined : true}
+            tabIndex={gripVisible ? 0 : -1}
+            className={`subtitle-drag-grip absolute -top-7 left-1/2 z-20 inline-flex h-7 w-7 -translate-x-1/2 touch-none items-center justify-center rounded-full border border-white/15 bg-[#0b0e14]/90 text-white/80 shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur-md hover:text-white ${
+              dragging ? 'cursor-grabbing' : 'cursor-grab'
+            }`}
+            onPointerDown={startDrag}
+            onPointerMove={moveDrag}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
+          >
+            <ArrowsOutCardinal size={14} weight="bold" />
+          </button>
+          <p
+            className="max-w-[min(100%,56rem)] rounded-lg bg-black/75 px-3 py-1.5 text-center font-medium leading-snug text-balance text-white shadow-[0_8px_30px_rgba(0,0,0,0.55)] ring-1 ring-white/10"
+            style={{ fontSize: `${layout.fontSize}px` }}
+          >
+            <SubtitleText
+              text={cue.text}
+              sentence={cueContext(cues, active)}
+              nextCue={cues[active + 1]?.text}
+              tap={tap}
+              onLookup={onLookup}
+              onQueue={onQueue}
+              onExplainPersian={onExplainPersian}
+              openBubbleKey={openBubbleKey}
+              onBubbleKeyChange={onBubbleKeyChange}
+              videoKey={videoKey}
+            />
+          </p>
+        </div>
       </div>
     )
   }
@@ -91,48 +265,48 @@ export function SubtitleView({ cues, time, mode, lines, tap, onLookup, onQueue, 
           </button>
         </div>
       )}
-    <ul
-      data-selectable
-      className="space-y-2"
-      aria-label="Subtitles"
-      onWheel={pauseFollow}
-      onTouchMove={pauseFollow}
-    >
-      {visible.map((index) => {
-        const cue = cues[index]!
-        const isActive = index === active
-        return (
-          <li
-            key={`${cue.start}-${index}`}
-            ref={isActive ? currentRef : undefined}
-            className={[
-              'card cursor-pointer p-3 transition-colors',
-              isActive ? 'border-accent' : '',
-            ].join(' ')}
-            onClick={(event: MouseEvent<HTMLLIElement>) => {
-              // Word taps open the lookup menu; only bare cue taps seek.
-              if ((event.target as HTMLElement).closest('button, [role="menu"]')) return
-              onSeek(cue.start + 0.01)
-            }}
-          >
-            <p className="text-[15px] leading-relaxed">
-              <SubtitleText
-                text={cue.text}
-                sentence={cueContext(cues, index)}
-                nextCue={cues[index + 1]?.text}
-                tap={tap}
-                onLookup={onLookup}
-                onQueue={onQueue}
-                onExplainPersian={onExplainPersian}
-                openBubbleKey={openBubbleKey}
-                onBubbleKeyChange={onBubbleKeyChange}
-                videoKey={videoKey}
-              />
-            </p>
-          </li>
-        )
-      })}
-    </ul>
+      <ul
+        data-selectable
+        className="space-y-2"
+        aria-label="Subtitles"
+        onWheel={pauseFollow}
+        onTouchMove={pauseFollow}
+      >
+        {visible.map((index) => {
+          const cue = cues[index]!
+          const isActive = index === active
+          return (
+            <li
+              key={`${cue.start}-${index}`}
+              ref={isActive ? currentRef : undefined}
+              className={[
+                'card cursor-pointer p-3 transition-colors',
+                isActive ? 'border-accent' : '',
+              ].join(' ')}
+              onClick={(event: MouseEvent<HTMLLIElement>) => {
+                // Word taps open the lookup menu; only bare cue taps seek.
+                if ((event.target as HTMLElement).closest('button, [role="menu"]')) return
+                onSeek(cue.start + 0.01)
+              }}
+            >
+              <p className="text-[15px] leading-relaxed">
+                <SubtitleText
+                  text={cue.text}
+                  sentence={cueContext(cues, index)}
+                  nextCue={cues[index + 1]?.text}
+                  tap={tap}
+                  onLookup={onLookup}
+                  onQueue={onQueue}
+                  onExplainPersian={onExplainPersian}
+                  openBubbleKey={openBubbleKey}
+                  onBubbleKeyChange={onBubbleKeyChange}
+                  videoKey={videoKey}
+                />
+              </p>
+            </li>
+          )
+        })}
+      </ul>
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   ArrowLeft,
@@ -57,6 +57,12 @@ import { QueuePanel } from './QueuePanel'
 import { emptyPersianResult, persianErrorMessage, type PersianResult } from './persian'
 import { readPersianCache, writePersianCache } from './persianCache'
 import { SubtitleView } from './SubtitleView'
+import {
+  DEFAULT_SUBTITLE_LAYOUT,
+  readSubtitleLayout,
+  writeSubtitleLayout,
+  type SubtitleLayout,
+} from './subtitleLayout'
 import { UploadPlayer } from './UploadPlayer'
 import { VideoFullscreen } from './VideoFullscreen'
 import { useVideoSection } from './useVideoSection'
@@ -176,6 +182,23 @@ interface HistoryMeta {
   durationSeconds: number | null
 }
 
+/**
+ * Keep the subtitle coordinate system on the picture, not the whole screen.
+ * In fullscreen a portrait phone shows a centred 16:9 video with large black
+ * bars; the overlay must move with the picture instead of drifting to the
+ * bottom of the viewport.
+ */
+function SubtitleCanvas({ active, children }: { active: boolean; children: ReactNode }) {
+  if (!active) return <>{children}</>
+  return (
+    <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+      <div data-subtitle-canvas className="relative aspect-video max-h-full w-full">
+        {children}
+      </div>
+    </div>
+  )
+}
+
 /** Learn from videos: YouTube captions (cached) or an uploaded subtitle file. */
 export default function WatchPage() {
   const dispatch = useAppDispatch()
@@ -200,6 +223,11 @@ export default function WatchPage() {
   const [playbackRate, setPlaybackRate] = useState(1)
   const [quality, setQuality] = useState('auto')
   const [qualities, setQualities] = useState<string[]>([])
+  const [subtitleLayout, setSubtitleLayout] = useState<SubtitleLayout>(DEFAULT_SUBTITLE_LAYOUT)
+  const [playerPlaying, setPlayerPlaying] = useState(false)
+  const [playerDuration, setPlayerDuration] = useState(0)
+  /** Temporary on-video subtitle edit mode; the grip appears only then. */
+  const [subtitleMoveMode, setSubtitleMoveMode] = useState(false)
 
   const [link, setLink] = useState('')
   const [source, setSource] = useState<Source>({ kind: 'none' })
@@ -216,6 +244,7 @@ export default function WatchPage() {
   const [fallbackCues, setFallbackCues] = useState<CaptionCue[] | null>(null)
   const [time, setTime] = useState(0)
   const [seekSignal, setSeekSignal] = useState<{ time: number; nonce: number } | null>(null)
+  const [togglePlaybackSignal, setTogglePlaybackSignal] = useState<{ nonce: number } | null>(null)
   const [resumeAt, setResumeAt] = useState(0)
   const [autoplay, setAutoplay] = useState(false)
   const [focusMode, setFocusMode] = useState(false)
@@ -514,10 +543,30 @@ export default function WatchPage() {
   )
 
   // Quality levels belong to one video; speed is a session preference and stays.
+  // Subtitle placement and size are also per video: restore what this clip had
+  // last time. Dragging updates the view continuously and commits on release.
   useEffect(() => {
     setQuality('auto')
     setQualities([])
+    setSubtitleLayout(readSubtitleLayout(videoKey))
+    setSubtitleMoveMode(false)
   }, [videoKey])
+
+  const handleSubtitleLayoutChange = useCallback(
+    (next: SubtitleLayout, commit = true) => {
+      setSubtitleLayout(next)
+      if (commit) writeSubtitleLayout(videoKey, next)
+    },
+    [videoKey],
+  )
+
+  const handleDurationChange = useCallback((seconds: number) => {
+    setPlayerDuration(Number.isFinite(seconds) && seconds > 0 ? seconds : 0)
+  }, [])
+
+  const togglePlayback = useCallback(() => {
+    setTogglePlaybackSignal({ nonce: Date.now() })
+  }, [])
 
   // Switching sources restarts playback position and lookup state.
   useEffect(() => {
@@ -526,6 +575,10 @@ export default function WatchPage() {
     savedInitialRef.current = null
     setTime(0)
     setSeekSignal(null)
+    setTogglePlaybackSignal(null)
+    setPlayerPlaying(false)
+    setPlayerDuration(0)
+    setSubtitleMoveMode(false)
     setLookup(null)
     setOpenBubbleKey(null)
     setQueueFull(false)
@@ -557,6 +610,7 @@ export default function WatchPage() {
 
   const handlePlayingChange = useCallback(
     (isPlaying: boolean) => {
+      setPlayerPlaying(isPlaying)
       if (!isPlaying && youtubeId && timeVideoRef.current === youtubeId) {
         historySaverRef.current(youtubeId)
       }
@@ -1209,11 +1263,15 @@ export default function WatchPage() {
 
           {youtubeId && (
             <>
-              <div className="mt-3 overflow-hidden rounded-3xl border border-border bg-[#0b0d12] p-2 shadow-xl sm:p-3">
+              <div className="mt-3 overflow-hidden rounded-2xl border border-border bg-[#0b0d12] shadow-[0_24px_60px_-36px_rgba(0,0,0,0.75)] sm:rounded-3xl">
                 <VideoFullscreen label={displayTitle}>
                   {({ active, supported, toggle }) => (
                     <>
-                      <div className={active ? 'player-stage relative h-full w-full bg-black' : 'relative'}>
+                      <div
+                        className={
+                          active ? 'player-stage relative h-full w-full bg-black' : 'relative'
+                        }
+                      >
                         <div
                           className={
                             active
@@ -1225,7 +1283,9 @@ export default function WatchPage() {
                             videoId={youtubeId}
                             seekSignal={seekSignal}
                             onTime={handleTime}
+                            onDurationChange={handleDurationChange}
                             onPlayingChange={handlePlayingChange}
+                            toggleSignal={togglePlaybackSignal}
                             onEnded={handleEnded}
                             paused={bubbleOpen}
                             startSeconds={resumeAt}
@@ -1235,20 +1295,26 @@ export default function WatchPage() {
                             onQualitiesChange={setQualities}
                           />
                           {cues && (active || subtitleMode === 'overlay') && (
-                            <SubtitleView
-                              cues={cues}
-                              time={time}
-                              mode="overlay"
-                              lines={subtitleLines}
-                              tap={subtitleTap}
-                              onLookup={handleLookup}
-                              onQueue={handleQueue}
-                              onExplainPersian={handleExplainPersian}
-                              onSeek={seekTo}
-                              openBubbleKey={openBubbleKey}
-                              onBubbleKeyChange={setOpenBubbleKey}
-                              videoKey={videoKey}
-                            />
+                            <SubtitleCanvas active={active}>
+                              <SubtitleView
+                                cues={cues}
+                                time={time}
+                                mode="overlay"
+                                lines={subtitleLines}
+                                layout={subtitleLayout}
+                                onLayoutChange={handleSubtitleLayoutChange}
+                                moveMode={subtitleMoveMode}
+                                onMoveModeChange={setSubtitleMoveMode}
+                                tap={subtitleTap}
+                                onLookup={handleLookup}
+                                onQueue={handleQueue}
+                                onExplainPersian={handleExplainPersian}
+                                onSeek={seekTo}
+                                openBubbleKey={openBubbleKey}
+                                onBubbleKeyChange={setOpenBubbleKey}
+                                videoKey={videoKey}
+                              />
+                            </SubtitleCanvas>
                           )}
                         </div>
                       </div>
@@ -1262,10 +1328,19 @@ export default function WatchPage() {
                         quality={quality}
                         qualities={qualities}
                         onQualityChange={setQuality}
+                        subtitleLayout={subtitleLayout}
+                        onSubtitleLayoutChange={handleSubtitleLayoutChange}
+                        subtitleMoveMode={subtitleMoveMode}
+                        onSubtitleMoveModeChange={setSubtitleMoveMode}
+                        playing={playerPlaying}
+                        duration={playerDuration}
+                        time={time}
+                        onSeek={seekTo}
+                        onTogglePlayback={togglePlayback}
                         youtube
                       />
                       {!active && subtitleMode === 'lines' && cues && (
-                        <div className="max-h-[46vh] overflow-y-auto border-t border-white/10 bg-surface p-3 text-text">
+                        <div className="max-h-[46vh] overflow-y-auto border-t border-white/10 bg-surface p-3 text-text sm:p-4">
                           <SubtitleView
                             cues={cues}
                             time={time}
@@ -1287,29 +1362,23 @@ export default function WatchPage() {
                 </VideoFullscreen>
               </div>
 
-              <div className="mt-2 flex min-h-7 flex-wrap items-center justify-between gap-2 px-1 text-xs text-muted">
-                <span className="inline-flex items-center gap-1.5">
-                  {captionsQuery.isFetching && (
-                    <>
-                      <Spinner size={14} /> Loading German subtitles…
-                    </>
-                  )}
-                  {!captionsQuery.isFetching && cues && (
-                    <>
-                      <Check size={14} weight="bold" className="text-success-strong" />
-                      {fallbackCues ? 'Using your pasted subtitles' : 'German subtitles ready'}
-                    </>
-                  )}
-                  {!captionsQuery.isFetching && !cues && !captionsQuery.error && (
-                    <span className="inline-flex items-center gap-1.5">
-                      <Clock size={14} /> Looking for a German track…
-                    </span>
-                  )}
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Clock size={14} />
-                  {formatSeconds(time)}
-                </span>
+              <div className="mt-2 flex min-h-6 flex-wrap items-center gap-2 px-1 text-[11px] text-muted">
+                {captionsQuery.isFetching && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Spinner size={13} /> Loading German subtitles…
+                  </span>
+                )}
+                {!captionsQuery.isFetching && cues && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Check size={13} weight="bold" className="text-success-strong" />
+                    {fallbackCues ? 'Using your pasted subtitles' : 'German subtitles ready'}
+                  </span>
+                )}
+                {!captionsQuery.isFetching && !cues && !captionsQuery.error && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Clock size={13} /> Looking for a German track…
+                  </span>
+                )}
               </div>
 
               {captionsQuery.error && !fallbackCues && (
@@ -1640,11 +1709,15 @@ export default function WatchPage() {
 
           {source.kind === 'upload' && (
             <>
-              <div className="mt-3 overflow-hidden rounded-3xl border border-border bg-[#0b0d12] p-2 shadow-xl sm:p-3">
+              <div className="mt-3 overflow-hidden rounded-2xl border border-border bg-[#0b0d12] shadow-[0_24px_60px_-36px_rgba(0,0,0,0.75)] sm:rounded-3xl">
                 <VideoFullscreen label={displayTitle}>
                   {({ active, supported, toggle }) => (
                     <>
-                      <div className={active ? 'player-stage relative h-full w-full bg-black' : 'relative'}>
+                      <div
+                        className={
+                          active ? 'player-stage relative h-full w-full bg-black' : 'relative'
+                        }
+                      >
                         <div
                           className={
                             active
@@ -1663,20 +1736,26 @@ export default function WatchPage() {
                             />
                           )}
                           {cues && (active || (source.videoUrl && subtitleMode === 'overlay')) && (
-                            <SubtitleView
-                              cues={cues}
-                              time={time}
-                              mode="overlay"
-                              lines={subtitleLines}
-                              tap={subtitleTap}
-                              onLookup={handleLookup}
-                              onQueue={handleQueue}
-                              onExplainPersian={handleExplainPersian}
-                              onSeek={seekTo}
-                              openBubbleKey={openBubbleKey}
-                              onBubbleKeyChange={setOpenBubbleKey}
-                              videoKey={videoKey}
-                            />
+                            <SubtitleCanvas active={active}>
+                              <SubtitleView
+                                cues={cues}
+                                time={time}
+                                mode="overlay"
+                                lines={subtitleLines}
+                                layout={subtitleLayout}
+                                onLayoutChange={handleSubtitleLayoutChange}
+                                moveMode={subtitleMoveMode}
+                                onMoveModeChange={setSubtitleMoveMode}
+                                tap={subtitleTap}
+                                onLookup={handleLookup}
+                                onQueue={handleQueue}
+                                onExplainPersian={handleExplainPersian}
+                                onSeek={seekTo}
+                                openBubbleKey={openBubbleKey}
+                                onBubbleKeyChange={setOpenBubbleKey}
+                                videoKey={videoKey}
+                              />
+                            </SubtitleCanvas>
                           )}
                         </div>
                       </div>
@@ -1690,10 +1769,14 @@ export default function WatchPage() {
                         quality={quality}
                         qualities={qualities}
                         onQualityChange={setQuality}
+                        subtitleLayout={subtitleLayout}
+                        onSubtitleLayoutChange={handleSubtitleLayoutChange}
+                        subtitleMoveMode={subtitleMoveMode}
+                        onSubtitleMoveModeChange={setSubtitleMoveMode}
                         youtube={false}
                       />
                       {!active && (subtitleMode === 'lines' || !source.videoUrl) && cues && (
-                        <div className="max-h-[46vh] overflow-y-auto border-t border-white/10 bg-surface p-3 text-text">
+                        <div className="max-h-[46vh] overflow-y-auto border-t border-white/10 bg-surface p-3 text-text sm:p-4">
                           <SubtitleView
                             cues={cues}
                             time={time}

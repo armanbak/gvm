@@ -37,6 +37,7 @@ function installYtMock(
       events.onPlaybackQualityChange = options.events.onPlaybackQualityChange
     return {
       getCurrentTime: () => current.value,
+      getDuration: () => 312,
       seekTo,
       loadVideoById: vi.fn(),
       pauseVideo,
@@ -94,7 +95,11 @@ describe('YouTubePlayer', () => {
 
     const frame = await screen.findByTitle('YouTube video')
     expect(frame).toHaveAttribute('src', expect.stringContaining('enablejsapi=1'))
-    expect(frame).toHaveAttribute('src', expect.stringContaining('youtube-nocookie.com/embed/dQw4w9WgXcQ'))
+    expect(frame).toHaveAttribute('src', expect.stringContaining('controls=0'))
+    expect(frame).toHaveAttribute(
+      'src',
+      expect.stringContaining('youtube-nocookie.com/embed/dQw4w9WgXcQ'),
+    )
     expect(frame).toHaveAttribute('referrerpolicy', 'strict-origin-when-cross-origin')
     // Facade tap resets the page clock immediately.
     expect(onTime).toHaveBeenCalledWith(0)
@@ -112,19 +117,29 @@ describe('YouTubePlayer', () => {
     const frame = await screen.findByTitle('YouTube video')
     const srcBefore = frame.getAttribute('src')
 
-    rerender(<YouTubePlayer videoId="dQw4w9WgXcQ" seekSignal={{ time: 75.4, nonce: 1 }} onTime={onTime} />)
+    rerender(
+      <YouTubePlayer videoId="dQw4w9WgXcQ" seekSignal={{ time: 75.4, nonce: 1 }} onTime={onTime} />,
+    )
 
     await waitFor(() => expect(seekTo).toHaveBeenCalledWith(75.4, true))
     expect(screen.getByTitle('YouTube video').getAttribute('src')).toBe(srcBefore)
     expect(onTime).toHaveBeenCalledWith(75.4)
   })
 
-  it('reports the real player position on a poll', async () => {
+  it('reports the real player position and duration on a poll', async () => {
     vi.useFakeTimers()
     const current = { value: 31.2 }
     installYtMock(current)
     const onTime = vi.fn()
-    render(<YouTubePlayer videoId="dQw4w9WgXcQ" seekSignal={null} onTime={onTime} />)
+    const onDurationChange = vi.fn()
+    render(
+      <YouTubePlayer
+        videoId="dQw4w9WgXcQ"
+        seekSignal={null}
+        onTime={onTime}
+        onDurationChange={onDurationChange}
+      />,
+    )
 
     fireEvent.click(screen.getByRole('button', { name: 'Load the YouTube player' }))
     await act(async () => {
@@ -135,6 +150,7 @@ describe('YouTubePlayer', () => {
       await vi.advanceTimersByTimeAsync(300)
     })
     expect(onTime).toHaveBeenCalledWith(31.2)
+    expect(onDurationChange).toHaveBeenCalledWith(312)
   })
 
   it('shows a placeholder when the thumbnail is blocked', () => {
@@ -146,7 +162,7 @@ describe('YouTubePlayer', () => {
     expect(screen.getByText('YouTube thumbnail blocked')).toBeInTheDocument()
   })
 
-  it('keeps native captions and fullscreen off, and applies speed and quality', async () => {
+  it('keeps native controls, captions and fullscreen off, and applies speed and quality', async () => {
     const current = { value: 0 }
     const events: Parameters<typeof installYtMock>[1] = {}
     const mock = installYtMock(current, events)
@@ -167,9 +183,12 @@ describe('YouTubePlayer', () => {
     const frame = await screen.findByTitle('YouTube video')
     expect(frame).toHaveAttribute(
       'src',
-      expect.stringMatching(/cc_load_policy=0.*fs=0|fs=0.*cc_load_policy=0/),
+      expect.stringMatching(
+        /cc_load_policy=0.*controls=0.*fs=0|fs=0.*controls=0.*cc_load_policy=0/,
+      ),
     )
-    // The app owns fullscreen so its subtitle overlay stays in the same DOM.
+    // The app owns controls and fullscreen so its subtitle overlay stays in the
+    // same DOM; controls=0 also removes YouTube's volume/settings/captions.
     expect(frame.hasAttribute('allowfullscreen')).toBe(false)
 
     await act(async () => {
@@ -180,6 +199,8 @@ describe('YouTubePlayer', () => {
     expect(mock.setPlaybackRate).toHaveBeenCalledWith(1.5)
     expect(mock.setPlaybackQuality).toHaveBeenCalledWith('hd720')
     expect(onQualitiesChange).toHaveBeenCalledWith(['hd1080', 'hd720'])
+    // The facade tap is the play gesture; no second click is needed.
+    expect(mock.playVideo).toHaveBeenCalled()
 
     await act(async () => {
       events.onPlaybackQualityChange?.({ data: 'hd1080' })
@@ -199,11 +220,35 @@ describe('YouTubePlayer', () => {
     await waitFor(() => expect(mock.setPlaybackQuality).toHaveBeenCalledWith('default'))
   })
 
+  it('toggles playback when the app control sends a signal', async () => {
+    const current = { value: 0 }
+    const events: { onStateChange?: (event: { data: number }) => void } = {}
+    const { playVideo, pauseVideo } = installYtMock(current, events)
+    const { rerender } = render(
+      <YouTubePlayer videoId="dQw4w9WgXcQ" seekSignal={null} toggleSignal={null} />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Load the YouTube player' }))
+    await screen.findByTitle('YouTube video')
+    playVideo.mockClear()
+
+    rerender(<YouTubePlayer videoId="dQw4w9WgXcQ" seekSignal={null} toggleSignal={{ nonce: 1 }} />)
+    await waitFor(() => expect(playVideo).toHaveBeenCalledTimes(1))
+
+    await act(async () => {
+      events.onStateChange?.({ data: 1 })
+    })
+    rerender(<YouTubePlayer videoId="dQw4w9WgXcQ" seekSignal={null} toggleSignal={{ nonce: 2 }} />)
+    await waitFor(() => expect(pauseVideo).toHaveBeenCalledTimes(1))
+  })
+
   it('pauses while a bubble is open and resumes on close', async () => {
     const current = { value: 0 }
     const events: { onStateChange?: (event: { data: number }) => void } = {}
     const { pauseVideo, playVideo } = installYtMock(current, events)
-    const { rerender } = render(<YouTubePlayer videoId="dQw4w9WgXcQ" seekSignal={null} paused={false} />)
+    const { rerender } = render(
+      <YouTubePlayer videoId="dQw4w9WgXcQ" seekSignal={null} paused={false} />,
+    )
 
     fireEvent.click(screen.getByRole('button', { name: 'Load the YouTube player' }))
     await screen.findByTitle('YouTube video')
@@ -223,7 +268,9 @@ describe('YouTubePlayer', () => {
     const current = { value: 0 }
     const events: { onStateChange?: (event: { data: number }) => void } = {}
     const { pauseVideo, playVideo } = installYtMock(current, events)
-    const { rerender } = render(<YouTubePlayer videoId="dQw4w9WgXcQ" seekSignal={null} paused={false} />)
+    const { rerender } = render(
+      <YouTubePlayer videoId="dQw4w9WgXcQ" seekSignal={null} paused={false} />,
+    )
 
     fireEvent.click(screen.getByRole('button', { name: 'Load the YouTube player' }))
     await screen.findByTitle('YouTube video')
