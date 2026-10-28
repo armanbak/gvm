@@ -637,10 +637,10 @@ describe('WatchPage', () => {
 
     expect(await screen.findByRole('button', { name: 'Queue Hallo' })).toBeInTheDocument()
     const bar = document.querySelector('.watch-player-bar') as HTMLElement
-    expect(within(bar).getByLabelText('Subtitle type')).toHaveValue('lines')
-    expect(within(bar).getByLabelText('Word tap action')).toHaveValue('queue')
-    expect(within(bar).getByLabelText('Playback speed')).toHaveValue('1')
-    expect(within(bar).getByLabelText('Video quality')).toHaveValue('auto')
+    // The strip stays minimal: settings live in the sheet, not next to the video.
+    expect(within(bar).queryByRole('combobox')).toBeNull()
+    expect(within(bar).getByRole('button', { name: 'Settings' })).toBeInTheDocument()
+    expect(within(bar).getByRole('button', { name: 'Fullscreen' })).toBeInTheDocument()
 
     // jsdom has no Fullscreen API, so this exercises the fixed fallback while
     // still proving the active cue overlay stays rendered in lines mode.
@@ -651,19 +651,28 @@ describe('WatchPage', () => {
 
     fireEvent.click(within(bar).getByRole('button', { name: 'Settings' }))
     const dialog = await screen.findByRole('dialog', { name: 'Player settings' })
+    expect(within(dialog).getByLabelText('Subtitle type')).toHaveValue('lines')
+    expect(within(dialog).getByLabelText('Word tap action')).toHaveValue('queue')
+    expect(within(dialog).getByLabelText('Playback speed')).toHaveValue('1')
+    expect(within(dialog).getByLabelText('Video quality')).toHaveValue('auto')
     expect(within(dialog).getByText('Subtitle lines')).toBeInTheDocument()
     expect(within(dialog).getByText('Show Persian text')).toBeInTheDocument()
-    expect(within(dialog).getByText('Queue limit')).toBeInTheDocument()
-    expect(within(dialog).getByText('AI model')).toBeInTheDocument()
+    expect(within(dialog).queryByText('Queue limit')).toBeNull()
+    expect(within(dialog).queryByText('Auto-fetch full meanings')).toBeNull()
+    expect(within(dialog).queryByText('AI model')).toBeNull()
 
-    fireEvent.change(within(bar).getByLabelText('Subtitle type'), {
+    fireEvent.change(within(dialog).getByLabelText('Subtitle type'), {
       target: { value: 'overlay' },
     })
-    fireEvent.change(within(bar).getByLabelText('Word tap action'), {
+    fireEvent.change(within(dialog).getByLabelText('Word tap action'), {
       target: { value: 'library_first' },
+    })
+    fireEvent.change(within(dialog).getByLabelText('Playback speed'), {
+      target: { value: '1.5' },
     })
     expect(store.getState().settings.subtitleMode).toBe('overlay')
     expect(store.getState().settings.subtitleTap).toBe('library_first')
+    expect(within(dialog).getByLabelText('Playback speed')).toHaveValue('1.5')
   })
 
   it('uses an exact library meaning first without queueing the word', async () => {

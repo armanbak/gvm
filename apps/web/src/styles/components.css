@@ -262,6 +262,11 @@
     -webkit-touch-callout: none;
   }
 
+  /* The control deck is always dark, even in the light app theme. */
+  .watch-player-bar {
+    color-scheme: dark;
+  }
+
   /* Native and pseudo fullscreen share one layout: the player stage fills the
      screen, while the page's subtitle overlay stays inside the same element. */
   .video-fullscreen:fullscreen,
