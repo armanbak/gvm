@@ -1,6 +1,9 @@
 import { detailsFor, statusOf } from '../account/apiError'
 
-/** One instant-Persian answer: the meaning, its nuance note, or why it missed. */
+/**
+ * One instant-Persian answer: the contextual meaning plus a short Persian
+ * explanation of that meaning in the sentence, or why it missed.
+ */
 export interface PersianResult {
   persian: string | null
   persianNote: string | null

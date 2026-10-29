@@ -11,6 +11,8 @@ interface UploadPlayerProps {
   playbackRate?: number
   /** Fill the fullscreen stage instead of keeping the 16:9 inline shape. */
   fill?: boolean
+  /** Play/pause changes, so Watch can save progress and warm upcoming words. */
+  onPlayingChange?: (playing: boolean) => void
 }
 
 /** A plain video element for uploaded files; time flows to the subtitles. */
@@ -21,6 +23,7 @@ export function UploadPlayer({
   paused = false,
   playbackRate = 1,
   fill = false,
+  onPlayingChange,
 }: UploadPlayerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null)
   // Remembers whether playback was running when the pause arrived, so closing
@@ -79,6 +82,9 @@ export function UploadPlayer({
         onTimeUpdate={(event) => onTime(event.currentTarget.currentTime)}
         onSeeked={(event) => onTime(event.currentTarget.currentTime)}
         onLoadedMetadata={(event) => onTime(event.currentTarget.currentTime)}
+        onPlay={() => onPlayingChange?.(true)}
+        onPause={() => onPlayingChange?.(false)}
+        onEnded={() => onPlayingChange?.(false)}
       />
     </div>
   )

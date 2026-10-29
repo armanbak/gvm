@@ -19,10 +19,7 @@ const NOUN_ANSWER = {
           isMain: true,
           persian: 'ایستگاه',
           germanExplanation: 'Wo Züge halten.',
-          examples: [
-            { de: 'Ich warte am Bahnhof.' },
-            { de: 'Der Bahnhof ist nah.' },
-          ],
+          examples: [{ de: 'Ich warte am Bahnhof.' }, { de: 'Der Bahnhof ist nah.' }],
         },
       ],
     },
@@ -253,9 +250,7 @@ describe('runGemini', () => {
       [3, 'k0'],
     ] as const) {
       seen.length = 0
-      const result = await runGemini(
-        options({ keys: 'k0,k1,k2', keyIndex: slot, fetchImpl }),
-      )
+      const result = await runGemini(options({ keys: 'k0,k1,k2', keyIndex: slot, fetchImpl }))
       expect(result.ok).toBe(true)
       expect(seen).toEqual([expected])
     }
@@ -328,7 +323,11 @@ describe('runGemini', () => {
     const success = new Response(
       JSON.stringify({
         candidates: [
-          { content: { parts: [{ text: JSON.stringify({ persian: 'شروع کردن', persianNote: null }) }] } },
+          {
+            content: {
+              parts: [{ text: JSON.stringify({ persian: 'شروع کردن', persianNote: null }) }],
+            },
+          },
         ],
       }),
     )
@@ -364,13 +363,85 @@ describe('runGemini', () => {
     }
   })
 
+  it('hedges a slow Persian lookup with the next key', async () => {
+    vi.useFakeTimers()
+    try {
+      const success = new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [{ text: JSON.stringify({ persian: 'شروع کردن', persianNote: null }) }],
+              },
+            },
+          ],
+        }),
+      )
+      let calls = 0
+      const fetchImpl = responder(() => {
+        calls += 1
+        // The first key hangs; only the hedge can answer this tap.
+        if (calls === 1) return new Promise<Response>(() => {})
+        return success.clone()
+      })
+      const pending = runGemini(
+        options({
+          keys: 'k0,k1',
+          task: 'persian_only',
+          params: { selection: 'anfangen', context: 'Ich fange morgen an' },
+          fetchImpl,
+        }),
+      )
+      await vi.advanceTimersByTimeAsync(350)
+      const result = await pending
+      expect(result.ok).toBe(true)
+      expect(fetchImpl).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('retries the Persian bubble immediately on a server error', async () => {
+    const success = new Response(
+      JSON.stringify({
+        candidates: [
+          {
+            content: {
+              parts: [{ text: JSON.stringify({ persian: 'شروع کردن', persianNote: null }) }],
+            },
+          },
+        ],
+      }),
+    )
+    let calls = 0
+    const fetchImpl = responder(() => {
+      calls += 1
+      if (calls === 1) return new Response('temporarily unavailable', { status: 503 })
+      return success.clone()
+    })
+    const result = await runGemini(
+      options({
+        keys: 'k0,k1',
+        task: 'persian_only',
+        params: { selection: 'anfangen', context: 'Ich fange morgen an' },
+        fetchImpl,
+      }),
+    )
+    expect(result.ok).toBe(true)
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
+  })
+
   it('sends the Persian bubble on the fast path: deterministic, low thinking, tiny budget', async () => {
     const fetchImpl = responder(
       () =>
         new Response(
           JSON.stringify({
             candidates: [
-              { content: { parts: [{ text: JSON.stringify({ persian: 'شروع کردن', persianNote: null }) }] } },
+              {
+                content: {
+                  parts: [{ text: JSON.stringify({ persian: 'شروع کردن', persianNote: null }) }],
+                },
+              },
             ],
           }),
         ),
@@ -390,13 +461,108 @@ describe('runGemini', () => {
     expect(result.ok).toBe(true)
     const [url, init] = fetchImpl.mock.calls[0]!
     const body = JSON.parse(String(init.body)) as {
-      generationConfig: { temperature?: number; thinkingConfig?: { thinkingLevel?: string }; maxOutputTokens?: number }
+      generationConfig: {
+        temperature?: number
+        thinkingConfig?: { thinkingLevel?: string }
+        maxOutputTokens?: number
+      }
     }
     // Library heat settings must not slow the instant bubble down.
     expect(String(url)).toContain('gemini-3.5-flash-lite')
     expect(body.generationConfig.temperature).toBe(0)
     expect(body.generationConfig.thinkingConfig).toMatchObject({ thinkingLevel: 'low' })
-    expect(body.generationConfig.maxOutputTokens).toBe(160)
+    expect(body.generationConfig.maxOutputTokens).toBe(400)
+  })
+
+  it('sends prefetch batches on the lite model with a larger, cool budget', async () => {
+    const answer = {
+      items: [
+        { selection: 'anfangen', level: 'A2', persian: 'شروع کردن', persianNote: null },
+        { selection: 'Bank', level: 'A2', persian: 'نیمکت', persianNote: null },
+      ],
+    }
+    const fetchImpl = responder(
+      () =>
+        new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: JSON.stringify(answer) }] } }],
+          }),
+        ),
+    )
+    const result = await runGemini(
+      options({
+        task: 'persian_batch',
+        params: {
+          words: ['anfangen', 'Bank'],
+          contexts: ['Ich fange morgen an', 'Ich sitze auf der Bank'],
+          temperature: 0.9,
+          thinkingLevel: 'high',
+        },
+        fetchImpl,
+      }),
+    )
+    expect(result.ok && 'items' in result.data && result.data.items).toHaveLength(2)
+    const [url, init] = fetchImpl.mock.calls[0]!
+    const body = JSON.parse(String(init.body)) as {
+      systemInstruction: { parts: { text: string }[] }
+      contents: { parts: { text: string }[] }[]
+      generationConfig: {
+        temperature?: number
+        thinkingConfig?: { thinkingLevel?: string }
+        maxOutputTokens?: number
+      }
+    }
+    expect(String(url)).toContain('gemini-3.5-flash-lite')
+    expect(body.generationConfig.temperature).toBe(0)
+    expect(body.generationConfig.thinkingConfig).toMatchObject({ thinkingLevel: 'low' })
+    expect(body.generationConfig.maxOutputTokens).toBe(2000)
+    expect(body.systemInstruction.parts[0]?.text).toContain('CEFR lexicographer')
+    expect(body.contents[0]?.parts[0]?.text).toContain('1. anfangen — context: Ich fange morgen an')
+  })
+
+  it('fails over a quota error for a prefetch batch and keeps the batch order', async () => {
+    const success = new Response(
+      JSON.stringify({
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  text: JSON.stringify({
+                    items: [
+                      {
+                        selection: 'anfangen',
+                        level: 'A2',
+                        persian: 'شروع کردن',
+                        persianNote: null,
+                      },
+                    ],
+                  }),
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    )
+    let calls = 0
+    const seen: string[] = []
+    const fetchImpl = responder((_, init) => {
+      seen.push(new Headers(init.headers).get('x-goog-api-key') ?? '')
+      calls += 1
+      return calls === 1 ? new Response('quota exceeded', { status: 429 }) : success.clone()
+    })
+    const result = await runGemini(
+      options({
+        keys: 'k0,k1',
+        task: 'persian_batch',
+        keyIndex: 1,
+        params: { words: ['anfangen'], contexts: ['Ich fange morgen an'] },
+        fetchImpl,
+      }),
+    )
+    expect(result.ok).toBe(true)
+    expect(seen).toEqual(['k1', 'k0'])
   })
 
   it('tries every key for meaning_for_selection before reporting quota', async () => {
@@ -423,7 +589,12 @@ describe('runGemini', () => {
   it('keeps single-attempt behaviour for non-interactive unbatched tasks', async () => {
     const quota = responder(() => new Response('quota exceeded', { status: 429 }))
     const result = await runGemini(
-      options({ keys: 'k0,k1', task: 'generate', params: { words: ['Bahnhof'] }, fetchImpl: quota }),
+      options({
+        keys: 'k0,k1',
+        task: 'generate',
+        params: { words: ['Bahnhof'] },
+        fetchImpl: quota,
+      }),
     )
     expect(result.ok).toBe(false)
     expect(quota).toHaveBeenCalledTimes(1)
@@ -559,9 +730,7 @@ describe('runGemini', () => {
         ],
       },
     }
-    const fetchImpl = responder(
-      () => new Response(JSON.stringify(google), { status: 429 }),
-    )
+    const fetchImpl = responder(() => new Response(JSON.stringify(google), { status: 429 }))
     const result = await runGemini(options({ fetchImpl }))
     expect(result.ok).toBe(false)
     if (result.ok === false) {
@@ -584,9 +753,7 @@ describe('runGemini', () => {
         status: 'UNAVAILABLE',
       },
     }
-    const fetchImpl = responder(
-      () => new Response(JSON.stringify(google), { status: 503 }),
-    )
+    const fetchImpl = responder(() => new Response(JSON.stringify(google), { status: 503 }))
     const result = await runGemini(options({ fetchImpl }))
     expect(result.ok === false && result.error.kind).toBe('server')
     expect(result.ok === false && result.error.geminiStatus).toBe('UNAVAILABLE')
@@ -604,9 +771,7 @@ describe('runGemini', () => {
         status: 'FAILED_PRECONDITION',
       },
     }
-    const fetchImpl = responder(
-      () => new Response(JSON.stringify(google), { status: 400 }),
-    )
+    const fetchImpl = responder(() => new Response(JSON.stringify(google), { status: 400 }))
     const result = await runGemini(options({ fetchImpl }))
     expect(result.ok === false && result.error.kind).toBe('client')
     expect(result.ok === false && result.error.geminiStatus).toBe('FAILED_PRECONDITION')
@@ -621,9 +786,7 @@ describe('runGemini', () => {
         status: 'INVALID_ARGUMENT',
       },
     }
-    const fetchImpl = responder(
-      () => new Response(JSON.stringify(google), { status: 400 }),
-    )
+    const fetchImpl = responder(() => new Response(JSON.stringify(google), { status: 400 }))
     const result = await runGemini(options({ fetchImpl }))
     expect(result.ok === false && result.error.kind).toBe('client')
     expect(result.ok === false && result.error.geminiStatus).toBe('INVALID_ARGUMENT')
@@ -639,9 +802,7 @@ describe('runGemini', () => {
         status: 'PERMISSION_DENIED',
       },
     }
-    const fetchImpl = responder(
-      () => new Response(JSON.stringify(google), { status: 403 }),
-    )
+    const fetchImpl = responder(() => new Response(JSON.stringify(google), { status: 403 }))
     const result = await runGemini(options({ fetchImpl }))
     expect(result.ok === false && result.error.kind).toBe('client')
     expect(result.ok === false && result.error.geminiStatus).toBe('PERMISSION_DENIED')
@@ -655,9 +816,7 @@ describe('runGemini', () => {
     const google = {
       error: { code: 400, message: longMessage, status: 'INVALID_ARGUMENT' },
     }
-    const fetchImpl = responder(
-      () => new Response(JSON.stringify(google), { status: 400 }),
-    )
+    const fetchImpl = responder(() => new Response(JSON.stringify(google), { status: 400 }))
     const result = await runGemini(options({ fetchImpl }))
     expect(result.ok).toBe(false)
     if (result.ok === false) {

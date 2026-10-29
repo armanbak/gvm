@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { aiWordSchemaFlexible, type AiWord } from '@wortschatz/shared'
 import { AiResults } from './AiResults'
@@ -56,5 +56,21 @@ describe('AiResults sentence meaning', () => {
     expect(screen.queryByText('In this sentence')).toBeNull()
     expect(screen.queryByText('General meanings')).toBeNull()
     expect(screen.getByText('بانک')).toBeInTheDocument()
+  })
+
+  it('folds the general meanings away while keeping the sentence meaning', () => {
+    renderWord(word('نیمکت'))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hide general meanings of Bank' }))
+
+    expect(screen.queryByText('Ein Geldinstitut.')).toBeNull()
+    expect(screen.getByText('نیمکت')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Show general meanings of Bank' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show general meanings of Bank' }))
+    expect(screen.getByText('Ein Geldinstitut.')).toBeInTheDocument()
   })
 })

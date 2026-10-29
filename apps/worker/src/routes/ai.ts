@@ -1,8 +1,14 @@
 import { Hono } from 'hono'
-import { aiRequestSchema, mapGeminiError, type AiErrorInfo } from '@wortschatz/shared'
+import {
+  aiRequestSchema,
+  mapGeminiError,
+  type AiErrorInfo,
+  type AiRequest,
+} from '@wortschatz/shared'
+import { cachedAiRequest } from '../lib/aiCache'
 import { HttpError } from '../lib/http'
-import { PERSIAN_ONLY_MODEL, runGemini } from '../lib/gemini'
-import { allowAiRequest } from '../lib/rateLimit'
+import { PERSIAN_ONLY_MODEL, runGemini, type GeminiResult } from '../lib/gemini'
+import { allowAiRequest, allowPrefetchRequest } from '../lib/rateLimit'
 import { parseJsonText } from '../lib/parse'
 import { requireUser } from '../middleware/guards'
 import { getDb } from '../repositories/db'
@@ -37,96 +43,150 @@ aiRoutes.post('/', requireUser, async (c) => {
   }
   const input = parseJsonText(rawText, aiRequestSchema)
 
-  const limit = allowAiRequest(c.req.header('cf-connecting-ip') ?? 'unknown')
+  const isPersianOnly = input.task === 'persian_only'
+  const isPersianBatch = input.task === 'persian_batch'
+  const isInstantPersian = isPersianOnly || isPersianBatch
+  // Prefetch has its own bucket: background warming must never eat the taps
+  // the reader is waiting on.
+  const limit = isPersianBatch
+    ? allowPrefetchRequest(c.req.header('cf-connecting-ip') ?? 'unknown')
+    : allowAiRequest(c.req.header('cf-connecting-ip') ?? 'unknown')
   if (!limit.allowed) {
     const limited = {
       ...mapGeminiError({ rateLimited: true }),
       retryAfterSeconds: limit.retryAfterSeconds,
     }
-    logAiFailure(input.model ?? 'default', input.task, limited, input.batchIndex)
+    logAiFailure(instantModel(input), input.task, limited, input.batchIndex)
     throw aiError(limited)
   }
 
   // The learner's own AI preferences, read once so every surface honours
   // them: how lemmas should be shaped, and whether empty optional fields
   // (e.g. a missing superlative) are accepted instead of rejected. The instant
-  // bubble is deliberately excluded: it ignores those full-entry settings and
-  // skips the D1 round-trip on the latency-critical path.
-  const isPersianOnly = input.task === 'persian_only'
-  const userSettings = isPersianOnly
+  // paths are deliberately excluded: they ignore those full-entry settings and
+  // skip the D1 round-trip on their latency-critical path.
+  const userSettings = isInstantPersian
     ? undefined
     : (await getUserById(getDb(c.env), c.get('userId')!))?.settings
-  const result = await runGemini({
-    keys: c.env.GEMINI_API_KEYS,
-    model: input.model,
-    task: input.task,
-    // Bulk generate batches pin each batch to its own key slot server-side
-    // (fixed round-robin from the run's offset). Single-word tasks omit this
-    // and start from a random slot, with quota/auth failover across keys.
-    keyIndex: input.batchIndex,
-    keyOffset: input.keyOffset,
-    params: {
-      words: input.words,
-      contexts: input.contexts,
-      lemma: input.lemma,
-      type: input.type,
-      hint: input.hint,
-      selection: input.selection,
-      context: input.context,
-      persian: input.persian,
-      entries: input.entries,
-      text: input.text,
-      image: input.image,
-      targetLevel: input.targetLevel,
-      grammar: input.grammar,
-      hasImage: input.image !== undefined,
-      lemmaForm: userSettings?.lemmaForm ?? 'input',
-      flexibleFields: userSettings?.flexibleFields !== false,
-      temperature: userSettings?.temperature ?? 0.2,
-      thinkingLevel: userSettings?.thinkingLevel ?? 'medium',
-      promptVersion: userSettings?.promptVersion ?? 'detailed',
-      examplesPerMeaning: userSettings?.examplesPerMeaning ?? 3,
-      exampleLength: userSettings?.exampleLength ?? 'medium',
-      explanationSentences: userSettings?.explanationSentences ?? 2,
-    },
-  })
+  const startedAt = Date.now()
+  const run = () =>
+    runGemini({
+      keys: c.env.GEMINI_API_KEYS,
+      model: input.model,
+      task: input.task,
+      // Bulk generate batches pin each batch to its own key slot server-side
+      // (fixed round-robin from the run's offset). Single-word tasks omit this
+      // and start from a random slot, with quota/auth failover across keys.
+      // Prefetch sends a rotating batch index so it spreads across keys too.
+      keyIndex: input.batchIndex,
+      keyOffset: input.keyOffset,
+      params: {
+        words: input.words,
+        contexts: input.contexts,
+        cues: input.cues,
+        lemma: input.lemma,
+        type: input.type,
+        hint: input.hint,
+        selection: input.selection,
+        context: input.context,
+        cue: input.cue,
+        persian: input.persian,
+        entries: input.entries,
+        text: input.text,
+        image: input.image,
+        targetLevel: input.targetLevel,
+        grammar: input.grammar,
+        hasImage: input.image !== undefined,
+        lemmaForm: userSettings?.lemmaForm ?? 'input',
+        flexibleFields: userSettings?.flexibleFields !== false,
+        temperature: userSettings?.temperature ?? 0.2,
+        thinkingLevel: userSettings?.thinkingLevel ?? 'medium',
+        promptVersion: userSettings?.promptVersion ?? 'detailed',
+        examplesPerMeaning: userSettings?.examplesPerMeaning ?? 3,
+        exampleLength: userSettings?.exampleLength ?? 'medium',
+        explanationSentences: userSettings?.explanationSentences ?? 2,
+      },
+    })
+  // Hover and tap often ask for the same bubble; share the in-flight Gemini
+  // call and briefly cache a successful answer. The browser cache still owns
+  // long-term persistence.
+  const cacheKey = instantPersianCacheKey(input)
+  const result = cacheKey
+    ? await cachedAiRequest(cacheKey, run, (value) => value.ok && hasPersianAnswer(value))
+    : await run()
+  // Lets the client's DevTools show whether the wait was Gemini or our route.
+  c.header('Server-Timing', `gemini;dur=${Date.now() - startedAt}`)
 
   if (!result.ok) {
     // One line per failure. Only model/task/status/message — never keys or prompt text.
-    const model = isPersianOnly ? PERSIAN_ONLY_MODEL : (input.model ?? 'default')
-    logAiFailure(model, input.task, result.error, input.batchIndex)
+    logAiFailure(instantModel(input), input.task, result.error, input.batchIndex)
     throw aiError(result.error, result.slot)
   }
-  // Review, grammar and Persian-only answers carry their own payload, not a
-  // word list — same envelope shape, different payload key. `'words' in data`
+  // Review, grammar and Persian answers carry their own payload, not a word
+  // list — same envelope shape, different payload key. `'words' in data`
   // narrows the GeminiResult union.
   if (!('words' in result.data)) {
     if ('quiz' in result.data) {
+      return c.json({ grammar: result.data, invalid: result.invalid, slot: result.slot }, 200, {
+        'Cache-Control': 'no-store',
+      })
+    }
+    if ('items' in result.data) {
       return c.json(
-        { grammar: result.data, invalid: result.invalid, slot: result.slot },
+        { items: result.data.items, invalid: result.invalid, slot: result.slot },
         200,
         { 'Cache-Control': 'no-store' },
       )
     }
     if ('persian' in result.data) {
       return c.json(
-        { persian: result.data.persian, persianNote: result.data.persianNote ?? null, invalid: result.invalid, slot: result.slot },
+        {
+          persian: result.data.persian,
+          persianNote: result.data.persianNote ?? null,
+          invalid: result.invalid,
+          slot: result.slot,
+        },
         200,
         { 'Cache-Control': 'no-store' },
       )
     }
-    return c.json(
-      { review: result.data, invalid: result.invalid, slot: result.slot },
-      200,
-      { 'Cache-Control': 'no-store' },
-    )
+    return c.json({ review: result.data, invalid: result.invalid, slot: result.slot }, 200, {
+      'Cache-Control': 'no-store',
+    })
   }
-  return c.json(
-    { words: result.data.words, invalid: result.invalid, slot: result.slot },
-    200,
-    { 'Cache-Control': 'no-store' },
-  )
+  return c.json({ words: result.data.words, invalid: result.invalid, slot: result.slot }, 200, {
+    'Cache-Control': 'no-store',
+  })
 })
+
+/** The model logged for a failure; instant paths ignore the requested model. */
+function instantModel(input: AiRequest): string {
+  return input.task === 'persian_only' || input.task === 'persian_batch'
+    ? PERSIAN_ONLY_MODEL
+    : (input.model ?? 'default')
+}
+
+/** Stable cache key for the two instant Persian tasks. */
+function instantPersianCacheKey(input: AiRequest): string | null {
+  const normalize = (value: string): string => value.trim().toLocaleLowerCase('de')
+  if (input.task === 'persian_only') {
+    return `persian|${normalize(input.selection ?? '')}|${normalize(input.context ?? '')}|${normalize(input.cue ?? '')}`
+  }
+  if (input.task === 'persian_batch') {
+    const words = (input.words ?? []).map(normalize)
+    const contexts = (input.contexts ?? []).map(normalize)
+    const cues = (input.cues ?? []).map(normalize)
+    return `batch|${JSON.stringify({ words, contexts, cues })}`
+  }
+  return null
+}
+
+/** A cached answer is only useful when it actually contains Persian text. */
+function hasPersianAnswer(result: GeminiResult & { ok: true }): boolean {
+  if ('items' in result.data) return result.data.items.some((item) => item.persian !== null)
+  if ('persian' in result.data) return result.data.persian !== null
+  return false
+}
 
 /** Single server log line per AI failure; no keys, headers or prompt text. */
 function logAiFailure(model: string, task: string, error: AiErrorInfo, batchIndex?: number): void {
@@ -136,7 +196,10 @@ function logAiFailure(model: string, task: string, error: AiErrorInfo, batchInde
 }
 
 /** Upstream status when Gemini gave one, else the closest gateway status. */
-function aiError(info: AiErrorInfo, slot?: { index: number; count: number; tried: number[] }): HttpError {
+function aiError(
+  info: AiErrorInfo,
+  slot?: { index: number; count: number; tried: number[] },
+): HttpError {
   const status = info.status ?? (info.kind === 'rate_limited' || info.kind === 'quota' ? 429 : 502)
   return new HttpError(status, info.kind, info.message, undefined, {
     httpStatus: info.httpStatus ?? info.status,

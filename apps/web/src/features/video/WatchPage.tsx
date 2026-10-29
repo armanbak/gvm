@@ -52,11 +52,13 @@ import {
   useSavePlaylistMutation,
   useSaveWatchProgressMutation,
 } from '../api/apiSlice'
+import { beginInteractiveAi, endInteractiveAi } from './aiActivity'
 import { PlaylistPanel } from './PlaylistPanel'
 import { QueuePanel } from './QueuePanel'
 import { emptyPersianResult, persianErrorMessage, type PersianResult } from './persian'
 import { readPersianCache, writePersianCache } from './persianCache'
 import { SubtitleView } from './SubtitleView'
+import { TranscriptPanel } from './TranscriptPanel'
 import {
   DEFAULT_SUBTITLE_LAYOUT,
   readSubtitleLayout,
@@ -65,9 +67,11 @@ import {
 } from './subtitleLayout'
 import { UploadPlayer } from './UploadPlayer'
 import { VideoFullscreen } from './VideoFullscreen'
+import { usePersianPrefetch } from './usePersianPrefetch'
 import { useVideoSection } from './useVideoSection'
 import { VideoLibrary } from './VideoLibrary'
 import {
+  dequeue,
   enqueue,
   persianFailed,
   persianLoading,
@@ -253,6 +257,7 @@ export default function WatchPage() {
   const [lookup, setLookup] = useState<{
     selection: string
     sentence: string
+    cue?: string
     sectionIds: string[]
     sectionName?: string
   } | null>(null)
@@ -343,6 +348,14 @@ export default function WatchPage() {
     source.kind === 'upload'
       ? source.cues
       : (fallbackCues ?? captionsQuery.data?.track.cues ?? null)
+
+  usePersianPrefetch({
+    cues,
+    time,
+    tap: subtitleTap,
+    videoKey,
+    playing: playerPlaying,
+  })
 
   const captionsError = (() => {
     const error = captionsQuery.error as
@@ -755,7 +768,7 @@ export default function WatchPage() {
   const { resolveVideoSection } = useVideoSection()
 
   const handleLookup = useCallback(
-    (selection: string, sentence: string) => {
+    (selection: string, sentence: string, cue?: string) => {
       // The section resolves first so the word files under the video's name.
       void (async () => {
         const dest = await resolveVideoSection({
@@ -766,6 +779,7 @@ export default function WatchPage() {
         setLookup({
           selection,
           sentence,
+          cue,
           sectionIds: dest ? [dest.sectionId] : [],
           sectionName: dest?.sectionName,
         })
@@ -774,8 +788,13 @@ export default function WatchPage() {
     [resolveVideoSection, playing, studyTitle],
   )
 
-  const handleExplainPersian = useCallback(
-    async (word: string, selection: string, sentence: string): Promise<PersianResult> => {
+  const explainPersian = useCallback(
+    async (
+      word: string,
+      selection: string,
+      sentence: string,
+      cue?: string,
+    ): Promise<PersianResult> => {
       // The bubble checks this too, but a retry or a meanwhile-opened bubble
       // still gets the same sentence-bound answer without another request.
       const cached = readPersianCache(videoKey, selection, sentence)
@@ -824,6 +843,7 @@ export default function WatchPage() {
         const answer = await generatePersianOnly({
           selection,
           context: sentence,
+          cue,
           model: defaultModel,
         }).unwrap()
         if (!answer.persian) {
@@ -856,22 +876,48 @@ export default function WatchPage() {
     [dispatch, generatePersianOnly, defaultModel, videoKey, subtitleTap, fetchWords],
   )
 
+  // Tell background prefetch to stand down while the reader waits for a tap.
+  const handleExplainPersian = useCallback(
+    async (
+      word: string,
+      selection: string,
+      sentence: string,
+      cue?: string,
+    ): Promise<PersianResult> => {
+      beginInteractiveAi()
+      try {
+        return await explainPersian(word, selection, sentence, cue)
+      } finally {
+        endInteractiveAi()
+      }
+    },
+    [explainPersian],
+  )
+
   const handleQueue = useCallback(
     (
       surface: string,
       sentence: string,
       tapped?: { infinitive: string; particle: string } | null,
+      atTime?: number,
+      cue?: string,
     ) => {
       const normalized = surface.toLowerCase()
       const existing = currentQueue.find(
         (item) => item.surface.toLowerCase() === normalized && item.sentence === sentence,
       )
-      if (!existing && currentQueue.length >= queueLimit) {
+      // A second tap on the same word in the same sentence removes it; the
+      // next tap adds it again, so the highlight behaves like a toggle.
+      if (existing) {
+        dispatch(dequeue(existing.id))
+        setQueueFull(false)
+        return
+      }
+      if (currentQueue.length >= queueLimit) {
         setQueueFull(true)
         return
       }
       setQueueFull(false)
-      if (existing) return
       // Prefer the tap-time detection: it saw the cue line break, which the
       // joined sentence alone no longer carries.
       const detected = detectSeparableVerb(surface, sentence)
@@ -886,10 +932,13 @@ export default function WatchPage() {
         enqueue({
           surface,
           sentence,
+          cue: cue ?? null,
           videoId: youtubeId,
           videoTitle: studyTitle,
           videoKey: videoKey ?? undefined,
-          time,
+          // A word queued from the transcript belongs to its cue, not to
+          // whatever position the video happens to be paused at.
+          time: atTime ?? time,
           groupId: playing?.groupId ?? null,
           categoryId: playing?.categoryId ?? null,
           infinitive,
@@ -1511,11 +1560,12 @@ export default function WatchPage() {
                         )}
                         {focusMode ? 'Show related' : 'Theater mode'}
                       </button>
-                      {subtitleMode === 'overlay' && cues && (
+                      {cues && cues.length > 0 && (
                         <button
                           type="button"
                           className="btn btn-outline min-h-9 px-3 text-sm"
                           aria-expanded={showTranscript}
+                          aria-controls="watch-transcript"
                           onClick={() => setShowTranscript((value) => !value)}
                         >
                           <ChatText size={16} weight="bold" />
@@ -1571,39 +1621,18 @@ export default function WatchPage() {
                     )}
                   </section>
 
-                  {showTranscript && subtitleMode === 'overlay' && cues && (
-                    <section
-                      className="rounded-2xl border border-border bg-surface p-4 shadow-sm"
-                      aria-label="Transcript"
-                    >
-                      <div className="mb-3 flex items-center justify-between gap-2">
-                        <h2 className="text-lg font-bold">Transcript</h2>
-                        <button
-                          type="button"
-                          className="icon-btn h-8 w-8"
-                          aria-label="Close transcript"
-                          onClick={() => setShowTranscript(false)}
-                        >
-                          <X size={16} weight="bold" />
-                        </button>
-                      </div>
-                      <div className="max-h-[52vh] overflow-y-auto pr-1">
-                        <SubtitleView
-                          cues={cues}
-                          time={time}
-                          mode="lines"
-                          lines={subtitleLines}
-                          tap={subtitleTap}
-                          onLookup={handleLookup}
-                          onQueue={handleQueue}
-                          onExplainPersian={handleExplainPersian}
-                          onSeek={seekTo}
-                          openBubbleKey={openBubbleKey}
-                          onBubbleKeyChange={setOpenBubbleKey}
-                          videoKey={videoKey}
-                        />
-                      </div>
-                    </section>
+                  {showTranscript && cues && cues.length > 0 && (
+                    <TranscriptPanel
+                      cues={cues}
+                      videoKey={videoKey}
+                      onSeek={seekTo}
+                      onQueue={handleQueue}
+                      onLookup={handleLookup}
+                      onExplainPersian={handleExplainPersian}
+                      openBubbleKey={openBubbleKey}
+                      onBubbleKeyChange={setOpenBubbleKey}
+                      onClose={() => setShowTranscript(false)}
+                    />
                   )}
 
                   {queueFull && (
@@ -1733,6 +1762,7 @@ export default function WatchPage() {
                               paused={bubbleOpen}
                               playbackRate={playbackRate}
                               fill={active}
+                              onPlayingChange={handlePlayingChange}
                             />
                           )}
                           {cues && (active || (source.videoUrl && subtitleMode === 'overlay')) && (
@@ -1804,14 +1834,28 @@ export default function WatchPage() {
                     Local video · {cues?.length ?? 0} subtitle lines
                   </p>
                 </div>
-                <button
-                  type="button"
-                  className="btn btn-outline min-h-9 px-3 text-sm"
-                  onClick={() => setSourceOpen(true)}
-                >
-                  <UploadSimple size={16} weight="bold" />
-                  Open another file
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {cues && cues.length > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-outline min-h-9 px-3 text-sm"
+                      aria-expanded={showTranscript}
+                      aria-controls="watch-transcript"
+                      onClick={() => setShowTranscript((value) => !value)}
+                    >
+                      <ChatText size={16} weight="bold" />
+                      Transcript
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-outline min-h-9 px-3 text-sm"
+                    onClick={() => setSourceOpen(true)}
+                  >
+                    <UploadSimple size={16} weight="bold" />
+                    Open another file
+                  </button>
+                </div>
               </div>
               {queueFull && (
                 <p
@@ -1821,6 +1865,21 @@ export default function WatchPage() {
                   The queue is full ({queueLimit} words) — clear it below or raise the limit in
                   Settings → Video.
                 </p>
+              )}
+              {showTranscript && cues && cues.length > 0 && (
+                <div className="mt-4">
+                  <TranscriptPanel
+                    cues={cues}
+                    videoKey={videoKey}
+                    onSeek={seekTo}
+                    onQueue={handleQueue}
+                    onLookup={handleLookup}
+                    onExplainPersian={handleExplainPersian}
+                    openBubbleKey={openBubbleKey}
+                    onBubbleKeyChange={setOpenBubbleKey}
+                    onClose={() => setShowTranscript(false)}
+                  />
+                </div>
               )}
               <div className="mt-4">
                 <QueuePanel key={videoKey ?? 'no-video'} videoKey={videoKey} />
@@ -1847,9 +1906,18 @@ export default function WatchPage() {
           task="meaning_for_selection"
           initial={lookup.selection}
           context={lookup.sentence}
+          cue={lookup.cue}
           sectionIds={lookup.sectionIds}
           sectionName={lookup.sectionName}
           saveLabel="Save to library"
+          dedupeLemmas
+          onDuplicatesSkipped={(lemmas) =>
+            setNotice(
+              lemmas.length === 1
+                ? `“${lemmas[0]}” is already in your library, so it was not added again.`
+                : `${lemmas.length} words were already in your library and were not added again.`,
+            )
+          }
           onSaved={() => setLookup(null)}
         />
       )}

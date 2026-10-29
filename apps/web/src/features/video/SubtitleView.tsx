@@ -11,7 +11,7 @@ import { useAppDispatch, useAppSelector } from '../../app/hooks'
 import { cueAtTime, cueContext, cueWindow } from '../../lib/captions'
 import { setSubtitleFollow } from '../settings/settingsSlice'
 import type { PersianResult } from './persian'
-import { SubtitleText } from './SubtitleText'
+import { SubtitleText, type TappedSeparable } from './SubtitleText'
 import { DEFAULT_SUBTITLE_LAYOUT, type SubtitleLayout } from './subtitleLayout'
 
 function clamp(value: number, min: number, max: number): number {
@@ -33,9 +33,20 @@ interface SubtitleViewProps {
   moveMode?: boolean
   onMoveModeChange?: (active: boolean) => void
   tap: SubtitleTap
-  onLookup: (selection: string, sentence: string) => void
-  onQueue: (surface: string, sentence: string) => void
-  onExplainPersian: (word: string, selection: string, sentence: string) => Promise<PersianResult>
+  onLookup: (selection: string, sentence: string, cue?: string) => void
+  onQueue: (
+    surface: string,
+    sentence: string,
+    separable?: TappedSeparable | null,
+    atTime?: number,
+    cue?: string,
+  ) => void
+  onExplainPersian: (
+    word: string,
+    selection: string,
+    sentence: string,
+    cue?: string,
+  ) => Promise<PersianResult>
   onSeek: (time: number) => void
   /** Key of the single open Persian bubble (null when none). Owned by the page. */
   openBubbleKey: string | null
@@ -238,7 +249,9 @@ export function SubtitleView({
               nextCue={cues[active + 1]?.text}
               tap={tap}
               onLookup={onLookup}
-              onQueue={onQueue}
+              onQueue={(surface, tappedSentence, separable, tappedCue) =>
+                onQueue(surface, tappedSentence, separable, cue.start, tappedCue)
+              }
               onExplainPersian={onExplainPersian}
               openBubbleKey={openBubbleKey}
               onBubbleKeyChange={onBubbleKeyChange}
@@ -296,7 +309,9 @@ export function SubtitleView({
                   nextCue={cues[index + 1]?.text}
                   tap={tap}
                   onLookup={onLookup}
-                  onQueue={onQueue}
+                  onQueue={(surface, tappedSentence, separable, tappedCue) =>
+                    onQueue(surface, tappedSentence, separable, cue.start, tappedCue)
+                  }
                   onExplainPersian={onExplainPersian}
                   openBubbleKey={openBubbleKey}
                   onBubbleKeyChange={onBubbleKeyChange}

@@ -4,8 +4,9 @@ import { configureStore } from '@reduxjs/toolkit'
 import { Provider } from 'react-redux'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SubtitleView } from './SubtitleView'
-import { queueReducer } from './queueSlice'
+import { queueReducer, type QueueItem } from './queueSlice'
 import { clearPersianMemory, writePersianCache } from './persianCache'
+import { persistCachedResults, type CachedLookup } from './queueResults'
 import {
   DEFAULT_SUBTITLE_LAYOUT,
   readSubtitleLayout,
@@ -109,17 +110,73 @@ describe('SubtitleView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show Persian meaning of fange' }))
     expect(await screen.findByText('fange … an → anfangen')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Full meaning' }))
-    expect(onLookup).toHaveBeenCalledWith('anfangen', 'Hallo Welt Ich fange morgen an Gute Nacht')
+    expect(onLookup).toHaveBeenCalledWith(
+      'anfangen',
+      'Hallo Welt Ich fange morgen an Gute Nacht',
+      'Ich fange morgen an',
+    )
   })
 
   it('queues the raw surface form', () => {
     const { onQueue } = setup('lines', 5)
 
     fireEvent.click(screen.getByRole('button', { name: 'Queue fange' }))
-    expect(onQueue).toHaveBeenCalledWith('fange', 'Hallo Welt Ich fange morgen an Gute Nacht', {
+    expect(onQueue).toHaveBeenCalledWith(
+      'fange',
+      'Hallo Welt Ich fange morgen an Gute Nacht',
+      {
+        infinitive: 'anfangen',
+        particle: 'an',
+      },
+      4,
+      'Ich fange morgen an',
+    )
+  })
+
+  it('highlights a word that is already in this video queue', () => {
+    const queued: QueueItem = {
+      id: 'q1',
+      surface: 'fange',
+      sentence: 'Hallo Welt Ich fange morgen an Gute Nacht',
+      videoId: 'yt:test',
+      videoTitle: null,
+      time: 5,
+      groupId: null,
+      categoryId: null,
+      videoKey: 'yt:test',
       infinitive: 'anfangen',
       particle: 'an',
+    }
+    const store = configureStore({
+      reducer: { settings: settingsReducer, videoQueue: queueReducer },
+      preloadedState: { videoQueue: [queued] },
     })
+    render(
+      <Provider store={store}>
+        <SubtitleView
+          cues={CUES}
+          time={5}
+          mode="lines"
+          lines={2}
+          tap="persian_only"
+          onLookup={() => {}}
+          onQueue={() => {}}
+          onExplainPersian={async () => ({ persian: 'فردا', persianNote: null, error: null })}
+          onSeek={() => {}}
+          openBubbleKey={null}
+          onBubbleKeyChange={() => {}}
+          videoKey="yt:test"
+        />
+      </Provider>,
+    )
+
+    expect(screen.getByRole('button', { name: 'Show Persian meaning of fange' })).toHaveAttribute(
+      'data-queued',
+      'true',
+    )
+    expect(
+      screen.getByRole('button', { name: 'Show Persian meaning of morgen' }),
+    ).not.toHaveAttribute('data-queued')
   })
 
   it('overlays the single active cue on the video', () => {
@@ -283,10 +340,16 @@ describe('SubtitleView', () => {
     render(<Wrapper />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Show Persian meaning of fange' }))
-    expect(onQueue).toHaveBeenCalledWith('fange', 'Hallo Welt Ich fange morgen an Gute Nacht', {
-      infinitive: 'anfangen',
-      particle: 'an',
-    })
+    expect(onQueue).toHaveBeenCalledWith(
+      'fange',
+      'Hallo Welt Ich fange morgen an Gute Nacht',
+      {
+        infinitive: 'anfangen',
+        particle: 'an',
+      },
+      4,
+      'Ich fange morgen an',
+    )
     expect(await screen.findByText('فردا')).toBeInTheDocument()
     expect(screen.getByRole('dialog', { name: 'Persian meaning of fange' })).toBeInTheDocument()
   })
@@ -371,6 +434,251 @@ describe('SubtitleView', () => {
     expect(await screen.findByText('سلام')).toBeInTheDocument()
     expect(screen.getByText('From your library')).toBeInTheDocument()
     expect(onExplainPersian).not.toHaveBeenCalled()
+  })
+
+  it('reuses a full queue entry for the same sentence without asking again', async () => {
+    const sentence = 'Hallo Welt Ich fange morgen an Gute Nacht'
+    const item: QueueItem = {
+      id: 'queued-hallo',
+      surface: 'Hallo',
+      sentence,
+      videoId: null,
+      videoTitle: null,
+      time: 2,
+      groupId: null,
+      categoryId: null,
+      videoKey: 'yt:test',
+    }
+    persistCachedResults(
+      [
+        {
+          item,
+          word: {
+            lemma: 'Haus',
+            type: 'noun',
+            cefrLevel: 'A1',
+            details: { article: 'das', plural: 'Häuser' },
+            meanings: [
+              {
+                isMain: true,
+                persian: 'درود',
+                germanExplanation: 'Ein Gebäude.',
+                examples: [{ de: 'Das Haus ist groß.' }, { de: 'Die Häuser sind alt.' }],
+              },
+            ],
+            contextMeaning: 'سلام',
+            contextNote: 'در این جمله',
+            needsReview: false,
+            reviewNote: null,
+          } as CachedLookup['word'],
+        },
+      ],
+      'yt:test',
+    )
+    const onExplainPersian = vi.fn()
+    function Wrapper() {
+      const [openBubbleKey, setOpenBubbleKey] = useState<string | null>(null)
+      const store = configureStore({
+        reducer: { settings: settingsReducer, videoQueue: queueReducer },
+      })
+      return (
+        <Provider store={store}>
+          <SubtitleView
+            cues={CUES}
+            time={2}
+            mode="overlay"
+            lines={2}
+            tap="persian_only"
+            onLookup={() => {}}
+            onQueue={() => {}}
+            onExplainPersian={onExplainPersian}
+            onSeek={() => {}}
+            openBubbleKey={openBubbleKey}
+            onBubbleKeyChange={setOpenBubbleKey}
+            videoKey="yt:test"
+          />
+        </Provider>
+      )
+    }
+    render(<Wrapper />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show Persian meaning of Hallo' }))
+    expect(await screen.findByText('سلام')).toBeInTheDocument()
+    // The same cached entry carries the sentence-specific explanation.
+    expect(screen.getByText('در این جمله')).toBeInTheDocument()
+    expect(onExplainPersian).not.toHaveBeenCalled()
+  })
+
+  it('falls back to the main meaning when the cached entry has no context meaning', async () => {
+    const sentence = 'Hallo Welt Ich fange morgen an Gute Nacht'
+    const item: QueueItem = {
+      id: 'queued-hallo',
+      surface: 'Hallo',
+      sentence,
+      videoId: null,
+      videoTitle: null,
+      time: 2,
+      groupId: null,
+      categoryId: null,
+      videoKey: 'yt:test',
+    }
+    persistCachedResults(
+      [
+        {
+          item,
+          word: {
+            lemma: 'Haus',
+            type: 'noun',
+            cefrLevel: 'A1',
+            details: { article: 'das', plural: 'Häuser' },
+            meanings: [
+              {
+                isMain: true,
+                persian: 'درود',
+                germanExplanation: 'Ein Gebäude.',
+                examples: [{ de: 'Das Haus ist groß.' }, { de: 'Die Häuser sind alt.' }],
+              },
+            ],
+            contextMeaning: null,
+            contextNote: null,
+            needsReview: false,
+            reviewNote: null,
+          } as CachedLookup['word'],
+        },
+      ],
+      'yt:test',
+    )
+    const onExplainPersian = vi.fn()
+    function Wrapper() {
+      const [openBubbleKey, setOpenBubbleKey] = useState<string | null>(null)
+      const store = configureStore({
+        reducer: { settings: settingsReducer, videoQueue: queueReducer },
+      })
+      return (
+        <Provider store={store}>
+          <SubtitleView
+            cues={CUES}
+            time={2}
+            mode="overlay"
+            lines={2}
+            tap="persian_only"
+            onLookup={() => {}}
+            onQueue={() => {}}
+            onExplainPersian={onExplainPersian}
+            onSeek={() => {}}
+            openBubbleKey={openBubbleKey}
+            onBubbleKeyChange={setOpenBubbleKey}
+            videoKey="yt:test"
+          />
+        </Provider>
+      )
+    }
+    render(<Wrapper />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show Persian meaning of Hallo' }))
+    expect(await screen.findByText('درود')).toBeInTheDocument()
+    expect(onExplainPersian).not.toHaveBeenCalled()
+  })
+
+  it('removes a queued word without reopening the bubble on persian taps', () => {
+    const sentence = 'Hallo Welt Ich fange morgen an Gute Nacht'
+    const queued: QueueItem = {
+      id: 'q1',
+      surface: 'fange',
+      sentence,
+      videoId: 'yt:test',
+      videoTitle: null,
+      time: 5,
+      groupId: null,
+      categoryId: null,
+      videoKey: 'yt:test',
+      infinitive: 'anfangen',
+      particle: 'an',
+    }
+    const onQueue = vi.fn()
+    const onExplainPersian = vi.fn()
+    function Wrapper() {
+      const [openBubbleKey, setOpenBubbleKey] = useState<string | null>(null)
+      const store = configureStore({
+        reducer: { settings: settingsReducer, videoQueue: queueReducer },
+        preloadedState: { videoQueue: [queued] },
+      })
+      return (
+        <Provider store={store}>
+          <SubtitleView
+            cues={CUES}
+            time={5}
+            mode="lines"
+            lines={2}
+            tap="persian"
+            onLookup={() => {}}
+            onQueue={onQueue}
+            onExplainPersian={onExplainPersian}
+            onSeek={() => {}}
+            openBubbleKey={openBubbleKey}
+            onBubbleKeyChange={setOpenBubbleKey}
+            videoKey="yt:test"
+          />
+        </Provider>
+      )
+    }
+    render(<Wrapper />)
+
+    const button = screen.getByRole('button', { name: 'Show Persian meaning of fange' })
+    // Removing a queued word must not start a prefetch either: that tap shows
+    // no bubble, so the request would be wasted.
+    fireEvent.pointerDown(button)
+    expect(onExplainPersian).not.toHaveBeenCalled()
+    fireEvent.click(button)
+    expect(onQueue).toHaveBeenCalledWith(
+      'fange',
+      sentence,
+      { infinitive: 'anfangen', particle: 'an' },
+      4,
+      'Ich fange morgen an',
+    )
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(onExplainPersian).not.toHaveBeenCalled()
+  })
+
+  it('starts a prefetch on pointerdown so touch taps have a head start', async () => {
+    const onExplainPersian = vi.fn(async () => ({
+      persian: 'فردا',
+      persianNote: null,
+      error: null,
+    }))
+    function Wrapper() {
+      const [openBubbleKey, setOpenBubbleKey] = useState<string | null>(null)
+      const store = configureStore({
+        reducer: { settings: settingsReducer, videoQueue: queueReducer },
+      })
+      return (
+        <Provider store={store}>
+          <SubtitleView
+            cues={CUES}
+            time={5}
+            mode="lines"
+            lines={2}
+            tap="persian"
+            onLookup={() => {}}
+            onQueue={() => {}}
+            onExplainPersian={onExplainPersian}
+            onSeek={() => {}}
+            openBubbleKey={openBubbleKey}
+            onBubbleKeyChange={setOpenBubbleKey}
+          />
+        </Provider>
+      )
+    }
+    render(<Wrapper />)
+
+    const button = screen.getByRole('button', { name: 'Show Persian meaning of fange' })
+    fireEvent.pointerDown(button)
+    expect(onExplainPersian).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(button)
+    expect(await screen.findByText('فردا')).toBeInTheDocument()
+    expect(onExplainPersian).toHaveBeenCalledTimes(1)
   })
 
   it('shows library-first answers without queueing the word', async () => {
@@ -474,10 +782,16 @@ describe('SubtitleView', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Queue fange' }))
-    expect(onQueue).toHaveBeenCalledWith('fange', 'Hallo Welt Ich fange morgen an Gute Nacht', {
-      infinitive: 'anfangen',
-      particle: 'an',
-    })
+    expect(onQueue).toHaveBeenCalledWith(
+      'fange',
+      'Hallo Welt Ich fange morgen an Gute Nacht',
+      {
+        infinitive: 'anfangen',
+        particle: 'an',
+      },
+      4,
+      'Ich fange morgen an',
+    )
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
@@ -560,6 +874,8 @@ describe('SubtitleView', () => {
       'fange',
       'Ich fange morgen mit dem Training an Gute Nacht',
       { infinitive: 'anfangen', particle: 'an' },
+      1,
+      'Ich fange morgen',
     )
     expect(await screen.findByText('fange … an → anfangen')).toBeInTheDocument()
   })
@@ -613,7 +929,7 @@ describe('SubtitleView', () => {
     }
   })
 
-  it('shows the separable infinitive and the persian note in the bubble', async () => {
+  it('shows the separable infinitive and its sentence explanation in the bubble', async () => {
     function Wrapper() {
       const [openBubbleKey, setOpenBubbleKey] = useState<string | null>(null)
       const store = configureStore({

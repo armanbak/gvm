@@ -3,14 +3,16 @@
  * stateless, so this is a soft guard against a runaway UI loop rather than a
  * billing control. Buckets are dropped once they fall out of the window.
  *
- * Sized for bulk imports: 200 words go out as 20 sequential batches, so the
- * window must comfortably hold a full import plus its retries. When the guard
- * trips it says exactly how long to wait, and the UI backs off visibly.
+ * Interactive and prefetch calls use separate buckets so a background planner
+ * can never consume the taps the reader is waiting on. Prefetch is still
+ * capped: a tab that keeps seeking must not turn into an unbounded AI stream.
  */
 const WINDOW_MS = 60_000
 const MAX_PER_WINDOW = 30
+const MAX_PREFETCH_PER_WINDOW = 60
 
-const hits = new Map<string, number[]>()
+const interactiveHits = new Map<string, number[]>()
+const prefetchHits = new Map<string, number[]>()
 
 export interface AiRateLimit {
   allowed: boolean
@@ -18,10 +20,14 @@ export interface AiRateLimit {
   retryAfterSeconds: number
 }
 
-/** Room left in the current window, or how long until there is room. */
-export function allowAiRequest(ip: string, now = Date.now()): AiRateLimit {
+function allow(
+  hits: Map<string, number[]>,
+  max: number,
+  ip: string,
+  now: number,
+): AiRateLimit {
   const recent = (hits.get(ip) ?? []).filter((at) => now - at < WINDOW_MS)
-  if (recent.length >= MAX_PER_WINDOW) {
+  if (recent.length >= max) {
     hits.set(ip, recent)
     const oldest = recent[0] ?? now
     return {
@@ -31,11 +37,24 @@ export function allowAiRequest(ip: string, now = Date.now()): AiRateLimit {
   }
   recent.push(now)
   hits.set(ip, recent)
-  if (hits.size > 5_000) prune(now)
+  if (hits.size > 5_000) prune(hits, now)
   return { allowed: true, retryAfterSeconds: 0 }
 }
 
-function prune(now: number): void {
+/** Room left for an interactive AI call, or how long until there is room. */
+export function allowAiRequest(ip: string, now = Date.now()): AiRateLimit {
+  return allow(interactiveHits, MAX_PER_WINDOW, ip, now)
+}
+
+/**
+ * Background prefetch has its own, larger bucket. It is still a soft guard:
+ * the client already limits lookahead and dedupes words.
+ */
+export function allowPrefetchRequest(ip: string, now = Date.now()): AiRateLimit {
+  return allow(prefetchHits, MAX_PREFETCH_PER_WINDOW, ip, now)
+}
+
+function prune(hits: Map<string, number[]>, now: number): void {
   for (const [ip, times] of hits) {
     if (times.every((at) => now - at >= WINDOW_MS)) hits.delete(ip)
   }

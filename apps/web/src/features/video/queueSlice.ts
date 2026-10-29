@@ -8,6 +8,8 @@ export interface QueueItem {
   id: string
   surface: string
   sentence: string
+  /** Exact subtitle line the word was tapped in; notes should quote this. */
+  cue?: string | null
   videoId: string | null
   videoTitle: string | null
   time: number | null
@@ -77,6 +79,7 @@ function normalizeItem(item: QueueItem, fallbackKey: string): QueueItem {
     groupId: item.groupId ?? null,
     categoryId: item.categoryId ?? null,
     videoKey: item.videoKey ?? videoKeyFor(item.videoId) ?? fallbackKey,
+    cue: typeof item.cue === 'string' ? item.cue : null,
     infinitive: typeof item.infinitive === 'string' ? item.infinitive : null,
     particle: typeof item.particle === 'string' ? item.particle : null,
     persian: typeof item.persian === 'string' ? item.persian : null,
@@ -92,13 +95,20 @@ function parseItems(raw: string | null, fallbackKey: string): QueueItem[] {
     const parsed = JSON.parse(raw) as unknown
     if (!Array.isArray(parsed)) return []
     return parsed
-      .filter(
-        (item): item is QueueItem =>
-          typeof item === 'object' &&
-          item !== null &&
-          typeof (item as QueueItem).surface === 'string' &&
-          typeof (item as QueueItem).sentence === 'string',
-      )
+      .filter((item): item is QueueItem => {
+        if (
+          typeof item !== 'object' ||
+          item === null ||
+          typeof (item as QueueItem).surface !== 'string' ||
+          typeof (item as QueueItem).sentence !== 'string'
+        ) {
+          return false
+        }
+        // An earlier transcript study wrote words into the queue with this
+        // marker. That flow is cache-only now, so drop those auto-added rows
+        // instead of leaving them behind to trigger full-entry lookups.
+        return (item as QueueItem & { prefetched?: unknown }).prefetched !== true
+      })
       .map((item) => normalizeItem(item, fallbackKey))
       .slice(0, MAX_QUEUE_ITEMS)
   } catch {

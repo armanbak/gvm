@@ -12,38 +12,15 @@ import { X } from '@phosphor-icons/react'
 import { detectSeparableVerb, separableSplitLabel, type SubtitleTap } from '@wortschatz/shared'
 import { useAppSelector } from '../../app/hooks'
 import { Spinner } from '../../components/ui/Spinner'
+import { contextMeaningFor } from '../ai/contextMeaning'
 import { type PersianResult } from './persian'
-import { readPersianCache } from './persianCache'
+import { persianCacheKey, readPersianCache, writePersianCache } from './persianCache'
+import { dedupePersianRequest } from './persianRequests'
 import { queueForVideo } from './queueSlice'
+import { loadCachedResults } from './queueResults'
+import { tokenize, type WordToken } from './subtitleTokens'
 
-interface WordToken {
-  key: string
-  leading: string
-  word: string
-  trailing: string
-}
-
-/** Splits cue text into clickable words, keeping punctuation unclickable. */
-export function tokenize(text: string): WordToken[] {
-  const tokens: WordToken[] = []
-  let index = 0
-  for (const chunk of text.split(/(\s+)/)) {
-    if (!chunk) continue
-    if (/^\s+$/.test(chunk)) {
-      tokens.push({ key: `s${index}`, leading: '', word: '', trailing: chunk })
-      index += 1
-      continue
-    }
-    const match = /^([^\p{L}\p{N}]*)([\p{L}\p{N}][\p{L}\p{N}'’-]*)([^\p{L}\p{N}]*)$/u.exec(chunk)
-    if (match) {
-      tokens.push({ key: `w${index}`, leading: match[1] ?? '', word: match[2] ?? '', trailing: match[3] ?? '' })
-    } else {
-      tokens.push({ key: `p${index}`, leading: '', word: '', trailing: chunk })
-    }
-    index += 1
-  }
-  return tokens
-}
+export { tokenize }
 
 /** Tap-time separable detection travelling into the queue with the word. */
 export interface TappedSeparable {
@@ -59,10 +36,20 @@ interface SubtitleTextProps {
   nextCue?: string
   /** What a tap does: instant Persian (+queue), Persian only, queue only, or library-first. */
   tap: SubtitleTap
-  onLookup: (selection: string, sentence: string) => void
-  onQueue: (surface: string, sentence: string, separable?: TappedSeparable | null) => void
+  onLookup: (selection: string, sentence: string, cue?: string) => void
+  onQueue: (
+    surface: string,
+    sentence: string,
+    separable?: TappedSeparable | null,
+    cue?: string,
+  ) => void
   /** Main-meaning Persian for the bubble; error names the miss with a retry. */
-  onExplainPersian: (word: string, selection: string, sentence: string) => Promise<PersianResult>
+  onExplainPersian: (
+    word: string,
+    selection: string,
+    sentence: string,
+    cue?: string,
+  ) => Promise<PersianResult>
   /**
    * The key of the single open bubble owned by the parent (null when none).
    * Only the owning instance renders its bubble, so opening one closes the
@@ -88,7 +75,8 @@ interface Bubble {
   /** Split display, e.g. "fange … an → anfangen"; null when no split found. */
   splitLabel: string | null
   persian: string | null
-  persianNote: string | null
+  /** Short Persian explanation of the meaning in this sentence. */
+  note: string | null
   source: 'library' | 'ai' | null
   error: string | null
   loading: boolean
@@ -135,6 +123,17 @@ export function SubtitleText({
     () => (videoKey ? queueForVideo(allQueue, videoKey) : allQueue),
     [allQueue, videoKey],
   )
+  // Queue rows are sentence-bound. Only mark the same word in the same
+  // sentence, so a homonym in another cue does not look queued by mistake.
+  const queuedWords = useMemo(() => {
+    const words = new Set<string>()
+    for (const item of queuedPersian) {
+      if (item.sentence !== sentence) continue
+      words.add(item.surface.toLocaleLowerCase('de'))
+      if (item.infinitive) words.add(item.infinitive.toLocaleLowerCase('de'))
+    }
+    return words
+  }, [queuedPersian, sentence])
 
   // A bubble outliving its cue (seek unmounts it) must not wedge the video
   // paused: closing on unmount resumes playback.
@@ -179,6 +178,9 @@ export function SubtitleText({
   // opens instantly. Failed answers are dropped so Retry always refetches.
   const persianCacheRef = useRef<Map<string, Promise<PersianResult>>>(new Map())
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Words removed by a tap in an instant-only mode still remember that tap, so
+  // the next tap puts them back instead of silently doing nothing.
+  const removedByTapRef = useRef<Set<string>>(new Set())
   useEffect(
     () => () => {
       if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current)
@@ -187,16 +189,60 @@ export function SubtitleText({
   )
 
   function requestKey(selection: string): string {
-    return `${selection.toLowerCase()}|||${sentence}`
+    return persianCacheKey(selection, sentence)
+  }
+
+  /**
+   * A full entry already fetched for this video's queue can answer instantly
+   * when it carries the same sentence-specific meaning. This makes a word that
+   * was looked up in the queue panel open without another AI round-trip.
+   */
+  function cachedFullEntry(word: string, selection: string): PersianResult | null {
+    if (!videoKey) return null
+    const surface = word.toLocaleLowerCase('de')
+    const wanted = selection.toLocaleLowerCase('de')
+    const hit = loadCachedResults(videoKey).find(
+      ({ item }) =>
+        item.sentence === sentence &&
+        (item.surface.toLocaleLowerCase('de') === surface ||
+          (item.infinitive ?? '').toLocaleLowerCase('de') === wanted),
+    )
+    if (!hit) return null
+    // The full entry was generated with this same sentence, so its context
+    // meaning is the exact answer. When the context adds nothing new, the main
+    // meaning is already the sense in this sentence. Either way the bubble
+    // opens instantly instead of paying for another AI round-trip.
+    const context = contextMeaningFor(hit.word)
+    const mainMeaning = hit.word.meanings.find((meaning) => meaning.isMain) ?? hit.word.meanings[0]
+    const main = mainMeaning?.persian ?? null
+    const meaning = context ?? main
+    if (!meaning) return null
+    // The same sentence generated both values, so its context note is the
+    // sentence-specific explanation the bubble should show.
+    const result: PersianResult = {
+      persian: meaning,
+      persianNote: hit.word.contextNote ?? mainMeaning?.persianNote ?? null,
+      error: null,
+      source: 'ai',
+    }
+    writePersianCache(videoKey, selection, sentence, result)
+    return result
+  }
+
+  /** Every local source for this exact word + sentence, before asking Gemini. */
+  function localPersian(word: string, selection: string): PersianResult | null {
+    return readPersianCache(videoKey, selection, sentence) ?? cachedFullEntry(word, selection)
   }
 
   /** One request per selection+sentence; successful answers outlive the call. */
   function requestPersian(key: string, word: string, selection: string): Promise<PersianResult> {
-    const persistent = readPersianCache(videoKey, selection, sentence)
+    const persistent = localPersian(word, selection)
     if (persistent) return Promise.resolve(persistent)
     const cached = persianCacheRef.current.get(key)
     if (cached) return cached
-    const pending = onExplainPersian(word, selection, sentence)
+    const pending = dedupePersianRequest(key, () =>
+      onExplainPersian(word, selection, sentence, text),
+    )
     const cache = persianCacheRef.current
     if (cache.size >= 32) {
       const oldest = cache.keys().next().value
@@ -222,7 +268,7 @@ export function SubtitleText({
       selection,
       splitLabel,
       persian: result.persian,
-      persianNote: result.persianNote,
+      note: result.persianNote,
       source: result.source ?? null,
       error: result.error,
       loading: false,
@@ -233,7 +279,7 @@ export function SubtitleText({
 
   function explainWord(word: string, selection: string, anchor: Anchor): void {
     const splitLabel = splitLabelFor(word)
-    const cached = readPersianCache(videoKey, selection, sentence)
+    const cached = localPersian(word, selection)
     if (cached) {
       showResult(word, selection, splitLabel, anchor, cached)
       return
@@ -243,7 +289,7 @@ export function SubtitleText({
       selection,
       splitLabel,
       persian: null,
-      persianNote: null,
+      note: null,
       source: null,
       error: null,
       loading: true,
@@ -260,7 +306,7 @@ export function SubtitleText({
               selection,
               splitLabel,
               persian: result.persian,
-              persianNote: result.persianNote,
+              note: result.persianNote,
               source: result.source ?? null,
               error: result.error,
               loading: false,
@@ -274,13 +320,18 @@ export function SubtitleText({
   /** Hover/focus prefetch: an answer a later tap reuses, so the bubble opens instantly. */
   function prefetchWord(word: string): void {
     if (tap !== 'persian' && tap !== 'persian_only' && tap !== 'library_first') return
-    const hit = queuedPersian.find(
-      (item) => item.surface.toLowerCase() === word.toLowerCase(),
-    )
-    const fresh = hit && (!hit.persianSentence || hit.persianSentence === sentence) ? hit : null
+    // In Persian + queue mode a queued word's next tap removes it and shows no
+    // bubble, so prefetching that tap would only waste a request.
+    if (tap === 'persian') {
+      const surface = word.toLocaleLowerCase('de')
+      const selection = recombined(word).toLocaleLowerCase('de')
+      if (queuedWords.has(surface) || queuedWords.has(selection)) return
+    }
+    const hit = queuedPersian.find((item) => item.surface.toLowerCase() === word.toLowerCase())
+    const fresh = hit && hit.persianSentence === sentence ? hit : null
     if (fresh?.persianStatus === 'ready' || fresh?.persianStatus === 'loading') return
     const selection = recombined(word)
-    if (readPersianCache(videoKey, selection, sentence)) return
+    if (localPersian(word, selection)) return
     const key = requestKey(selection)
     if (persianCacheRef.current.has(key)) return
     requestPersian(key, word, selection)
@@ -288,7 +339,7 @@ export function SubtitleText({
 
   function schedulePrefetch(word: string): void {
     if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current)
-    hoverTimerRef.current = setTimeout(() => prefetchWord(word), 250)
+    hoverTimerRef.current = setTimeout(() => prefetchWord(word), 150)
   }
 
   function cancelPrefetch(): void {
@@ -300,26 +351,45 @@ export function SubtitleText({
 
   function tapWord(word: string, event: ReactMouseEvent<HTMLButtonElement>): void {
     const anchor = anchorFrom(event.currentTarget)
+    const selection = recombined(word)
+    const surface = word.toLocaleLowerCase('de')
+    const wanted = selection.toLocaleLowerCase('de')
+    const wasQueued = queuedWords.has(surface) || queuedWords.has(wanted)
+    const queueKey = `${surface}|||${wanted}`
+
     if (tap === 'queue') {
-      onQueue(word, sentence, tappedSeparable(word))
+      // Same tap toggles: the first adds, the next removes.
+      onQueue(word, sentence, tappedSeparable(word), text)
       return
     }
     if (tap === 'persian' || tap === 'persian_only' || tap === 'library_first') {
       // 'persian' also queues for the full entry; the instant-only choices just
-      // show the bubble. 'library_first' checks the saved library before AI.
-      if (tap === 'persian') onQueue(word, sentence, tappedSeparable(word))
-      const selection = recombined(word)
-      const persisted = readPersianCache(videoKey, selection, sentence)
+      // show the bubble. A word that is already queued is removed on tap in
+      // every mode, so the highlight behaves like a toggle. A word removed by
+      // an earlier tap is added again by the next one, even in instant-only
+      // modes where a first tap would not queue anything.
+      if (wasQueued) {
+        removedByTapRef.current.add(queueKey)
+        onQueue(word, sentence, tappedSeparable(word), text)
+        // In Persian + queue mode the second tap is the undo of the add: close
+        // the old bubble and stop there. Only the adding tap should open one.
+        if (tap === 'persian') {
+          closeBubble()
+          return
+        }
+      } else if (tap === 'persian' || removedByTapRef.current.has(queueKey)) {
+        removedByTapRef.current.delete(queueKey)
+        onQueue(word, sentence, tappedSeparable(word), text)
+      }
+      const persisted = localPersian(word, selection)
       if (persisted) {
         showResult(word, selection, splitLabelFor(word), anchor, persisted)
         return
       }
-      const hit = queuedPersian.find(
-        (item) => item.surface.toLowerCase() === word.toLowerCase(),
-      )
+      const hit = queuedPersian.find((item) => item.surface.toLowerCase() === word.toLowerCase())
       // Cached meanings are sentence-bound: polysemous words must not reuse a
       // translation from a different sentence.
-      const fresh = hit && (!hit.persianSentence || hit.persianSentence === sentence) ? hit : null
+      const fresh = hit && hit.persianSentence === sentence ? hit : null
       if (fresh?.persianStatus === 'ready' && fresh.persian) {
         const result: PersianResult = {
           persian: fresh.persian,
@@ -336,12 +406,37 @@ export function SubtitleText({
 
   function wordButton(token: WordToken) {
     const prefetchable = tap === 'persian' || tap === 'persian_only' || tap === 'library_first'
+    const surface = token.word.toLocaleLowerCase('de')
+    const selection = recombined(token.word).toLocaleLowerCase('de')
+    const queued = queuedWords.has(surface) || queuedWords.has(selection)
     return (
       <button
         type="button"
-        className="rounded px-0.5 font-medium underline decoration-dotted decoration-muted underline-offset-4 hover:bg-surface-2 hover:no-underline"
-        aria-label={prefetchable ? `Show Persian meaning of ${token.word}` : `Queue ${token.word}`}
+        data-queued={queued ? 'true' : undefined}
+        title={queued ? 'In the queue — click to remove' : undefined}
+        className={[
+          'rounded px-0.5 font-medium underline underline-offset-4 hover:no-underline',
+          queued
+            ? 'bg-accent/20 decoration-accent decoration-2 hover:bg-accent/30'
+            : 'decoration-dotted decoration-muted hover:bg-surface-2',
+        ].join(' ')}
+        aria-label={
+          prefetchable
+            ? `Show Persian meaning of ${token.word}`
+            : queued
+              ? `Remove ${token.word} from the queue`
+              : `Queue ${token.word}`
+        }
         onClick={(event) => tapWord(token.word, event)}
+        onPointerDown={
+          prefetchable
+            ? (event) => {
+                // Touch has no hover, and a quick mouse click can beat the
+                // hover timer: start the lookup before the click lands.
+                if (event.button === 0) prefetchWord(token.word)
+              }
+            : undefined
+        }
         onMouseEnter={prefetchable ? () => schedulePrefetch(token.word) : undefined}
         onMouseLeave={prefetchable ? cancelPrefetch : undefined}
         onFocus={prefetchable ? () => schedulePrefetch(token.word) : undefined}
@@ -368,10 +463,14 @@ export function SubtitleText({
         <PersianBubble
           bubble={bubble}
           tap={tap}
+          queued={
+            queuedWords.has(bubble.word.toLocaleLowerCase('de')) ||
+            queuedWords.has(bubble.selection.toLocaleLowerCase('de'))
+          }
           onClose={closeBubble}
           onRetry={() => explainWord(bubble.word, bubble.selection, bubble.anchor)}
           onLookup={() => {
-            onLookup(bubble.selection, sentence)
+            onLookup(bubble.selection, sentence, text)
             closeBubble()
           }}
         />
@@ -383,6 +482,7 @@ export function SubtitleText({
 interface PersianBubbleProps {
   bubble: Bubble
   tap: SubtitleTap
+  queued: boolean
   onClose: () => void
   onRetry: () => void
   onLookup: () => void
@@ -394,7 +494,7 @@ interface PersianBubbleProps {
  * (inside the fullscreen element when one exists) can never be clipped and
  * flips above/below plus clamps horizontally on narrow screens.
  */
-function PersianBubble({ bubble, tap, onClose, onRetry, onLookup }: PersianBubbleProps) {
+function PersianBubble({ bubble, tap, queued, onClose, onRetry, onLookup }: PersianBubbleProps) {
   const ref = useRef<HTMLDivElement | null>(null)
   const [position, setPosition] = useState({ top: -9999, left: -9999 })
 
@@ -424,7 +524,7 @@ function PersianBubble({ bubble, tap, onClose, onRetry, onLookup }: PersianBubbl
       window.removeEventListener('resize', place)
       window.removeEventListener('scroll', place, true)
     }
-  }, [bubble.anchor, bubble.loading, bubble.persian, bubble.error, bubble.persianNote])
+  }, [bubble.anchor, bubble.loading, bubble.persian, bubble.error])
 
   useEffect(() => {
     function onPointer(event: PointerEvent): void {
@@ -489,9 +589,9 @@ function PersianBubble({ bubble, tap, onClose, onRetry, onLookup }: PersianBubbl
           <span dir="rtl" lang="fa" className="fa mt-1 block text-right">
             {bubble.persian}
           </span>
-          {bubble.persianNote && (
+          {bubble.note && (
             <span dir="rtl" lang="fa" className="fa mt-1 block text-right text-sm text-muted">
-              {bubble.persianNote}
+              {bubble.note}
             </span>
           )}
         </>
@@ -510,7 +610,9 @@ function PersianBubble({ bubble, tap, onClose, onRetry, onLookup }: PersianBubbl
         </>
       )}
       {tap === 'persian' && (
-        <span className="mt-1 block text-xs text-muted">Queued for the full entry.</span>
+        <span className="mt-1 block text-xs text-muted">
+          {queued ? 'Queued for the full entry.' : 'Removed from the queue.'}
+        </span>
       )}
       <button
         type="button"

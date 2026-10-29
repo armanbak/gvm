@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { aiWordSchemaFlexible, type AiWord } from '@wortschatz/shared'
-import { contextMeaningFor, contextNoteFor } from './contextMeaning'
+import {
+  contextMeaningFor,
+  contextNoteFor,
+  hasPersianText,
+  parseContextNote,
+} from './contextMeaning'
 
 function word(
   contextMeaning: string | null,
@@ -49,5 +54,37 @@ describe('sentence-specific meaning', () => {
     )
     expect(contextNoteFor(word('بانک'), 'Ich gehe zur Bank.')).toBeNull()
     expect(contextNoteFor(word('نیمکت'), '   ')).toBeNull()
+  })
+
+  it('quotes the exact tapped cue instead of the wider context window', () => {
+    expect(
+      contextNoteFor(
+        word('نیمکت'),
+        'Die Bank ist aus Holz. Ich setze mich.',
+        'Die Bank ist aus Holz.',
+      ),
+    ).toBe('In this sentence: “Die Bank ist aus Holz.” — نیمکت')
+  })
+
+  it('drops a nuance that only repeats the sentence meaning', () => {
+    expect(contextNoteFor(word('نیمکت', 'نیمکت'), 'Die Bank ist aus Holz.')).toBe(
+      'In this sentence: “Die Bank ist aus Holz.” — نیمکت',
+    )
+    expect(contextNoteFor(word('نیمکت', 'مقعد پارک'), 'Die Bank ist aus Holz.')).toContain(
+      '\nمقعد پارک',
+    )
+  })
+
+  it('parses the generated note back into sentence, meaning and nuance', () => {
+    expect(
+      parseContextNote('In this sentence: “Die Bank ist aus Holz.” — نیمکت\nمقعد پارک'),
+    ).toEqual({
+      sentence: 'Die Bank ist aus Holz.',
+      meaning: 'نیمکت',
+      nuance: 'مقعد پارک',
+    })
+    expect(parseContextNote('Just a private note')).toBeNull()
+    expect(hasPersianText('In this sentence — نیمکت')).toBe(true)
+    expect(hasPersianText('Just a private note')).toBe(false)
   })
 })

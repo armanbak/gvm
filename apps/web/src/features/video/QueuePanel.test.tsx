@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { configureStore } from '@reduxjs/toolkit'
 import { Provider } from 'react-redux'
 import { MemoryRouter } from 'react-router-dom'
@@ -46,7 +46,7 @@ const AI_WORD = {
 }
 
 let aiCalls: string[]
-let aiBodies: { task?: string; words?: string[]; contexts?: string[]; model?: string; batchIndex?: number; batchCount?: number; keyOffset?: number }[]
+let aiBodies: { task?: string; words?: string[]; contexts?: string[]; cues?: string[]; model?: string; batchIndex?: number; batchCount?: number; keyOffset?: number }[]
 
 function item(surface: string, index: number, extra: Partial<QueueItem> = {}): QueueItem {
   return {
@@ -121,6 +121,19 @@ describe('QueuePanel auto-fetch', () => {
     expect(screen.queryByText(/Looking up the Persian meaning/)).toBeNull()
   })
 
+  it('collapses the queue list and expands it again', () => {
+    renderPanel([item('Haus', 1), item('Baum', 2)])
+
+    expect(screen.getByText('Haus')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse queue' }))
+    expect(screen.queryByText('Haus')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Look up all 2' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Expand queue' }))
+    expect(screen.getByText('Haus')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Look up all 2' })).toBeInTheDocument()
+  })
+
   it('auto-fetches complete entries once the batch fills', async () => {
     renderPanel([item('Haus', 1), item('Baum', 2), item('Wasser', 3)], {
       autoFetchBatchSize: 3,
@@ -133,11 +146,29 @@ describe('QueuePanel auto-fetch', () => {
       task: 'generate',
       words: ['Haus', 'Baum', 'Wasser'],
       contexts: ['Ein Satz.', 'Ein Satz.', 'Ein Satz.'],
+      cues: ['Ein Satz.', 'Ein Satz.', 'Ein Satz.'],
       model: 'gemini-3.8-flash',
       batchIndex: 0,
       batchCount: 1,
     })
     expect(typeof aiBodies[0]?.keyOffset).toBe('number')
+  })
+
+  it('sends each word its exact tapped line next to the wider context', async () => {
+    renderPanel(
+      [
+        item('Haus', 1, { sentence: 'Ein Satz. Noch einer.', cue: 'Ein Satz.' }),
+        item('Baum', 2, { sentence: 'Zwei Sätze.', cue: 'Zwei Sätze.' }),
+        item('Wasser', 3, { sentence: 'Drei Sätze.', cue: 'Drei Sätze.' }),
+      ],
+      { autoFetchBatchSize: 3 },
+    )
+
+    expect(await screen.findByRole('button', { name: 'Save 3 words' })).toBeInTheDocument()
+    expect(aiBodies[0]).toMatchObject({
+      contexts: ['Ein Satz. Noch einer.', 'Zwei Sätze.', 'Drei Sätze.'],
+      cues: ['Ein Satz.', 'Zwei Sätze.', 'Drei Sätze.'],
+    })
   })
 
   it('waits until the batch fills', async () => {
@@ -223,6 +254,26 @@ describe('QueuePanel auto-fetch', () => {
     expect(aiCalls).toHaveLength(0)
   })
 
+  it('collapses the meanings section without losing the results', async () => {
+    const items = [item('Haus', 1), item('Baum', 2)]
+    localStorage.setItem(
+      RESULTS_STORAGE_KEY,
+      JSON.stringify(items.map((entry) => ({ item: entry, word: { ...AI_WORD, lemma: entry.surface } }))),
+    )
+    renderPanel(items, { autoFetchBatchSize: 10 })
+
+    expect(await screen.findByRole('button', { name: 'Save 2 words' })).toBeInTheDocument()
+    expect(screen.getAllByText('Ein Gebäude, in dem Menschen wohnen.')).toHaveLength(2)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse meanings' }))
+    expect(screen.queryByRole('button', { name: 'Save 2 words' })).toBeNull()
+    expect(screen.queryAllByText('Ein Gebäude, in dem Menschen wohnen.')).toHaveLength(0)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Expand meanings' }))
+    expect(screen.getByRole('button', { name: 'Save 2 words' })).toBeInTheDocument()
+    expect(screen.getAllByText('Ein Gebäude, in dem Menschen wohnen.')).toHaveLength(2)
+  })
+
   it('drops cached meanings once their words are saved', async () => {
     const items = [item('Haus', 1), item('Baum', 2)]
     localStorage.setItem(
@@ -236,6 +287,135 @@ describe('QueuePanel auto-fetch', () => {
       expect(localStorage.getItem(RESULTS_STORAGE_KEY)).toBe('[]')
     })
     expect(screen.queryByRole('button', { name: 'Save 2 words' })).toBeNull()
+  })
+
+  it('saves one word when two results share a lemma', async () => {
+    const items = [item('Haus', 1), item('Häuser', 2, { sentence: 'Die Häuser sind alt.' })]
+    localStorage.setItem(
+      RESULTS_STORAGE_KEY,
+      JSON.stringify([
+        { item: items[0], word: { ...AI_WORD, lemma: 'Haus' } },
+        // The model may repeat the article in the lemma; identity ignores it.
+        { item: items[1], word: { ...AI_WORD, lemma: 'das Haus' } },
+      ]),
+    )
+    const posted: unknown[] = []
+    fetchMock.mockImplementation(async (input, init) => {
+      const request = input instanceof Request ? input : new Request(String(input), init)
+      const url = requestUrl(input)
+      const method = init?.method ?? request.method
+      if (url.includes('/api/import/existing')) return jsonResponse({ words: [] })
+      if (url.endsWith('/api/words') && method === 'POST') {
+        posted.push(await request.json())
+        return jsonResponse({ word: {} }, 201)
+      }
+      return jsonResponse({})
+    })
+    const store = renderPanel(items, { autoFetchBatchSize: 10 })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Save 2 words' }))
+
+    expect(
+      await screen.findByText('Saved 1 word; skipped 1 duplicate lemma.'),
+    ).toBeInTheDocument()
+    expect(posted).toHaveLength(1)
+    expect(store.getState().videoQueue).toHaveLength(0)
+  })
+
+  it('skips a lemma that is already in the library', async () => {
+    const items = [item('Haus', 1), item('Baum', 2)]
+    localStorage.setItem(
+      RESULTS_STORAGE_KEY,
+      JSON.stringify(items.map((entry) => ({ item: entry, word: { ...AI_WORD, lemma: entry.surface } }))),
+    )
+    const posted: { word?: { lemma?: string } }[] = []
+    fetchMock.mockImplementation(async (input, init) => {
+      const request = input instanceof Request ? input : new Request(String(input), init)
+      const url = requestUrl(input)
+      const method = init?.method ?? request.method
+      if (url.includes('/api/import/existing')) {
+        return jsonResponse({
+          words: [{ id: 'w1', key: 'noun|haus|das', lemma: 'Haus' }],
+        })
+      }
+      if (url.endsWith('/api/words') && method === 'POST') {
+        posted.push((await request.json()) as { word?: { lemma?: string } })
+        return jsonResponse({ word: {} }, 201)
+      }
+      return jsonResponse({})
+    })
+    const store = renderPanel(items, { autoFetchBatchSize: 10 })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Save 2 words' }))
+
+    expect(
+      await screen.findByText('Saved 1 word; skipped 1 duplicate lemma.'),
+    ).toBeInTheDocument()
+    expect(posted).toHaveLength(1)
+    expect(posted[0]?.word?.lemma).toBe('Baum')
+    expect(store.getState().videoQueue).toHaveLength(0)
+  })
+
+  it('does not save an explained word whose lemma is already in the library', async () => {
+    const posted: unknown[] = []
+    fetchMock.mockImplementation(async (input, init) => {
+      const request = input instanceof Request ? input : new Request(String(input), init)
+      const url = requestUrl(input)
+      const method = init?.method ?? request.method
+      if (url.includes('/api/import/existing')) {
+        return jsonResponse({
+          words: [{ id: 'w1', key: 'noun|haus|das', lemma: 'Haus' }],
+        })
+      }
+      if (url.includes('/api/ai') && method === 'POST') {
+        return jsonResponse({ words: [{ ...AI_WORD, lemma: 'Haus' }] })
+      }
+      if (url.endsWith('/api/words') && method === 'POST') {
+        posted.push(await request.json())
+        return jsonResponse({ word: {} }, 201)
+      }
+      return jsonResponse({})
+    })
+    const store = renderPanel([item('Haus', 1)], { autoFetchBatchSize: 10 })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Explain' }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Generate' }))
+    expect(await within(dialog).findByText('Haus')).toBeInTheDocument()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save to library' }))
+
+    expect(
+      await screen.findByText('“Haus” is already in your library — skipped.'),
+    ).toBeInTheDocument()
+    expect(posted).toHaveLength(0)
+    expect(store.getState().videoQueue).toHaveLength(0)
+  })
+
+  it('still saves when the library duplicate check fails', async () => {
+    const items = [item('Haus', 1), item('Baum', 2)]
+    localStorage.setItem(
+      RESULTS_STORAGE_KEY,
+      JSON.stringify(items.map((entry) => ({ item: entry, word: { ...AI_WORD, lemma: entry.surface } }))),
+    )
+    let created = 0
+    fetchMock.mockImplementation(async (input, init) => {
+      const request = input instanceof Request ? input : new Request(String(input), init)
+      const url = requestUrl(input)
+      const method = init?.method ?? request.method
+      if (url.includes('/api/import/existing')) return jsonResponse({ error: 'offline' }, 500)
+      if (url.endsWith('/api/words') && method === 'POST') {
+        created += 1
+        return jsonResponse({ word: {} }, 201)
+      }
+      return jsonResponse({})
+    })
+    renderPanel(items, { autoFetchBatchSize: 10 })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Save 2 words' }))
+
+    expect(await screen.findByText('Saved 2 words.')).toBeInTheDocument()
+    expect(created).toBe(2)
   })
 
   it('drops the fetched meaning when its word is removed from the queue', async () => {

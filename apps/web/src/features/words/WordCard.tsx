@@ -1,6 +1,7 @@
-import type { MouseEvent } from 'react'
-import { Checks, PencilSimple, Star } from '@phosphor-icons/react'
+import { useState, type MouseEvent } from 'react'
+import { Checks, Eye, EyeSlash, PencilSimple, Star } from '@phosphor-icons/react'
 import type { StoredWord } from '@wortschatz/shared'
+import { hasPersianText, parseContextNote } from '../ai/contextMeaning'
 import { articleClass } from '../../lib/article'
 import { MeaningsList, storedMeanings } from './MeaningsList'
 import { WordCardMenu, type WordCardAction } from './WordCardMenu'
@@ -18,6 +19,52 @@ interface WordCardProps {
   onToggleSelect: (id: string) => void
   onAction: (action: WordCardAction, word: StoredWord) => void
   onSetMain: (word: StoredWord, index: number) => void
+}
+
+/** A saved note, with generated sentence notes laid out as sentence + meaning. */
+function WordNote({ note, showPersian }: { note: string; showPersian: boolean }) {
+  const [revealed, setRevealed] = useState(false)
+  const parsed = parseContextNote(note)
+  const needsReveal = !showPersian && hasPersianText(note)
+  const visible = showPersian || revealed || !needsReveal
+
+  return (
+    <div className="rounded-control border border-border bg-surface-2 px-3 py-2">
+      <div className="flex items-center gap-2">
+        <p className="muted-label">{parsed ? 'In this sentence' : 'Note'}</p>
+        {needsReveal && (
+          <button
+            type="button"
+            className="icon-btn -my-1 h-7 w-7"
+            aria-label={revealed ? 'Hide the note' : 'Show the note'}
+            aria-pressed={revealed}
+            onClick={() => setRevealed((value) => !value)}
+          >
+            {revealed ? <EyeSlash size={16} /> : <Eye size={16} />}
+          </button>
+        )}
+      </div>
+      {visible ? (
+        parsed ? (
+          <>
+            <p className="mt-1 text-sm italic text-muted">“{parsed.sentence}”</p>
+            <p dir="rtl" lang="fa" className="fa mt-1 text-right text-sm">
+              {parsed.meaning}
+            </p>
+            {parsed.nuance && (
+              <p dir="rtl" lang="fa" className="fa mt-1 text-right text-sm text-muted">
+                {parsed.nuance}
+              </p>
+            )}
+          </>
+        ) : (
+          <p className="mt-1 whitespace-pre-line text-sm">{note}</p>
+        )
+      ) : (
+        <p className="mt-1 text-sm italic text-muted">Note hidden</p>
+      )}
+    </div>
+  )
 }
 
 /** Card chrome never navigates: every shortcut is a button or a menu item. */
@@ -111,6 +158,8 @@ export function WordCard({
       </div>
 
       <WordMeta word={word} />
+
+      {word.notes?.trim() && <WordNote note={word.notes.trim()} showPersian={showPersian} />}
 
       <div className="min-w-0">
         <MeaningsList

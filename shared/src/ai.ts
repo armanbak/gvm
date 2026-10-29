@@ -186,15 +186,40 @@ export type AiResponse = z.infer<typeof aiResponseSchema>
 export type AiWord = z.infer<typeof aiWordSchema>
 
 /**
- * Tiny answer for the instant Persian bubble in Watch: just the exact Persian
- * equivalent (plus an optional note), no explanations or examples. Keeps both
- * input and output tokens small while reusing the exactness rules.
+ * Tiny answer for the instant Persian bubble in Watch: the contextual Persian
+ * meaning plus a short explanation of what it means in that sentence. No
+ * examples or full-entry fields. Both fields stay small so a tap stays fast;
+ * `persianNote` is optional for old cached answers and older workers.
  */
 export const persianOnlyResponseSchema = z.object({
   persian: z.string().trim().min(1).max(300).nullable(),
   persianNote: z.string().trim().max(600).nullable().default(null),
 })
 export type PersianOnlyResponse = z.infer<typeof persianOnlyResponseSchema>
+
+/**
+ * One paragraph of the instant prefetch answer: the selection as sent, the
+ * model's CEFR estimate for the German word as used in that sentence, the
+ * Persian meaning, and a short explanation of that meaning in the sentence.
+ * The client filters by level and writes only the accepted answers into its
+ * sentence-keyed Persian cache.
+ */
+export const persianBatchItemSchema = z.object({
+  selection: z.string().trim().min(1).max(120),
+  level: z.enum(CEFR_LEVELS).nullable().default(null),
+  persian: z.string().trim().min(1).max(300).nullable(),
+  persianNote: z.string().trim().max(600).nullable().default(null),
+})
+export type PersianBatchItem = z.infer<typeof persianBatchItemSchema>
+
+/**
+ * Batch answer for background prefetch. One item per requested selection, in
+ * the same order, so the client can pair answers back without a second lookup.
+ */
+export const persianBatchResponseSchema = z.object({
+  items: z.array(persianBatchItemSchema).max(20),
+})
+export type PersianBatchResponse = z.infer<typeof persianBatchResponseSchema>
 
 /**
  * One model entry that failed validation while its batch siblings passed.
@@ -415,6 +440,7 @@ export const AI_TASKS = [
   'regenerate',
   'meaning_for_selection',
   'persian_only',
+  'persian_batch',
   'derive_noun_from_verb',
   'derive_verb_from_noun',
   'derive_adjective',
@@ -459,12 +485,19 @@ export const aiRequestSchema = z
     selection: z.string().max(600).optional(),
     context: z.string().max(600).optional(),
     /**
-     * Per-word context sentences for bulk `generate`, aligned by position
-     * with `words` (e.g. Watch queue items each carry the cue they were
-     * heard in). Lets one batched request keep every word's sentence sense.
-     * Absent = legacy context-free batch, used by the import flow.
+     * The exact subtitle line the learner tapped. `context` may carry the
+     * surrounding cue window; this field anchors the sense to the tapped line.
+     */
+    cue: z.string().max(600).optional(),
+    /**
+     * Per-word context sentences for bulk `generate` and `persian_batch`,
+     * aligned by position with `words` (e.g. Watch queue items each carry the
+     * cue window they were heard in). Lets one batched request keep every
+     * word's sentence sense. Absent = legacy context-free batch.
      */
     contexts: z.array(z.string().max(600)).max(20).optional(),
+    /** Per-word tapped lines, aligned with `words` and `contexts`. */
+    cues: z.array(z.string().max(600)).max(20).optional(),
     persian: z.string().max(120).optional(),
     entries: z.unknown().optional(),
     /**
@@ -492,6 +525,24 @@ export const aiRequestSchema = z
         value.contexts === undefined || value.contexts.length === (value.words ?? []).length,
         'Contexts must align one-to-one with words.',
         'contexts',
+      )
+      needs(
+        value.cues === undefined || value.cues.length === (value.words ?? []).length,
+        'Cues must align one-to-one with words.',
+        'cues',
+      )
+    }
+    if (value.task === 'persian_batch') {
+      needs((value.words ?? []).length > 0, 'At least one word is required.', 'words')
+      needs(
+        value.contexts === undefined || value.contexts.length === (value.words ?? []).length,
+        'Contexts must align one-to-one with words.',
+        'contexts',
+      )
+      needs(
+        value.cues === undefined || value.cues.length === (value.words ?? []).length,
+        'Cues must align one-to-one with words.',
+        'cues',
       )
     }
     if (

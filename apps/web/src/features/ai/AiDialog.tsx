@@ -14,7 +14,11 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { SelectField, TextArea, TextField } from '../../components/ui/FormField'
 import { Toast } from '../../components/ui/Toast'
 import { detailsFor, isMissingSectionError, messageFor, type AiFailureDetails } from '../account/apiError'
-import { useCreateWordMutation, useGenerateWordsMutation } from '../api/apiSlice'
+import {
+  useCreateWordMutation,
+  useGenerateWordsMutation,
+  useLazyListExistingWordsQuery,
+} from '../api/apiSlice'
 import { AiResults } from './AiResults'
 import { AiDialogHeader, type AiDialogTask } from './AiDialogHeader'
 import { AiLoadingSkeleton } from './AiLoadingSkeleton'
@@ -26,6 +30,7 @@ import {
 } from './batchFetch'
 import { BatchProblems } from './BatchProblems'
 import { contextNoteFor } from './contextMeaning'
+import { splitByLemma } from './lemmaDuplicates'
 
 export interface AiDialogProps {
   open: boolean
@@ -41,12 +46,21 @@ export interface AiDialogProps {
   task?: AiDialogTask
   /** The sentence the selection came from, so the answer has context. */
   context?: string
+  /** The exact tapped subtitle line; `context` may include neighbouring cues. */
+  cue?: string
   /** Where a saved entry should land; empty keeps it in the library only. */
   sectionIds?: string[]
   /** Human name of `sectionIds[0]`, shown so the save destination is explicit. */
   sectionName?: string
   /** Overrides the default save button wording. */
   saveLabel?: string
+  /**
+   * Watch saves skip results whose normalized lemma the library already has,
+   * so one word cannot enter twice from two subtitle sentences.
+   */
+  dedupeLemmas?: boolean
+  /** Reports the lemmas that were skipped as duplicates, for caller feedback. */
+  onDuplicatesSkipped?: (lemmas: string[]) => void
 }
 
 const MODEL_OPTIONS = GEMINI_MODELS.map((model) => ({ value: model.id, label: model.label }))
@@ -92,14 +106,18 @@ export function AiDialog({
   onSaved,
   task,
   context,
+  cue,
   sectionIds = [],
   sectionName,
   saveLabel,
+  dedupeLemmas = false,
+  onDuplicatesSkipped,
 }: AiDialogProps) {
   const defaultModel = useAppSelector((state) => state.settings.defaultModel)
   const batchSizeSetting = clampBatchSize(useAppSelector((state) => state.settings.aiBatchSize))
   const [generate, generateState] = useGenerateWordsMutation()
   const [createWord, createState] = useCreateWordMutation()
+  const [fetchExistingWords] = useLazyListExistingWordsQuery()
 
   const [text, setText] = useState(initial ?? '')
   const [model, setModel] = useState(defaultModel)
@@ -128,6 +146,9 @@ export function AiDialog({
   const inFlightRef = useRef(false)
   const requestIdRef = useRef(0)
   const abortRef = useRef<AbortController | null>(null)
+  // Saving now starts with a library check, so guard that window too.
+  const savingRef = useRef(false)
+  const [saving, setSaving] = useState(false)
 
   /** Wipes the generated output; the typed input and model choice stay put. */
   function resetOutput(): void {
@@ -156,7 +177,7 @@ export function AiDialog({
 
   const isSave = mode === 'save'
   const which = task ?? (isSave ? 'generate' : 'regenerate')
-  const busy = generateState.isLoading || createState.isLoading || progress !== null
+  const busy = generateState.isLoading || createState.isLoading || saving || progress !== null
 
   /**
    * One batch at a time so a failure only loses its own ten words, never the
@@ -235,6 +256,7 @@ export function AiDialog({
         type: which === 'meaning_for_selection' ? undefined : initialType,
         selection: which === 'meaning_for_selection' ? lemma : undefined,
         context: which === 'meaning_for_selection' ? context : undefined,
+        cue: which === 'meaning_for_selection' ? cue : undefined,
       }).unwrap()
       if (controller.signal.aborted) return
       setResults(answer.words)
@@ -335,53 +357,81 @@ export function AiDialog({
   }
 
   async function save(): Promise<void> {
-    // Every result gets its own attempt: one failure no longer blocks the
-    // rest, and the report names exactly which words failed and why.
-    // A deleted target section falls back to library-only for that word,
-    // with an explicit notice instead of a blanket 404.
-    const remaining: AiWord[] = []
-    const failedSaves: { lemma: string; message: string }[] = []
-    let saved = 0
-    let libraryFallback = false
-    for (const answer of results) {
-      let word: Word
-      try {
-        word = aiWordToWord(answer, contextNoteFor(answer, context))
-      } catch {
-        failedSaves.push({ lemma: answer.lemma, message: 'That entry failed validation.' })
-        remaining.push(answer)
-        continue
-      }
-      try {
-        await createWord({ word, sectionIds }).unwrap()
-        saved += 1
-      } catch (err) {
-        if (isMissingSectionError(err) && sectionIds.length > 0) {
-          try {
-            await createWord({ word, sectionIds: [] }).unwrap()
-            saved += 1
-            libraryFallback = true
-            continue
-          } catch {
-            // Fall through to the regular failure report below.
-          }
+    if (savingRef.current) return
+    savingRef.current = true
+    setSaving(true)
+    try {
+      // Watch saves do not create a second library word for a lemma that is
+      // already there. The check is best-effort: a failure must not block a
+      // save the user explicitly asked for.
+      let toSave = results
+      let skippedLemmas: string[] = []
+      if (dedupeLemmas) {
+        let existingLemmas: string[] = []
+        try {
+          // Force a fresh read: a word saved moments ago must not look new again.
+          const existing = await fetchExistingWords(undefined, true).unwrap()
+          existingLemmas = (existing.words ?? []).map((entry) => entry.lemma)
+        } catch {
+          /* offline or endpoint unavailable: save without the library comparison */
         }
-        failedSaves.push({ lemma: answer.lemma, message: messageFor(err, 'That word could not be saved.') })
-        remaining.push(answer)
+        const split = splitByLemma(results, (answer) => answer.lemma, existingLemmas)
+        toSave = split.unique
+        skippedLemmas = split.duplicates.map((answer) => answer.lemma)
       }
+      if (skippedLemmas.length > 0) onDuplicatesSkipped?.(skippedLemmas)
+
+      // Every result gets its own attempt: one failure no longer blocks the
+      // rest, and the report names exactly which words failed and why.
+      // A deleted target section falls back to library-only for that word,
+      // with an explicit notice instead of a blanket 404.
+      const remaining: AiWord[] = []
+      const failedSaves: { lemma: string; message: string }[] = []
+      let saved = 0
+      let libraryFallback = false
+      for (const answer of toSave) {
+        let word: Word
+        try {
+          word = aiWordToWord(answer, contextNoteFor(answer, context, cue))
+        } catch {
+          failedSaves.push({ lemma: answer.lemma, message: 'That entry failed validation.' })
+          remaining.push(answer)
+          continue
+        }
+        try {
+          await createWord({ word, sectionIds }).unwrap()
+          saved += 1
+        } catch (err) {
+          if (isMissingSectionError(err) && sectionIds.length > 0) {
+            try {
+              await createWord({ word, sectionIds: [] }).unwrap()
+              saved += 1
+              libraryFallback = true
+              continue
+            } catch {
+              // Fall through to the regular failure report below.
+            }
+          }
+          failedSaves.push({ lemma: answer.lemma, message: messageFor(err, 'That word could not be saved.') })
+          remaining.push(answer)
+        }
+      }
+      if (failedSaves.length === 0) {
+        onSaved?.()
+        onOpenChange(false)
+        return
+      }
+      setResults(remaining)
+      setSelected(0)
+      setSaveReport({ saved, total: saved + failedSaves.length, failed: failedSaves, libraryFallback })
+      // A partial save is easy to miss above the fold: announce it too.
+      setToast(
+        `Saved ${saved} of ${saved + failedSaves.length} words — ${failedSaves.length} failed.`,
+      )
+    } finally {
+      savingRef.current = false
+      setSaving(false)
     }
-    if (failedSaves.length === 0) {
-      onSaved?.()
-      onOpenChange(false)
-      return
-    }
-    setResults(remaining)
-    setSelected(0)
-    setSaveReport({ saved, total: saved + failedSaves.length, failed: failedSaves, libraryFallback })
-    // A partial save is easy to miss above the fold: announce it too.
-    setToast(
-      `Saved ${saved} of ${saved + failedSaves.length} words — ${failedSaves.length} failed.`,
-    )
   }
 
   function technicalText(info: AiFailureDetails): string {
@@ -411,7 +461,7 @@ export function AiDialog({
     const answer = results[selected]
     if (!answer || !onFill) return
     try {
-      onFill(aiWordToWord(answer, contextNoteFor(answer, context)))
+      onFill(aiWordToWord(answer, contextNoteFor(answer, context, cue)))
     } catch {
       setError({ message: 'That entry could not be used. Try generating it again.' })
       return
@@ -570,7 +620,7 @@ export function AiDialog({
               selectable={mode === 'fill'}
               selected={selected}
               onSelect={setSelected}
-              contextFor={() => context ?? null}
+              contextFor={() => cue ?? context ?? null}
             />
           )}
 

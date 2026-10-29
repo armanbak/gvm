@@ -84,6 +84,57 @@ describe('POST /api/ai', () => {
     expect(body.code).toBe('too_large')
   })
 
+  it('validates a prefetch batch before touching Gemini', async () => {
+    const cookie = await signUp('ai-prefetch-validation')
+    const ragged = await post(
+      '/api/ai',
+      {
+        task: 'persian_batch',
+        words: ['Haus', 'Baum'],
+        contexts: ['Only one.'],
+      },
+      {
+        cookie,
+        headers: aiHeaders('10.0.0.8'),
+      },
+    )
+    expect(ragged.status).toBe(400)
+    const body = await json<{ issues?: { path: string }[] }>(ragged)
+    expect(body.issues?.[0]?.path).toBe('contexts')
+  })
+
+  it('accepts a prefetch batch even when the interactive bucket is full', async () => {
+    const cookie = await signUp('ai-prefetch-bucket')
+    const headers = aiHeaders('10.0.0.9')
+    let throttled = false
+    for (let index = 0; index < 35; index += 1) {
+      const response = await post(
+        '/api/ai',
+        { task: 'generate', words: ['Haus'] },
+        { cookie, headers },
+      )
+      if (response.status === 429) {
+        throttled = true
+        break
+      }
+    }
+    expect(throttled).toBe(true)
+    const batch = await post(
+      '/api/ai',
+      {
+        task: 'persian_batch',
+        words: ['Haus'],
+        contexts: ['Das Haus ist groß.'],
+      },
+      { cookie, headers },
+    )
+    // The prefetch bucket still has room; with no keys configured it reaches
+    // Gemini and reports that instead of a rate limit.
+    expect(batch.status).toBe(502)
+    const body = await json<{ code: string }>(batch)
+    expect(body.code).toBe('no_keys')
+  })
+
   it('reports that no Gemini key is configured rather than crashing', async () => {
     const cookie = await signUp('ai-nokeys')
     const response = await post(

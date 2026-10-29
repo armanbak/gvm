@@ -120,6 +120,25 @@ describe('videoQueue', () => {
     expect(reloaded.getState().videoQueue.map((entry) => entry.surface)).toEqual(['Haus'])
   })
 
+  it('drops old transcript-prefetched rows on reload', async () => {
+    const key = 'yt:dQw4w9WgXcQ'
+    localStorage.setItem(QUEUE_INDEX_STORAGE_KEY, JSON.stringify([key]))
+    localStorage.setItem(
+      queueStorageKey(key),
+      JSON.stringify([
+        { ...item('Haus'), id: 'stale-1', videoKey: key, prefetched: true },
+        { ...item('Baum'), id: 'kept-1', videoKey: key },
+      ]),
+    )
+
+    vi.resetModules()
+    const fresh = await import('./queueSlice')
+    const store = configureStore({ reducer: { videoQueue: fresh.queueReducer } })
+    expect(
+      fresh.queueForVideo(store.getState().videoQueue, key).map((entry) => entry.surface),
+    ).toEqual(['Baum'])
+  })
+
   it('keeps queues isolated per video and clears only the selected one', () => {
     const store = configureStore({ reducer: { videoQueue: queueReducer } })
     store.dispatch(enqueue({ ...item('Haus'), videoKey: 'yt:first' }))

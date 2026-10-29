@@ -1,6 +1,8 @@
 import type { PersianResult } from './persian'
 
-const CACHE_PREFIX = 'wortschatz.persianCache.v2:'
+// v4: instant answers now carry a sentence explanation, so old entries
+// without one are stale.
+const CACHE_PREFIX = 'wortschatz.persianCache.v4:'
 const MAX_ENTRIES = 400
 
 interface Entry {
@@ -82,6 +84,43 @@ export function readPersianCache(
   }
 }
 
+export interface PersianCacheWrite {
+  selection: string
+  sentence: string
+  result: PersianResult
+}
+
+/**
+ * Stores a batch of answers in one video's bucket. Prefetch writes eight
+ * answers at a time; persisting once keeps the main thread out of
+ * localStorage for every item.
+ */
+export function writePersianCacheMany(
+  videoKey: string | null | undefined,
+  writes: PersianCacheWrite[],
+): void {
+  if (!videoKey || writes.length === 0) return
+  const entries = load(videoKey)
+  const updatedAt = Date.now()
+  let changed = false
+  for (const { selection, sentence, result } of writes) {
+    if (!result.persian) continue
+    entries.set(persianCacheKey(selection, sentence), {
+      persian: result.persian,
+      persianNote: result.persianNote,
+      source: result.source === 'library' ? 'library' : 'ai',
+      updatedAt,
+    })
+    changed = true
+  }
+  if (!changed) return
+  if (entries.size > MAX_ENTRIES) {
+    const oldest = [...entries.entries()].sort((a, b) => a[1].updatedAt - b[1].updatedAt)
+    for (const [key] of oldest.slice(0, entries.size - MAX_ENTRIES)) entries.delete(key)
+  }
+  persist(videoKey, entries)
+}
+
 /** Stores one answer in this video's bucket, isolated from every other video. */
 export function writePersianCache(
   videoKey: string | null | undefined,
@@ -89,19 +128,7 @@ export function writePersianCache(
   sentence: string,
   result: PersianResult,
 ): void {
-  if (!videoKey || !result.persian) return
-  const entries = load(videoKey)
-  entries.set(persianCacheKey(selection, sentence), {
-    persian: result.persian,
-    persianNote: result.persianNote,
-    source: result.source === 'library' ? 'library' : 'ai',
-    updatedAt: Date.now(),
-  })
-  if (entries.size > MAX_ENTRIES) {
-    const oldest = [...entries.entries()].sort((a, b) => a[1].updatedAt - b[1].updatedAt)
-    for (const [key] of oldest.slice(0, entries.size - MAX_ENTRIES)) entries.delete(key)
-  }
-  persist(videoKey, entries)
+  writePersianCacheMany(videoKey, [{ selection, sentence, result }])
 }
 
 /** Test hook: forget everything held in memory (localStorage is untouched). */

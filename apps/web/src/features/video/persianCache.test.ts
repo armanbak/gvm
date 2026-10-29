@@ -81,6 +81,6 @@ describe('instant Persian cache', () => {
       error: 'No answer.',
     })
     expect(readPersianCache('yt:one', 'Haus', 'Ein Satz.')).toBeNull()
-    expect(localStorage.getItem('wortschatz.persianCache.v2:yt%3Aone')).toBeNull()
+    expect(localStorage.getItem('wortschatz.persianCache.v4:yt%3Aone')).toBeNull()
   })
 })

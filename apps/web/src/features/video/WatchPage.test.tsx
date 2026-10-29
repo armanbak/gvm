@@ -423,6 +423,19 @@ describe('WatchPage', () => {
     expect(screen.queryByRole('list', { name: 'Subtitles' })).toBeNull()
   })
 
+  it('opens the full transcript and queues words from it', async () => {
+    renderPage()
+    openPlayer()
+    await loadYoutubeVideo()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Transcript' }))
+    expect(screen.getByRole('region', { name: 'Transcript' })).toBeInTheDocument()
+
+    const word = screen.getByRole('button', { name: 'Queue fange' })
+    fireEvent.click(word)
+    expect(word).toHaveAttribute('data-queued', 'true')
+  })
+
   it('keeps the video and uses pasted subtitles when captions fail', async () => {
     fetchMock.mockImplementation((input) => {
       const url = requestUrl(input)
@@ -513,7 +526,37 @@ describe('WatchPage', () => {
     // Uploads render lines below the player; tapping queues the word.
     fireEvent.click(screen.getByRole('button', { name: 'Queue Hallo' }))
     expect(store.getState().videoQueue.map((entry) => entry.surface)).toEqual(['Hallo'])
+    expect(store.getState().videoQueue[0]?.cue).toBe('Hallo Welt')
     expect(await screen.findByText('Queue')).toBeInTheDocument()
+  })
+
+  it('removes a queued word on the next tap and adds it again after that', async () => {
+    const store = renderPage({ subtitleMode: 'lines' })
+    openPlayer()
+
+    const video = new File(['bytes'], 'clip.mp4', { type: 'video/mp4' })
+    fireEvent.change(screen.getByLabelText('Video file'), { target: { files: [video] } })
+    const subtitles = new File(
+      ['WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHallo Welt'],
+      'clip.vtt',
+      { type: 'text/vtt' },
+    )
+    fireEvent.change(screen.getByLabelText('Subtitle file (.vtt/.srt)'), {
+      target: { files: [subtitles] },
+    })
+    await waitFor(() => {
+      expect(document.querySelector('video')).toBeInTheDocument()
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Queue Hallo' }))
+    expect(store.getState().videoQueue).toHaveLength(1)
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Remove Hallo from the queue' })[0]!)
+    expect(store.getState().videoQueue).toHaveLength(0)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Queue Hallo' }))
+    expect(store.getState().videoQueue).toHaveLength(1)
+    expect(store.getState().videoQueue[0]?.cue).toBe('Hallo Welt')
   })
 
   it('pauses the upload while a bubble is open and resumes on close', async () => {
@@ -547,6 +590,79 @@ describe('WatchPage', () => {
     } finally {
       pauseSpy.mockRestore()
     }
+  })
+
+  it('does not add a word again when its lemma is already in the library', async () => {
+    let created = 0
+    fetchMock.mockImplementation(async (input, init) => {
+      const request = input instanceof Request ? input : new Request(String(input), init)
+      const url = requestUrl(input)
+      const method = init?.method ?? request.method
+      if (url.includes('/api/ai') && method === 'POST') {
+        const body = (await request.clone().json()) as { task?: string }
+        if (body.task === 'persian_only') {
+          return jsonResponse({ persian: 'سلام', persianNote: 'درود' })
+        }
+        return jsonResponse({
+          words: [
+            {
+              lemma: 'Hallo',
+              type: 'noun',
+              cefrLevel: 'A1',
+              details: { article: 'das', plural: 'Hallos' },
+              meanings: [
+                {
+                  isMain: true,
+                  persian: 'سلام',
+                  persianNote: 'درود',
+                  germanExplanation: 'Ein Gruß.',
+                  examples: [{ de: 'Hallo Welt.' }, { de: 'Hallo, wie geht es dir?' }],
+                },
+              ],
+            },
+          ],
+        })
+      }
+      if (url.includes('/api/import/existing')) {
+        return jsonResponse({ words: [{ id: 'w1', key: 'noun|hallo|das', lemma: 'Hallo' }] })
+      }
+      if (url.endsWith('/api/words') && method === 'POST') {
+        created += 1
+        return jsonResponse({ word: {} }, 201)
+      }
+      return defaultFetch(input)
+    })
+    renderPage({ subtitleMode: 'lines', subtitleTap: 'persian_only' })
+    openPlayer()
+
+    const video = new File(['bytes'], 'clip.mp4', { type: 'video/mp4' })
+    fireEvent.change(screen.getByLabelText('Video file'), { target: { files: [video] } })
+    const subtitles = new File(
+      ['WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHallo Welt'],
+      'clip.vtt',
+      { type: 'text/vtt' },
+    )
+    fireEvent.change(screen.getByLabelText('Subtitle file (.vtt/.srt)'), {
+      target: { files: [subtitles] },
+    })
+    await waitFor(() => {
+      expect(document.querySelector('video')).toBeInTheDocument()
+    })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Show Persian meaning of Hallo' }))
+    const bubble = await screen.findByRole('dialog', { name: 'Persian meaning of Hallo' })
+    fireEvent.click(within(bubble).getByRole('button', { name: 'Full meaning' }))
+    expect(await screen.findByText('Explain the selection')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Save to library' }))
+
+    expect(
+      await screen.findByText(
+        '“Hallo” is already in your library, so it was not added again.',
+      ),
+    ).toBeInTheDocument()
+    expect(created).toBe(0)
   })
 
   it('respects the subtitle-lines setting for YouTube videos', async () => {
@@ -748,6 +864,8 @@ describe('WatchPage', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Show Persian meaning of Hallo' }))
     expect(await screen.findByText('سلام')).toBeInTheDocument()
+    // The library note appears as the sentence explanation too.
+    expect(screen.getByText('درود')).toBeInTheDocument()
     expect(screen.getByText('From your library')).toBeInTheDocument()
     expect(store.getState().videoQueue).toHaveLength(0)
   })

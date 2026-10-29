@@ -2,9 +2,11 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, FileArrowUp, FileCsv } from '@phosphor-icons/react'
 import type {
+  CefrLevel,
   ExampleLength,
   HighlightColor,
   LemmaForm,
+  PrefetchLookaheadMinutes,
   PromptVersion,
   QueueLimit,
   SubtitleMode,
@@ -13,7 +15,7 @@ import type {
   ThinkingLevel,
   WordsPerPage,
 } from '@wortschatz/shared'
-import { GEMINI_MODELS } from '@wortschatz/shared'
+import { CEFR_LEVELS, GEMINI_MODELS, PREFETCH_LOOKAHEAD_OPTIONS } from '@wortschatz/shared'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { SegmentedControl } from '../../components/ui/SegmentedControl'
@@ -34,6 +36,9 @@ import {
   setFlexibleFields,
   setHighlightColor,
   setLemmaForm,
+  setPrefetchLookaheadMinutes,
+  setPrefetchMinLevel,
+  setPrefetchPersian,
   setPromptVersion,
   setQueueLimit,
   setShowPersian,
@@ -147,6 +152,16 @@ const SUBTITLE_TAP_OPTIONS: { value: SubtitleTap; label: string }[] = [
   { value: 'library_first', label: 'Library → AI' },
   { value: 'queue', label: 'Queue only' },
 ]
+
+const PREFETCH_LEVEL_OPTIONS: { value: CefrLevel; label: string }[] = CEFR_LEVELS.map((level) => ({
+  value: level,
+  label: level,
+}))
+
+const PREFETCH_MINUTES_OPTIONS = PREFETCH_LOOKAHEAD_OPTIONS.map((minutes) => ({
+  value: String(minutes),
+  label: minutes === 1 ? '1 minute ahead' : `${minutes} minutes ahead`,
+}))
 
 const QUEUE_LIMIT_OPTIONS = [
   { value: '20', label: '20 words' },
@@ -286,6 +301,47 @@ export default function SettingsPage() {
                 onChange={(value) => dispatch(setSubtitleTap(value))}
               />
             </div>
+          </div>
+          <div className="mt-4 border-t border-border pt-3">
+            <Toggle
+              label="Prefetch upcoming Persian"
+              checked={settings.prefetchPersian}
+              onChange={(checked) => dispatch(setPrefetchPersian(checked))}
+            />
+            <p className="mt-1 text-xs text-muted">
+              Warms upcoming subtitle words so instant taps open from cache. Playback prefetch only
+              runs for the instant Persian tap modes above.
+            </p>
+            {settings.subtitleTap === 'queue' && settings.prefetchPersian && (
+              <p className="mt-1 text-xs text-warning-strong">
+                Queue only never asks for instant Persian, so playback prefetch is inactive until
+                you pick one.
+              </p>
+            )}
+            {settings.prefetchPersian && (
+              <>
+                <div className="mt-3">
+                  <SelectField
+                    label="Prefetch from level"
+                    value={settings.prefetchMinLevel}
+                    options={PREFETCH_LEVEL_OPTIONS}
+                    onChange={(value) => dispatch(setPrefetchMinLevel(value as CefrLevel))}
+                  />
+                </div>
+                <div className="mt-3">
+                  <SelectField
+                    label="Keep next minutes ready"
+                    value={String(settings.prefetchLookaheadMinutes)}
+                    options={PREFETCH_MINUTES_OPTIONS}
+                    onChange={(value) =>
+                      dispatch(
+                        setPrefetchLookaheadMinutes(Number(value) as PrefetchLookaheadMinutes),
+                      )
+                    }
+                  />
+                </div>
+              </>
+            )}
           </div>
           <div className="mt-3">
             <SelectField

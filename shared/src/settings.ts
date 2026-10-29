@@ -2,6 +2,7 @@
  * User-facing settings. Kept free of Zod so the app shell can import the
  * defaults without pulling the whole validation layer into the initial bundle.
  */
+import { CEFR_LEVELS, type CefrLevel } from './constants'
 
 export type ThemeChoice = 'light' | 'dark' | 'system'
 
@@ -26,6 +27,10 @@ export type SubtitleMode = 'overlay' | 'lines'
  * the AI when the word is not there yet.
  */
 export type SubtitleTap = 'persian' | 'persian_only' | 'queue' | 'library_first'
+
+/** How far ahead the background Persian prefetch keeps upcoming words ready. */
+export const PREFETCH_LOOKAHEAD_OPTIONS = [1, 2, 5, 10] as const
+export type PrefetchLookaheadMinutes = (typeof PREFETCH_LOOKAHEAD_OPTIONS)[number]
 
 /** Colors a reader highlight can use. Kept as keys so each theme can tune its own shade. */
 export const HIGHLIGHT_COLORS = ['yellow', 'green', 'blue', 'pink', 'purple', 'teal'] as const
@@ -85,6 +90,15 @@ export interface Settings {
   subtitleFollow: boolean
   /** What tapping a subtitle word does. */
   subtitleTap: SubtitleTap
+  /**
+   * Warm upcoming subtitle words in the background so an instant Persian tap
+   * opens from cache. Only runs for the instant Persian tap modes.
+   */
+  prefetchPersian: boolean
+  /** Only prefetch words AI-rated at this CEFR level or higher. */
+  prefetchMinLevel: CefrLevel
+  /** How many minutes of upcoming video to keep prefetched. */
+  prefetchLookaheadMinutes: PrefetchLookaheadMinutes
   /** Words the library loads per page; -1 loads everything at once. */
   wordsPerPage: WordsPerPage
   /** Words the video lookup queue holds before new taps are ignored. */
@@ -116,6 +130,9 @@ export const DEFAULT_SETTINGS: Settings = {
   subtitleLines: 3,
   subtitleFollow: true,
   subtitleTap: 'queue',
+  prefetchPersian: true,
+  prefetchMinLevel: 'B1',
+  prefetchLookaheadMinutes: 2,
   wordsPerPage: 10,
   queueLimit: 20,
   autoFetchBatchSize: 5,
@@ -128,9 +145,7 @@ export const DEFAULT_SETTINGS: Settings = {
  */
 export function normalizeSettings(raw: Partial<Settings>): Settings {
   const merged = { ...DEFAULT_SETTINGS, ...raw }
-  // Drop the removed background-prefetch flag from old browsers/DB rows.
-  delete (merged as unknown as Record<string, unknown>)['prefetchPersian']
-  // Drop the short-lived audio-only playback flag the same way.
+  // Drop the short-lived audio-only playback flag from old browsers/DB rows.
   delete (merged as unknown as Record<string, unknown>)['playbackMode']
   if (
     raw.lemmaForm !== 'input' &&
@@ -209,6 +224,17 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
   }
   if (typeof raw.subtitleFollow !== 'boolean') {
     merged.subtitleFollow = DEFAULT_SETTINGS.subtitleFollow
+  }
+  if (typeof raw.prefetchPersian !== 'boolean') {
+    merged.prefetchPersian = DEFAULT_SETTINGS.prefetchPersian
+  }
+  if (!(CEFR_LEVELS as readonly unknown[]).includes(raw.prefetchMinLevel)) {
+    merged.prefetchMinLevel = DEFAULT_SETTINGS.prefetchMinLevel
+  }
+  if (
+    !(PREFETCH_LOOKAHEAD_OPTIONS as readonly unknown[]).includes(raw.prefetchLookaheadMinutes)
+  ) {
+    merged.prefetchLookaheadMinutes = DEFAULT_SETTINGS.prefetchLookaheadMinutes
   }
   if (
     raw.subtitleLines !== 1 &&

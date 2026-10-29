@@ -247,6 +247,45 @@ describe('WordCard', () => {
     expect(screen.getAllByText('Examples')).toHaveLength(2)
   })
 
+  it('shows a saved sentence note in the card', () => {
+    setup({
+      word: nounWord({
+        notes: 'In this sentence: “Die Bank ist aus Holz.” — نیمکت\nمقعد پارک',
+      }),
+    })
+
+    expect(screen.getByText('In this sentence')).toBeInTheDocument()
+    expect(screen.getByText('“Die Bank ist aus Holz.”')).toBeInTheDocument()
+    expect(screen.getByText('نیمکت')).toBeInTheDocument()
+    expect(screen.getByText('مقعد پارک')).toBeInTheDocument()
+  })
+
+  it('hides a Persian note while Persian is turned off', () => {
+    setup({
+      showPersian: false,
+      word: nounWord({
+        notes: 'In this sentence: “Die Bank ist aus Holz.” — نیمکت',
+      }),
+    })
+
+    expect(screen.getByText('Note hidden')).toBeInTheDocument()
+    expect(screen.queryByText('نیمکت')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show the note' }))
+    expect(screen.getByText('نیمکت')).toBeInTheDocument()
+    expect(screen.queryByText('Note hidden')).toBeNull()
+  })
+
+  it('keeps a German-only note visible while Persian is turned off', () => {
+    setup({
+      showPersian: false,
+      word: nounWord({ notes: 'Seen at the station.' }),
+    })
+
+    expect(screen.getByText('Seen at the station.')).toBeInTheDocument()
+    expect(screen.queryByText('Note hidden')).toBeNull()
+  })
+
   it('separates meanings into sub-cards with boxed examples instead of a side line', () => {
     setup({ word: nounWord({ lemma: 'Tisch', meanings: TWO_MEANINGS }) })
 

@@ -5,7 +5,10 @@ import {
   BASE_FORM_RULE,
   CLASSIC_SYSTEM_PROMPT,
   FLEXIBILITY_RULE,
+  GRAMMAR_SYSTEM_PROMPT,
   INFINITIVE_RULE,
+  PERSIAN_BATCH_SYSTEM_PROMPT,
+  PERSIAN_ONLY_SYSTEM_PROMPT,
   REVIEW_SYSTEM_PROMPT,
   STRICT_INPUT_RULE,
   SYSTEM_PROMPT,
@@ -39,6 +42,13 @@ describe('system prompt', () => {
       expect(parsed.words).toHaveLength(1)
       expect(aiWordSchema.safeParse(parsed.words[0]).success).toBe(true)
     }
+  })
+
+  it('keeps its self-check in step with the requested example count', () => {
+    expect(SYSTEM_PROMPT).toContain('the requested number of examples per meaning')
+    expect(SYSTEM_PROMPT).toContain('never fewer than 2')
+    expect(SYSTEM_PROMPT).toContain('"similarWords" has 1-3 entries')
+    expect(SYSTEM_PROMPT).not.toContain('at least 2 examples per meaning')
   })
 
   it('forbids text outside the JSON document', () => {
@@ -131,14 +141,103 @@ describe('translate_from_persian', () => {  it('builds a task block carrying the
     expect(block).toContain('contextNote')
   })
 
-  it('tells the Persian bubble to translate the sense in the sentence', () => {
+  it('tells the Persian bubble to translate the sense in the tapped line', () => {
     const block = taskBlock('persian_only', {
       selection: 'anfangen',
       context: 'Ich fange morgen an',
+      cue: 'Ich fange morgen an',
     })
-    expect(block).toContain('AS USED IN ITS CONTEXT SENTENCE')
+    expect(block).toContain('TAPPED LINE: Ich fange morgen an')
+    expect(block).toContain('not its general dictionary meaning')
     expect(block).toContain('SEPARABLE RULE')
     expect(block).toContain('overrule')
+  })
+
+  it('asks the instant bubble for a sentence meaning and its explanation', () => {
+    expect(systemPromptFor('persian_only')).toBe(PERSIAN_ONLY_SYSTEM_PROMPT)
+    expect(PERSIAN_ONLY_SYSTEM_PROMPT).toContain(
+      '{"persian": string|null, "persianNote": string|null}',
+    )
+    expect(PERSIAN_ONLY_SYSTEM_PROMPT).toContain('never its general dictionary meaning')
+    expect(PERSIAN_ONLY_SYSTEM_PROMPT).toContain('never a grammar note')
+    expect(PERSIAN_ONLY_SYSTEM_PROMPT).toContain('meaning explanation, never a grammar note')
+    expect(PERSIAN_ONLY_SYSTEM_PROMPT).toContain('Do not talk about case, tense')
+    expect(PERSIAN_ONLY_SYSTEM_PROMPT).toContain('shortest natural Persian phrase')
+    expect(PERSIAN_ONLY_SYSTEM_PROMPT).toContain('"persianNote"')
+    const block = taskBlock('persian_only', {
+      selection: 'Bank',
+      cue: 'Ich sitze auf der Bank',
+    })
+    expect(block).toContain('not a grammar note')
+    expect(block).toContain('not its general dictionary meaning')
+    expect(block).toContain('"persianNote"')
+    expect(block).toContain('never a grammar explanation')
+  })
+
+  it('keeps the tapped line separate from the wider surrounding context', () => {
+    const block = taskBlock('persian_only', {
+      selection: 'Bank',
+      context: 'Die Bank ist aus Holz. Ich setze mich.',
+      cue: 'Die Bank ist aus Holz.',
+    })
+    expect(block).toContain('TAPPED LINE: Die Bank ist aus Holz.')
+    expect(block).toContain('SURROUNDING CONTEXT: Die Bank ist aus Holz. Ich setze mich.')
+  })
+
+  it('uses the compact batch prompt for prefetch and keeps the level rules', () => {
+    expect(systemPromptFor('persian_batch')).toBe(PERSIAN_BATCH_SYSTEM_PROMPT)
+    expect(PERSIAN_BATCH_SYSTEM_PROMPT).toContain('CEFR lexicographer')
+    expect(PERSIAN_BATCH_SYSTEM_PROMPT).toContain('same order')
+    expect(PERSIAN_BATCH_SYSTEM_PROMPT).toContain('ی and ک')
+    expect(PERSIAN_BATCH_SYSTEM_PROMPT).toContain('no grammar notes')
+    expect(PERSIAN_BATCH_SYSTEM_PROMPT).toContain('"persianNote"')
+    expect(PERSIAN_BATCH_SYSTEM_PROMPT).toContain('meaning explanation, never a grammar note')
+  })
+
+  it('lists selections and contexts for prefetch batches', () => {
+    const block = taskBlock('persian_batch', {
+      words: ['anfangen', 'Bank'],
+      contexts: ['Ich fange morgen an', 'Ich sitze auf der Bank'],
+    })
+    expect(block).toContain('1. anfangen — context: Ich fange morgen an')
+    expect(block).toContain('2. Bank — context: Ich sitze auf der Bank')
+    expect(block).toContain('exactly 2 items')
+    expect(block).toContain('CEFR level')
+  })
+
+  it('gives every batch item its own tapped line next to the wider context', () => {
+    const block = taskBlock('persian_batch', {
+      words: ['anfangen', 'Bank'],
+      contexts: [
+        'Gestern war ich müde. Ich fange morgen an.',
+        'Die Bank ist aus Holz. Ich setze mich.',
+      ],
+      cues: ['Ich fange morgen an.', 'Die Bank ist aus Holz.'],
+    })
+    expect(block).toContain(
+      '1. anfangen — tapped line: Ich fange morgen an. — surrounding context: Gestern war ich müde. Ich fange morgen an.',
+    )
+    expect(block).toContain(
+      '2. Bank — tapped line: Die Bank ist aus Holz. — surrounding context: Die Bank ist aus Holz. Ich setze mich.',
+    )
+  })
+
+  it('accepts aligned persian batch contexts and rejects ragged ones', () => {
+    expect(
+      aiRequestSchema.safeParse({
+        task: 'persian_batch',
+        words: ['Haus'],
+        contexts: ['Das Haus ist groß.'],
+      }).success,
+    ).toBe(true)
+    expect(aiRequestSchema.safeParse({ task: 'persian_batch', words: [] }).success).toBe(false)
+    expect(
+      aiRequestSchema.safeParse({
+        task: 'persian_batch',
+        words: ['Haus', 'Baum'],
+        contexts: ['Nur einer.'],
+      }).success,
+    ).toBe(false)
   })
 
   it('lists per-word contexts for batched generate requests', () => {
@@ -195,6 +294,27 @@ describe('review prompt', () => {
     expect(withText).toContain('Hallo Welt')
     const withPhoto = taskBlock('review_text', { targetLevel: 'B1', hasImage: true })
     expect(withPhoto).toContain('photo')
+  })
+})
+
+describe('grammar prompt', () => {
+  it('shows the same example and quiz counts that its rules require', () => {
+    const exampleMarker = GRAMMAR_SYSTEM_PROMPT.indexOf('FULL EXAMPLE')
+    const afterMarker = GRAMMAR_SYSTEM_PROMPT.slice(exampleMarker)
+    const docStart = afterMarker.indexOf('{')
+    const selfCheck = afterMarker.indexOf('SELF-CHECK BEFORE ANSWERING')
+    const docEnd = afterMarker.slice(0, selfCheck).lastIndexOf('}')
+    const parsed = JSON.parse(afterMarker.slice(docStart, docEnd + 1)) as {
+      examples: unknown[]
+      compare: unknown[]
+      quiz: { kind: string }[]
+    }
+    expect(parsed.examples).toHaveLength(4)
+    expect(parsed.compare).toHaveLength(1)
+    expect(parsed.quiz).toHaveLength(5)
+    expect(parsed.quiz.filter((question) => question.kind === 'single-choice')).toHaveLength(3)
+    expect(parsed.quiz.filter((question) => question.kind === 'gap-fill')).toHaveLength(2)
+    expect(GRAMMAR_SYSTEM_PROMPT).toContain('"compare" has 1 to 3 entries')
   })
 })
 

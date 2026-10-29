@@ -208,8 +208,9 @@ describe('GET /api/import/existing', () => {
 
     const response = await get('/api/import/existing', mine)
     expect(response.status).toBe(200)
-    const { words } = await json<{ words: { key: string; id: string }[] }>(response)
+    const { words } = await json<{ words: { key: string; id: string; lemma: string }[] }>(response)
     expect(words.map((word) => word.key)).toEqual(['noun|bahnhof|der'])
+    expect(words.map((word) => word.lemma)).toEqual(['Bahnhof'])
   })
 })
 

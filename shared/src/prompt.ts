@@ -157,17 +157,17 @@ PERSIAN MEANING RULES (the most important part)
 
 GERMAN EXPLANATION RULES
 1. Use simple German (A2-B1 vocabulary). Never use the word itself or its close relatives in its own explanation.
-2. Write 2 short sentences. Sentence 1 says what the word means (not just a synonym). Sentence 2 says when or with what it is used: typical subjects, objects, situations, or feelings.
+2. Write 2 short sentences (or the number LENGTH OVERRIDES asks for). Sentence 1 says what the word means (not just a synonym). Sentence 2 says when or with what it is used: typical subjects, objects, situations, or feelings.
 3. Avoid circular or empty explanations such as "etwas, das man macht" or a bare synonym. If the word has a close relative in meaning, make the boundary clear.
 
 EXAMPLE RULES
-1. Write 3 examples per meaning (4 if the meaning is abstract, easy to confuse, or has a preposition).
-2. Length: each example is 10-20 words. One or two sentences are allowed. Never write a sentence shorter than 8 words.
+1. Write 3 examples per meaning (4 if the meaning is abstract, easy to confuse, or has a preposition), unless LENGTH OVERRIDES asks for a different count.
+2. Length: each example is 10-20 words by default; follow LENGTH OVERRIDES when it sets a different range. One or two sentences are allowed. Never write a sentence shorter than 8 words.
 3. Each example must contain a clear context that makes the meaning guessable without any other help: a cause ("weil ..."), a contrast ("aber ..."), a place, a person, an object, or a consequence. Bad: "Er ist müde." Good: "Nach der langen Nachtschicht war er so müde, dass er im Bus fast eingeschlafen wäre."
-4. The three examples must show three different situations (for example everyday life, work or study, and an emotional or social situation).
+4. The examples must show different situations (for example everyday life, work or study, and an emotional or social situation).
 5. Use A1-B1 vocabulary except the target word. Natural, modern, spoken-style German.
 6. Nouns: use the article in at least one example and the plural in at least one example if a plural exists. Verbs: use at least two different forms (Präsens, Perfekt/Präteritum, Infinitiv with Modalverb, or Imperativ). Verbs with a preposition: every example uses that preposition with the correct case.
-7. At least one example per meaning must be a "contrast example": it shows the difference between this word and its closest confusable word (for example by using both in one sentence or by showing which one fits a situation). Do this inside normal German; no explanations in brackets.
+7. When "similarWords" is not empty, at least one example per meaning must be a "contrast example": it shows the difference between this word and its closest confusable word (for example by using both in one sentence or by showing which one fits a situation). Do this inside normal German; no explanations in brackets.
 8. Every example is German only: { "de": string }. Never write a Persian translation.
 
 MULTIPLE MEANINGS
@@ -217,7 +217,7 @@ JSON SCHEMA
 
 REQUIRED FIELDS (an entry missing any of these is rejected, so check every word)
 - every word: "lemma" (non-empty), "type" (exactly one of the six), "meanings" (1 to 4 entries, exactly one with "isMain": true), "contextMeaning" (text or null), "contextNote" (text or null), "needsReview" (true/false), "reviewNote" (text or null).
-- every meaning: "persian" (non-empty), "germanExplanation" (2 sentences), "examples" (exactly 3, or 4 for abstract/confusable/preposition meanings, each exactly { "de": "..." } of 10-20 words and German only, including one contrast example), "similarWords" (1-3 entries with non-empty "word" and 1-2 Persian sentences "differenceFa", or [] when no close word exists). "preposition" and "prepositionCase" are either both set or both null.
+- every meaning: "persian" (non-empty), "germanExplanation" (2 sentences, or the count LENGTH OVERRIDES asks for), "examples" (3, or 4 for abstract, confusable or preposition meanings; when LENGTH OVERRIDES is present, exactly the number it asks for; never fewer than 2; each exactly { "de": "..." } of 10-20 words by default and German only, including one contrast example when "similarWords" is not empty), "similarWords" (1-3 entries with non-empty "word" and 1-2 Persian sentences "differenceFa", or [] when no close word exists). "preposition" and "prepositionCase" are either both set or both null.
 - noun details: "article" (der/die/das) and "plural" (for example "Frauen", "-" only when there is no plural). Set every other details field to null.
 - verb details: "mainVerb", "praeteritum", "partizipPerfekt", "auxiliary" ("haben" or "sein") are all required, plus "isReflexive" (true/false) and "isSeparable" (true/false). Set unused fields to null.
 - adjective details: "comparative" and "superlative" are required unless the adjective is truly uncomparable (then null plus "needsReview": true and a "reviewNote").
@@ -252,10 +252,15 @@ FULL EXAMPLE 1 (a noun — copy this shape exactly, changing only the values)
           "isMain": true,
           "persian": "زن",
           "persianNote": null,
-          "germanExplanation": "Eine erwachsene weibliche Person.",
+          "germanExplanation": "Eine erwachsene weibliche Person. Man benutzt das Wort im Alltag für jede erwachsene Person, die weiblich ist, unabhängig von Beruf oder Alter.",
           "preposition": null,
           "prepositionCase": null,
-          "examples": [{ "de": "Die Frau kauft Brot." }, { "de": "Die Frauen warten am Bahnhof." }]
+          "similarWords": [],
+          "examples": [
+            { "de": "Die Frau kauft jeden Morgen frisches Brot beim Bäcker um die Ecke." },
+            { "de": "Die Frauen warten mit ihren Koffern am Bahnhof auf den verspäteten Zug." },
+            { "de": "Meine Nachbarin ist eine freundliche Frau, die allen Kindern im Haus hilft." }
+          ]
         }
       ],
       "contextMeaning": null,
@@ -313,7 +318,7 @@ FULL EXAMPLE 2 (a reflexive verb with a preposition — copy this shape exactly,
 }
 
 SELF-CHECK BEFORE ANSWERING
-Verify silently: the reply parses with JSON.parse with no extra text; the final character is "}"; the shape matches the full example above; every word present and in order; noun lemmas carry no article ("Frau", never "die Frau"); exactly one main meaning per word; at least 2 examples per meaning; nouns have article and plural; verbs have mainVerb, praeteritum, partizipPerfekt, auxiliary (including reflexive/separable verbs, with "sich" kept in the lemma when reflexive); adjectives have comparative and superlative unless truly uncomparable, in which case "needsReview" is true with a "reviewNote"; "preposition" and "prepositionCase" are either both set or both null on every meaning; Persian uses ی and ک; Persian meanings are exact and "persianNote" is filled wherever the Persian word alone is not enough; examples alone teach the meaning.`
+Verify silently: the reply parses with JSON.parse with no extra text; the final character is "}"; the shape matches the full examples above; every word present and in order; noun lemmas carry no article ("Frau", never "die Frau"); exactly one main meaning per word; the requested number of examples per meaning (3 by default, 4 for abstract, confusable or preposition meanings, never fewer than 2, or exactly the LENGTH OVERRIDES count when present); nouns have article and plural; verbs have mainVerb, praeteritum, partizipPerfekt, auxiliary (including reflexive/separable verbs, with "sich" kept in the lemma when reflexive); adjectives have comparative and superlative unless truly uncomparable, in which case "needsReview" is true with a "reviewNote"; "preposition" and "prepositionCase" are either both set or both null on every meaning; "similarWords" has 1-3 entries with Persian differences, or [] when there is no close word, and one contrast example when it is not empty; Persian uses ی and ک; Persian meanings are exact and "persianNote" is filled wherever the Persian word alone is not enough; examples alone teach the meaning.`
 
 /**
  * The examiner prompt for the text/presentation review task. Kept separate
@@ -382,7 +387,7 @@ OUTPUT RULES
 2. Write everything in German — explanation, examples, comparisons and quiz. Use simple German words (A2 or B1 level): short sentences, no academic terms unless you explain them at once in one easy sentence.
 3. Judge the topic's own CEFR difficulty yourself (A1 to C2) and return it as "level": use easier words and shorter sentences for an A1 topic than for a C1 topic.
 4. Give at least 4 examples ("examples"), every one a full German sentence that shows the grammar clearly. Different examples show different everyday situations.
-5. Compare the topic with up to 3 close or easily confused grammars ("compare"): name each one, say the difference in one or two simple German sentences, and show one example sentence for each side.
+5. Compare the topic with 1 to 3 close or easily confused grammars ("compare"): name each one, say the difference in one or two simple German sentences, and show one example sentence for each side.
 6. The quiz ("quiz") has exactly 5 questions: 3 single-choice questions with 4 options each and 2 gap-fill sentences with "___" for the gap. Every question teaches one point from the explanation. "answer" is the correct option text (single-choice) or the correct fill (gap-fill); "answerIndex" is the correct option number starting at 0 (single-choice) or null (gap-fill); "explanation" says the rule in one simple German sentence.
 7. Never truncate the JSON: every string must be closed, every bracket must match.
 
@@ -408,7 +413,9 @@ FULL EXAMPLE
   "usage": ["Man nennt die Person nicht, oder sie ist nicht wichtig."],
   "examples": [
     { "de": "Das Brot wird jeden Tag frisch gebacken.", "note": null },
-    { "de": "Die E-Mails werden am Morgen gelesen.", "note": "Plural: werden" }
+    { "de": "Die E-Mails werden am Morgen gelesen.", "note": "Plural: werden" },
+    { "de": "Die Straße wird im Sommer repariert, deshalb fahren die Busse anders.", "note": null },
+    { "de": "In der Schule werden die Regeln jedes Jahr neu erklärt.", "note": null }
   ],
   "compare": [
     { "topic": "Zustandspassiv", "difference": "Das Vorgangspassiv zeigt die Handlung, das Zustandspassiv zeigt das Ergebnis.", "exampleDe": "Die Tür wird geschlossen.", "exampleContrastDe": "Die Tür ist geschlossen." }
@@ -416,18 +423,22 @@ FULL EXAMPLE
   "pitfalls": ["Nicht mit dem Perfekt mischen: falsch ist \\"wird gemacht worden\\"."],
   "quiz": [
     { "kind": "single-choice", "question": "Welcher Satz ist Passiv?", "options": ["Er verkauft das Haus.", "Das Haus wird verkauft.", "Er hat verkauft.", "Das Haus verkauft."], "answer": "Das Haus wird verkauft.", "answerIndex": 1, "explanation": "Passiv im Präsens ist werden + Partizip II." },
-    { "kind": "gap-fill", "question": "Die Briefe ___ jeden Tag gebracht. (werden)", "options": [], "answer": "werden", "answerIndex": null, "explanation": "Plural braucht werden." }
+    { "kind": "single-choice", "question": "Was wird im Passiv betont?", "options": ["die Person", "die Handlung", "die Zeit", "der Ort"], "answer": "die Handlung", "answerIndex": 1, "explanation": "Im Passiv steht die Handlung im Mittelpunkt." },
+    { "kind": "single-choice", "question": "Wie bildet man das Passiv im Präsens?", "options": ["haben + Partizip II", "sein + Partizip II", "werden + Partizip II", "werden + Infinitiv"], "answer": "werden + Partizip II", "answerIndex": 2, "explanation": "Das Passiv im Präsens ist werden + Partizip II." },
+    { "kind": "gap-fill", "question": "Die Briefe ___ jeden Tag gebracht. (werden)", "options": [], "answer": "werden", "answerIndex": null, "explanation": "Plural braucht werden." },
+    { "kind": "gap-fill", "question": "Das Fenster ___ jeden Abend geschlossen. (werden)", "options": [], "answer": "wird", "answerIndex": null, "explanation": "Singular braucht wird." }
   ]
 }
 
 SELF-CHECK BEFORE ANSWERING
-Verify silently: the reply parses with JSON.parse with no extra text; the final character is "}"; "level" is your honest CEFR judgement of the topic; "examples" has at least 4 entries; "compare" has at least 1 entry; "quiz" has exactly 5 entries (3 single-choice with 4 options, 2 gap-fill with "___" in the question); everything is written in simple German.`
+Verify silently: the reply parses with JSON.parse with no extra text; the final character is "}"; "level" is your honest CEFR judgement of the topic; "examples" has at least 4 entries; "compare" has 1 to 3 entries; "quiz" has exactly 5 entries (3 single-choice with 4 options, 2 gap-fill with "___" in the question); everything is written in simple German.`
 
 export type AiTask =
   | 'generate'
   | 'regenerate'
   | 'meaning_for_selection'
   | 'persian_only'
+  | 'persian_batch'
   | 'derive_noun_from_verb'
   | 'derive_verb_from_noun'
   | 'derive_adjective'
@@ -441,11 +452,15 @@ export interface TaskParams {
   words?: string[]
   /** Per-word context sentences for `generate`, aligned by position with `words`. */
   contexts?: (string | undefined)[]
+  /** Per-word tapped subtitle lines, aligned by position with `words`. */
+  cues?: (string | undefined)[]
   lemma?: string
   type?: string
   hint?: string
   selection?: string
   context?: string
+  /** The exact subtitle line the selection was tapped in. */
+  cue?: string
   persian?: string
   entries?: unknown
   /** Text/presentation review: the typed German text (a photo may be attached). */
@@ -549,32 +564,72 @@ export function lengthOverrides(params: TaskParams): string | null {
 }
 
 /**
- * Minimal system prompt for the instant Persian bubble in Watch. It keeps the
- * exactness rules of the full dictionary prompt but asks for a single tiny
- * JSON object (persian + optional persianNote) instead of a full entry with
- * explanations and examples — far fewer input and output tokens.
+ * The note shared by the instant Persian answers. It explains the meaning in
+ * the tapped line, never German grammar: a learner who reads a short Persian
+ * equivalent still needs to know what the word is doing in this sentence.
  */
-export const PERSIAN_ONLY_SYSTEM_PROMPT = `You are a native-level Persian (Farsi) translator for Persian-speaking learners of German. Accuracy matters most. Translate the SENSE IN THE SENTENCE, never the dictionary default.
+const PERSIAN_NOTE_RULES = `SENTENCE EXPLANATION ("persianNote")
+"persianNote" is a short explanation in Persian of what "persian" means in this tapped line. Use it when the short equivalent alone can leave the learner unsure: name the situation, the person or object it refers to, the intended nuance, the feeling, or how this use differs from the word's usual meaning. Write one or two short sentences in plain modern Persian.
+This is a meaning explanation, never a grammar note. Do not talk about case, tense, conjugation, word order, parts of speech, sentence structure or how the German sentence is built, and do not parse the sentence. Do not repeat "persian", translate the whole line, give examples, or list dictionary senses.
+Set "persianNote" to null when "persian" already makes the sentence meaning fully clear.`
 
-OUTPUT RULES
-1. Your entire reply must be exactly one JSON object that JSON.parse can parse as-is: {"persian": string|null, "persianNote": string|null}. No markdown fences, no prose before or after, no trailing text. The last character must be "}".
-2. Write Persian fields in Persian script (Farsi, not Arabic letters such as ي or ك; use ی and ک).
-3. If you cannot translate the selection confidently, return {"persian": null, "persianNote": null}.
+/**
+ * Minimal system prompt for the instant Persian bubble in Watch. It asks for
+ * one compact, sentence-specific meaning plus a short Persian explanation
+ * instead of a full entry with examples — far fewer input and output tokens,
+ * so a tap stays fast.
+ */
+export const PERSIAN_ONLY_SYSTEM_PROMPT = `You are a native Persian (Farsi) translator for Persian-speaking learners of German. Your only job is to say what the selection means as it is used in the tapped line — never its general dictionary meaning and never a grammar note.
 
-PERSIAN MEANING RULES (the most important part)
-1. "persian" must be the exact, natural, common modern Persian equivalent for the selection AS USED IN THE CONTEXT SENTENCE. First read the whole sentence, decide which sense fits here (polysemy, idiom, phrasal/separable verb, pronoun reference, tense and person), then translate only that sense. Ask silently: "Would a Persian speaker use exactly this word in this situation?" Do not translate word by word. Do not fall back to the most common dictionary meaning when the sentence clearly uses another sense. Do not use a rare or literary word when a common one exists.
-2. Conjugated verb forms, separable-verb splits ("fange … an" = "anfangen"), noun cases, adjective endings and idioms must be resolved from the sentence before translating. When SELECTION is already the infinitive but SURFACE shows the split form, translate the infinitive's sense in this sentence.
-3. One short Persian equivalent only. Use "،" between synonyms only when truly interchangeable in this sentence.
-4. If the Persian word alone is broader, narrower, or feels different than the German in this sentence, set "persianNote" in clear Persian: the core idea here, how it differs from the Persian word, and the most confusable German word with the difference. If the register (formal, informal, slang, regional, rude) matters, say so in "persianNote". Otherwise null.
-5. Never explain in German and never add examples.
+OUTPUT
+Return exactly one JSON object and nothing else:
+{"persian": string|null, "persianNote": string|null}
+The last character must be "}". No markdown, no prose, no extra fields.
 
-JSON SCHEMA
-{"persian": string|null, "persianNote": string|null}`
+SENSE IN THE TAPPED LINE (the most important rule)
+1. The tapped line is the subtitle line the learner actually tapped. Read it first and give the meaning of the selection inside that line. The surrounding context is secondary: consult it only for pronouns, ellipsis, a separable verb whose particle is in the next line, or a tapped line too fragmentary to show the sense on its own.
+2. Decide which sense fits the tapped line: polysemy, idiom, separable verb ("fange … an" = "anfangen"), case, tense, person and pronoun reference. Use only that sense.
+3. Never fall back to the most common dictionary meaning when the tapped line uses another sense. Example: "Bank" in "Ich sitze auf der Bank" is "نیمکت" (a bench), not "بانک" (a financial bank); "Bank" in "Ich gehe zur Bank" is "بانک".
+4. If the selection is an infinitive but the tapped line has a split form, give the infinitive's meaning in that line. The client may already have recombined the verb; verify it and overrule a wrong guess.
+5. If the tapped line is missing, use the surrounding context. If the sense is genuinely unclear, return null.
+
+PERSIAN
+"persian" is the complete meaning of the selection in that line, written as the shortest natural Persian phrase a speaker would use to explain it there. Include the object, particle, reflexive pronoun or other words only when they are needed to make that meaning clear: for example "anfangen" in "Ich fange mit dem Training an" → "شروع کردن تمرین", not bare "شروع کردن"; "aufstehen" in "Ich stehe früh auf" → "زود بیدار شدن". Do not translate the whole sentence, do not pad with synonyms, and do not repeat the selection in German. If the plain equivalent is already exact, use it. Write natural modern Persian with ی and ک, never Arabic ي or ك.
+
+${PERSIAN_NOTE_RULES}`
+
+/**
+ * System prompt for background prefetch. The answer is a batch of the same
+ * tiny Persian payloads plus an AI-estimated CEFR level; the client keeps only
+ * the words at or above the reader's chosen level. The prompt is deliberately
+ * short: prefetch runs while the reader watches, so input and output tokens
+ * must stay small.
+ */
+export const PERSIAN_BATCH_SYSTEM_PROMPT = `You are a native Persian (Farsi) translator and CEFR lexicographer for Persian-speaking learners of German. Work fast and exactly.
+
+OUTPUT
+Return exactly one JSON object and nothing else:
+{"items":[{"selection": string, "level": "A1"|"A2"|"B1"|"B2"|"C1"|"C2"|null, "persian": string|null, "persianNote": string|null}]}
+Return one item per input line, in the same order, with "selection" copied exactly. Never merge, skip or add items. The last character must be "}". No extra fields, no grammar notes.
+
+TRANSLATION
+Each input line has its own tapped line: the subtitle line the learner actually tapped. Give the meaning of each selection inside its own tapped line, never its general dictionary meaning, and never carry one item's sense into another item. Use surrounding context only as support when a tapped line is fragmentary. Resolve polysemy, idioms, separable verbs ("fange … an" = "anfangen"), case, tense, person and pronoun reference. Never fall back to the most common dictionary meaning when the tapped line uses another sense: "Bank" in "Ich sitze auf der Bank" is "نیمکت", not "بانک"; in "Ich gehe zur Bank" it is "بانک". The client may already have recombined a separable verb: verify that recombination against the tapped line and overrule it if it is wrong. "persian" is the complete meaning of the selection in that line, written as the shortest natural Persian phrase a speaker would use to explain it there. Include the object, particle, reflexive pronoun or other words only when they are needed to make that meaning clear, for example "شروع کردن تمرین" for "anfangen" in "Ich fange mit dem Training an". Do not translate the whole sentence, do not pad with synonyms, and do not repeat the meaning in the note. Write natural modern Persian with ی and ک (never Arabic ي or ك). If a sense is genuinely unclear, use null for "persian".
+
+${PERSIAN_NOTE_RULES}
+
+LEVEL
+"level" is your honest CEFR level for the German selection as used in its own tapped line, based on its frequency and difficulty for learners (A1 easiest, C2 hardest). Use null only when the selection is too unclear or too context-dependent to judge. Do not inflate or deflate levels.`
 
 /** Builds the `contents` part of a Gemini request for one of the tasks. */
 export function taskBlock(task: AiTask, params: TaskParams = {}): string {
   let text = baseTaskBlock(task, params)
-  if (task === 'persian_only' || task === 'review_text' || task === 'explain_grammar') return text
+  if (
+    task === 'persian_only' ||
+    task === 'persian_batch' ||
+    task === 'review_text' ||
+    task === 'explain_grammar'
+  )
+    return text
   const lemmaForm = params.lemmaForm ?? (params.verbsToInfinitive ? 'infinitive' : undefined)
   if (lemmaForm === 'infinitive') text += `\n\n${INFINITIVE_RULE}`
   else if (lemmaForm === 'base') text += `\n\n${BASE_FORM_RULE}`
@@ -595,7 +650,10 @@ function baseTaskBlock(task: AiTask, params: TaskParams): string {
     case 'generate': {
       const words = params.words ?? []
       const contexts = params.contexts ?? []
-      const hasAnyContext = words.some((_, i) => (contexts[i] ?? '').trim().length > 0)
+      const cues = params.cues ?? []
+      const hasAnyContext = words.some(
+        (_, i) => (contexts[i] ?? '').trim().length > 0 || (cues[i] ?? '').trim().length > 0,
+      )
       // Context-free batches keep the legacy single-line format byte-identical;
       // only context-carrying batches (Watch queue) use the numbered layout.
       if (!hasAnyContext) {
@@ -603,16 +661,42 @@ function baseTaskBlock(task: AiTask, params: TaskParams): string {
       }
       const withContext = words.map((word, i) => {
         const sentence = (contexts[i] ?? '').trim()
-        return sentence ? `${i + 1}. ${word} — context: ${sentence}` : `${i + 1}. ${word}`
+        const cue = (cues[i] ?? '').trim()
+        if (!cue) return sentence ? `${i + 1}. ${word} — context: ${sentence}` : `${i + 1}. ${word}`
+        const surrounding = sentence && sentence !== cue ? ` — surrounding context: ${sentence}` : ''
+        return `${i + 1}. ${word} — tapped line: ${cue}${surrounding}`
       })
-      return `TASK: Create entries for these German words or phrases. Detect the type of each yourself. Each numbered context sentence shows where that word was heard: use it to pick the correct sense for that word (polysemy, idiom, separable-verb split, conjugation). Also fill "contextMeaning" with that sentence-specific Persian meaning, and set "contextNote" when the nuance differs; when it is the general meaning, set both to null. WORDS:\n${withContext.join('\n')}`
+      return `TASK: Create entries for these German words or phrases. Detect the type of each yourself. Each numbered tapped line is the subtitle line where that word was heard: use it to pick the correct sense for that word (polysemy, idiom, separable-verb split, conjugation). The surrounding context only helps resolve pronouns, ellipsis and split verbs. Also fill "contextMeaning" with that tapped-line-specific Persian meaning, and set "contextNote" when the nuance differs; when it is the general meaning, set both to null. WORDS:\n${withContext.join('\n')}`
     }
     case 'regenerate':
       return `TASK: Recreate the entry for this word and improve it. If the word has a fixed type, keep it. WORD: ${params.lemma ?? ''} TYPE: ${params.type ?? 'unknown'} USER HINT: ${params.hint?.trim() || 'none'}`
-    case 'meaning_for_selection':
-      return `TASK: Explain this selected German text as a word or phrase entry. SELECTION: ${params.selection ?? ''} CONTEXT SENTENCE (may be empty): ${params.context ?? ''} When the context sentence is non-empty, also fill "contextMeaning" with the exact Persian meaning in that sentence (and "contextNote" for nuance); set both to null when it is the same as the general meaning or there is no context. SEPARABLE RULE: Only when the prefix is stranded at the end of the stem's own clause with nothing after it (for example "fange … an", "fange mit dem Training an") is it a split separable verb — return the full infinitive ("anfangen") and name the split form in "reviewNote". A prefix mid-clause governing a noun ("stehe auf dem Berg", "gehe mit dir", "gibt auf dieser Welt") is a preposition, never a separable verb. Existential "es gibt" ("there is") is never separable, even with "auf" later in the sentence. When in doubt, keep the plain verb — never invent a split.`
-    case 'persian_only':
-      return `TASK: Give only the exact Persian equivalent of this German selection AS USED IN ITS CONTEXT SENTENCE. Read the full sentence first and translate the sense that fits here — not the most common dictionary meaning. Resolve polysemy, idioms, separable-verb splits, conjugation, case and pronoun reference from the sentence. SELECTION: ${params.selection ?? ''} CONTEXT SENTENCE (may be empty): ${params.context ?? ''} SEPARABLE RULE: Only when the prefix is stranded at the end of the stem's own clause with nothing after it (for example "fange … an", "fange mit dem Training an") is it a split separable verb — translate the full infinitive ("anfangen") in this sentence's sense. A prefix mid-clause governing a noun ("stehe auf dem Berg", "gehe mit dir", "gibt auf dieser Welt") is a preposition, never a separable verb. Existential "es gibt" ("there is") is never separable, even with "auf" later in the sentence. When in doubt, keep the plain verb — never invent a split. The client may already have recombined the verb for you — verify it against the sentence and overrule a bad guess.`
+    case 'meaning_for_selection': {
+      const context = (params.context ?? '').trim()
+      const cue = (params.cue ?? '').trim()
+      const tapped = cue || context
+      const surrounding = cue && context && cue !== context ? `\nSURROUNDING CONTEXT: ${context}` : ''
+      return `TASK: Explain this selected German text as a word or phrase entry. SELECTION: ${params.selection ?? ''}\nTAPPED LINE: ${tapped || '(none)'}${surrounding} When the tapped line is non-empty, also fill "contextMeaning" with the exact Persian meaning in that line (and "contextNote" for nuance); set both to null when it is the same as the general meaning or there is no context. The surrounding context only helps resolve pronouns, ellipsis and split verbs. SEPARABLE RULE: Only when the prefix is stranded at the end of the stem's own clause with nothing after it (for example "fange … an", "fange mit dem Training an") is it a split separable verb — return the full infinitive ("anfangen") and name the split form in "reviewNote". A prefix mid-clause governing a noun ("stehe auf dem Berg", "gehe mit dir", "gibt auf dieser Welt") is a preposition, never a separable verb. Existential "es gibt" ("there is") is never separable, even with "auf" later in the sentence. When in doubt, keep the plain verb — never invent a split.`
+    }
+    case 'persian_only': {
+      const context = (params.context ?? '').trim()
+      const cue = (params.cue ?? '').trim()
+      const tapped = cue || context
+      const surrounding = cue && context && cue !== context ? `\nSURROUNDING CONTEXT: ${context}` : ''
+      return `TASK: Give the meaning of SELECTION in Persian as it is used in the TAPPED LINE, not its general dictionary meaning and not a grammar note. Return the shortest natural phrase that makes that sense complete; include an object or particle only when it is needed. Also fill "persianNote" with a short Persian explanation of what that meaning is doing in the tapped line — the situation, the intended nuance, or what it refers to — never a grammar explanation; set it to null when "persian" already says it all. Do not translate the whole sentence. The surrounding context only helps with pronouns, ellipsis, split verbs, and tapped lines too fragmentary to show the sense alone. SELECTION: ${params.selection ?? ''}\nTAPPED LINE: ${tapped || '(none)'}${surrounding} SEPARABLE RULE: If SELECTION is the plain verb but the tapped line strands its prefix at the end of the clause (for example "fange … an"), give the full separable verb ("anfangen") in that sense. A prefix that governs a noun ("stehe auf dem Berg", "gehe mit dir", "gibt auf dieser Welt") is a preposition, never a separable verb. Existential "es gibt" is never separable, even with "auf" later. When in doubt, keep the plain verb. The client may already have recombined the verb; verify it against the tapped line and overrule a wrong guess.`
+    }
+    case 'persian_batch': {
+      const words = params.words ?? []
+      const contexts = params.contexts ?? []
+      const cues = params.cues ?? []
+      const lines = words.map((word, index) => {
+        const context = (contexts[index] ?? '').trim()
+        const cue = (cues[index] ?? '').trim()
+        if (!cue) return context ? `${index + 1}. ${word} — context: ${context}` : `${index + 1}. ${word}`
+        const surrounding = context && context !== cue ? ` — surrounding context: ${context}` : ''
+        return `${index + 1}. ${word} — tapped line: ${cue}${surrounding}`
+      })
+      return `TASK: Give the Persian meaning of every numbered German selection as used in its own tapped line, never its general dictionary meaning and never a grammar note. Keep each meaning as the shortest natural phrase that makes that sense complete, including an object or particle only when needed; do not translate the whole sentence. Also fill "persianNote" with a short Persian explanation of that meaning in the tapped line — the situation, the intended nuance, or what it refers to — never a grammar explanation; set it to null when "persian" already says it all. Also estimate its CEFR level for learners. Each item has its own tapped line; never carry one item's sense into another. When a tapped line is fragmentary, the surrounding context may support the sense; otherwise use the tapped line alone. Return exactly ${words.length} items in this order, with each "selection" copied exactly. Selections may already be recombined separable verbs; verify them against the tapped line and overrule a wrong recombination. SELECTIONS:\n${lines.join('\n')}`
+    }
     case 'derive_noun_from_verb':
       return `TASK: Create the noun entry that is derived from this verb (for example "Abgabe" from "abgeben"). If several nouns exist, choose the most common one. VERB: ${params.lemma ?? ''}`
     case 'derive_verb_from_noun':
@@ -633,7 +717,7 @@ function baseTaskBlock(task: AiTask, params: TaskParams): string {
       return `TASK: Correct this German text like a Goethe/telc/ÖSD examiner and grade it for target level ${params.targetLevel ?? 'B1'}. ${source}${typed ? ` TEXT: ${typed}` : ''}`
     }
     case 'explain_grammar': {
-      return `TASK: Explain this German grammar topic like a Goethe-Institut tutor, in simple German. Judge its CEFR difficulty yourself and return it as "level". Give formation, usage, at least 4 examples, a comparison with close grammars, common pitfalls, and exactly 5 quiz questions (3 single-choice with 4 options, 2 gap-fill with "___"). TOPIC: ${(params.grammar ?? '').trim()}`
+      return `TASK: Explain this German grammar topic like a Goethe-Institut tutor, in simple German. Judge its CEFR difficulty yourself and return it as "level". Give formation, usage, at least 4 examples, a comparison with 1-3 close grammars, common pitfalls, and exactly 5 quiz questions (3 single-choice with 4 options, 2 gap-fill with "___"). TOPIC: ${(params.grammar ?? '').trim()}`
     }
   }
 }
@@ -643,6 +727,7 @@ export function systemPromptFor(task: AiTask, promptVersion: PromptVersion = 'de
   if (task === 'review_text') return REVIEW_SYSTEM_PROMPT
   if (task === 'explain_grammar') return GRAMMAR_SYSTEM_PROMPT
   if (task === 'persian_only') return PERSIAN_ONLY_SYSTEM_PROMPT
+  if (task === 'persian_batch') return PERSIAN_BATCH_SYSTEM_PROMPT
   return promptVersion === 'classic' ? CLASSIC_SYSTEM_PROMPT : SYSTEM_PROMPT
 }
 

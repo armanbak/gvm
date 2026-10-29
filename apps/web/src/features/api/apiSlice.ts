@@ -21,6 +21,7 @@ import type {
   ImportCounts,
   LibraryVideo,
   ListQuery,
+  PersianBatchItem,
   PlaylistVideo,
   SavedGrammar,
   SavedPlaylist,
@@ -199,7 +200,7 @@ export const apiSlice = createApi({
       query: (body) => ({ url: '/import/restore', method: 'POST', body }),
       invalidatesTags: ['Words', 'Categories', 'Sections'],
     }),
-    listExistingWords: builder.query<{ words: { key: string; id: string }[] }, void>({
+    listExistingWords: builder.query<{ words: { key: string; id: string; lemma: string }[] }, void>({
       query: () => '/import/existing',
       providesTags: ['Words'],
     }),
@@ -211,9 +212,15 @@ export const apiSlice = createApi({
     }),
     generatePersianOnly: builder.mutation<
       { persian: string | null; persianNote?: string | null; slot?: AiSlot },
-      { selection: string; context?: string; model?: string }
+      { selection: string; context?: string; cue?: string; model?: string }
     >({
       query: (body) => ({ url: '/ai', method: 'POST', body: { task: 'persian_only', ...body } }),
+    }),
+    generatePersianBatch: builder.mutation<
+      { items: PersianBatchItem[]; invalid?: []; slot?: AiSlot },
+      { words: string[]; contexts: string[]; cues?: string[]; batchIndex?: number; keyOffset?: number }
+    >({
+      query: (body) => ({ url: '/ai', method: 'POST', body: { task: 'persian_batch', ...body } }),
     }),
     getCaptions: builder.query<
       {
@@ -474,6 +481,7 @@ export const {
   useRunWordActionMutation,
   useGenerateWordsMutation,
   useGeneratePersianOnlyMutation,
+  useGeneratePersianBatchMutation,
   useGetCaptionsQuery,
   useLazyGetCaptionsQuery,
   useGetPlaylistQuery,
@@ -519,4 +527,5 @@ export const {
   useImportCommitMutation,
   useImportRestoreMutation,
   useListExistingWordsQuery,
+  useLazyListExistingWordsQuery,
 } = apiSlice

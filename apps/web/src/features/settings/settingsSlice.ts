@@ -1,10 +1,12 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
+import type { CefrLevel } from '@wortschatz/shared/constants'
 import {
   DEFAULT_SETTINGS,
   normalizeSettings,
   type ExampleLength,
   type HighlightColor,
   type LemmaForm,
+  type PrefetchLookaheadMinutes,
   type PromptVersion,
   type QueueLimit,
   type Settings,
@@ -106,6 +108,15 @@ const settingsSlice = createSlice({
     setSubtitleTap(state, action: PayloadAction<SubtitleTap>) {
       state.subtitleTap = action.payload
     },
+    setPrefetchPersian(state, action: PayloadAction<boolean>) {
+      state.prefetchPersian = action.payload
+    },
+    setPrefetchMinLevel(state, action: PayloadAction<CefrLevel>) {
+      state.prefetchMinLevel = action.payload
+    },
+    setPrefetchLookaheadMinutes(state, action: PayloadAction<PrefetchLookaheadMinutes>) {
+      state.prefetchLookaheadMinutes = action.payload
+    },
     setWordsPerPage(state, action: PayloadAction<WordsPerPage>) {
       state.wordsPerPage = action.payload
     },
@@ -148,6 +159,9 @@ export const {
   setSubtitleLines,
   setSubtitleFollow,
   setSubtitleTap,
+  setPrefetchPersian,
+  setPrefetchMinLevel,
+  setPrefetchLookaheadMinutes,
   setWordsPerPage,
   setQueueLimit,
   setAutoFetchBatchSize,

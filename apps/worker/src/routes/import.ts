@@ -55,6 +55,7 @@ importRoutes.get('/existing', requireUser, async (c) => {
   const words = rows.map((row) => ({
     id: row.id,
     key: wordKey({ type: row.type, lemma: row.lemma, details: JSON.parse(row.details) }),
+    lemma: row.lemma,
   }))
   return c.json({ words }, 200, { 'Cache-Control': 'no-store' })
 })

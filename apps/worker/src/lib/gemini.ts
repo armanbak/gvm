@@ -9,6 +9,7 @@ import {
   geminiSchemaFrom,
   isModelId,
   mapGeminiError,
+  persianBatchResponseSchema,
   persianOnlyResponseSchema,
   salvageGrammar,
   salvageReview,
@@ -25,19 +26,34 @@ import {
   type AiSlot,
   type AiTask,
   type AiWord,
+  type PersianBatchResponse,
   type PersianOnlyResponse,
   type TaskParams,
 } from '@wortschatz/shared'
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models'
-/** One attempt, no retries: a hung call must free the isolate, not stall it. */
+/** Default per-attempt budget; interactive lookups use a shorter one and hedge. */
 const TIMEOUT_MS = 45_000
 /** Vision + structured review answers are bigger: they get their own budget. */
 const REVIEW_TIMEOUT_MS = 60_000
 /** Instant Persian bubble: tiny JSON answer, so fail fast and let the UI retry. */
-const PERSIAN_ONLY_TIMEOUT_MS = 15_000
-/** Instant Persian bubble: tiny output budget keeps latency low. */
-const PERSIAN_ONLY_MAX_OUTPUT_TOKENS = 160
+const PERSIAN_ONLY_TIMEOUT_MS = 6_000
+/** Background batch prefetch: larger answer, but still bounded. */
+const PERSIAN_BATCH_TIMEOUT_MS = 20_000
+/** Instant Persian bubble: one meaning plus its short explanation, kept tight. */
+const PERSIAN_ONLY_MAX_OUTPUT_TOKENS = 400
+/** Enough for ten compact items plus their CEFR levels and meaning notes. */
+const PERSIAN_BATCH_MAX_OUTPUT_TOKENS = 2_000
+/**
+ * Interactive lookups race a second key if the first has not answered by now.
+ * Normal calls finish well before this, so only the slow tail pays for a hedge.
+ */
+const INTERACTIVE_HEDGE_MS = 350
+/**
+ * Last key slot that answered an interactive lookup. Preferring it avoids
+ * starting every tap on a key that is temporarily rate-limited or unhealthy.
+ */
+let lastGoodInteractiveSlot: number | null = null
 /**
  * The bubble is latency-critical: the lite model answers a one-line JSON
  * payload noticeably faster than the user's full-entry model, and the prompt
@@ -52,6 +68,7 @@ export type GeminiResult =
   | { ok: true; data: AiReviewResponse; invalid: AiReviewInvalid[]; slot: AiSlot }
   | { ok: true; data: AiGrammarResponse; invalid: AiGrammarInvalid[]; slot: AiSlot }
   | { ok: true; data: PersianOnlyResponse; invalid: []; slot: AiSlot }
+  | { ok: true; data: PersianBatchResponse; invalid: []; slot: AiSlot }
   | { ok: false; error: AiErrorInfo; slot?: AiSlot }
 
 export interface GeminiOptions {
@@ -113,12 +130,10 @@ export async function runGemini(options: GeminiOptions): Promise<GeminiResult> {
   const keys = splitKeys(options.keys)
   if (keys.length === 0) return { ok: false, error: mapGeminiError({ noKeys: true }) }
 
-  // The instant bubble ignores the user's full-entry model: lite is the
-  // difference between a snappy tap and a visible wait.
-  const model =
-    options.task === 'persian_only'
-      ? PERSIAN_ONLY_MODEL
-      : (options.model ?? DEFAULT_MODEL_ID)
+  // The instant bubble and background prefetch ignore the user's full-entry
+  // model: lite is the difference between a snappy tap and a visible wait.
+  const isInstantPersian = options.task === 'persian_only' || options.task === 'persian_batch'
+  const model = isInstantPersian ? PERSIAN_ONLY_MODEL : (options.model ?? DEFAULT_MODEL_ID)
   if (!isModelId(model)) {
     return { ok: false, error: { kind: 'client', status: 400, message: 'Unknown AI model.' } }
   }
@@ -132,20 +147,40 @@ export async function runGemini(options: GeminiOptions): Promise<GeminiResult> {
   // On quota/key-auth failure the next unused keys are tried in order and
   // every attempt is disclosed — an explicit, visible failover, never silent.
   const batched =
-    typeof options.keyIndex === 'number' && Number.isInteger(options.keyIndex) && options.keyIndex >= 0
-  const interactiveFailover = options.task === 'persian_only' || options.task === 'meaning_for_selection'
-  const failover = batched || interactiveFailover
+    typeof options.keyIndex === 'number' &&
+    Number.isInteger(options.keyIndex) &&
+    options.keyIndex >= 0
+  const interactiveFailover =
+    options.task === 'persian_only' || options.task === 'meaning_for_selection'
+  const prefetchBatch = options.task === 'persian_batch'
+  const failover = batched || interactiveFailover || prefetchBatch
   const offset =
-    typeof options.keyOffset === 'number' && Number.isInteger(options.keyOffset) && options.keyOffset >= 0
+    typeof options.keyOffset === 'number' &&
+    Number.isInteger(options.keyOffset) &&
+    options.keyOffset >= 0
       ? options.keyOffset
       : 0
+  const preferredSlot =
+    !batched &&
+    interactiveFailover &&
+    lastGoodInteractiveSlot !== null &&
+    lastGoodInteractiveSlot < keys.length
+      ? lastGoodInteractiveSlot
+      : null
   const startSlot = batched
     ? ((((options.keyIndex as number) + offset) % keys.length) + keys.length) % keys.length
-    : Math.floor(Math.random() * keys.length)
+    : (preferredSlot ?? Math.floor(Math.random() * keys.length))
   // Batched quota/auth failures walk the remaining keys, and so do the
   // interactive single-word tasks; unbatched bulk calls keep the historic
   // single-attempt behaviour.
   const attempts = failover ? keys.length : 1
+
+  // The instant bubble is latency-critical: race the next key when the first
+  // one is slow instead of waiting for a timeout. Batched bulk jobs stay
+  // sequential so one run never fans out across all keys at once.
+  if (!batched && interactiveFailover && keys.length > 1) {
+    return runInteractiveHedged(keys, options, model, startSlot)
+  }
 
   const tried: number[] = []
   let lastError: AiErrorInfo | null = null
@@ -156,9 +191,22 @@ export async function runGemini(options: GeminiOptions): Promise<GeminiResult> {
     if (!key) break
     const result = await attemptGemini(key, options, model)
     const info: AiSlot = { index: slot, count: keys.length, tried: [...tried] }
-    if (result.ok) return { ...result, slot: info }
+    if (result.ok) {
+      if (interactiveFailover) lastGoodInteractiveSlot = slot
+      return { ...result, slot: info }
+    }
     lastError = result.error
-    if (!failover || !isFailoverError(result.error)) {
+    if (
+      interactiveFailover &&
+      isRetryableInteractiveError(result.error) &&
+      lastGoodInteractiveSlot === slot
+    ) {
+      lastGoodInteractiveSlot = null
+    }
+    const retryable = prefetchBatch
+      ? isRetryableInteractiveError(result.error)
+      : isFailoverError(result.error)
+    if (!failover || !retryable) {
       return { ok: false, error: result.error, slot: info }
     }
   }
@@ -171,40 +219,164 @@ export async function runGemini(options: GeminiOptions): Promise<GeminiResult> {
   }
 }
 
+/**
+ * Interactive tasks (the instant bubble and selection explanations) race the
+ * next unused key after {@link INTERACTIVE_HEDGE_MS}. A fast error with another
+ * key still untried starts that key immediately. The first valid answer wins;
+ * every slower attempt is aborted so its tokens and quota are not wasted.
+ */
+async function runInteractiveHedged(
+  keys: string[],
+  options: GeminiOptions,
+  model: string,
+  startSlot: number,
+): Promise<GeminiResult> {
+  const count = keys.length
+  const tried: number[] = []
+  const controllers = new Map<number, AbortController>()
+  let launched = 0
+  let inFlight = 0
+  let settled = false
+  let lastError: AiErrorInfo | null = null
+  let lastSlot: number | null = null
+  let hedgeTimer: ReturnType<typeof setTimeout> | null = null
+
+  return new Promise<GeminiResult>((resolve) => {
+    function finish(result: GeminiResult): void {
+      if (settled) return
+      settled = true
+      if (hedgeTimer) {
+        clearTimeout(hedgeTimer)
+        hedgeTimer = null
+      }
+      for (const controller of controllers.values()) {
+        if (!controller.signal.aborted) controller.abort()
+      }
+      resolve(result)
+    }
+
+    function failure(error: AiErrorInfo): GeminiResult {
+      const index = lastSlot ?? tried[tried.length - 1]!
+      return { ok: false, error, slot: { index, count, tried: [...tried] } }
+    }
+
+    function scheduleHedge(): void {
+      if (settled || hedgeTimer || launched >= count) return
+      hedgeTimer = setTimeout(() => {
+        hedgeTimer = null
+        launch()
+      }, INTERACTIVE_HEDGE_MS)
+    }
+
+    function launch(): void {
+      if (settled || launched >= count) return
+      const slot = (startSlot + launched) % count
+      launched += 1
+      tried.push(slot)
+      const controller = new AbortController()
+      controllers.set(slot, controller)
+      inFlight += 1
+      scheduleHedge()
+      void attemptGemini(keys[slot]!, options, model, controller.signal).then((result) => {
+        inFlight -= 1
+        if (settled || (!result.ok && result.aborted === true)) return
+        if (result.ok) {
+          lastGoodInteractiveSlot = slot
+          finish({ ...result, slot: { index: slot, count, tried: [...tried] } })
+          return
+        }
+        lastError = result.error
+        lastSlot = slot
+        if (isRetryableInteractiveError(result.error) && lastGoodInteractiveSlot === slot) {
+          lastGoodInteractiveSlot = null
+        }
+        if (isRetryableInteractiveError(result.error) && launched < count) {
+          launch()
+          return
+        }
+        if (inFlight === 0) {
+          finish(failure(lastError ?? mapGeminiError({ noKeys: true })))
+        }
+      })
+    }
+
+    launch()
+  })
+}
+
+/**
+ * A slow or unavailable key is worth another try for interactive lookups.
+ * Validation and malformed answers are not: a different key will answer the
+ * same way, so only failures that may be key- or moment-specific retry.
+ */
+function isRetryableInteractiveError(error: AiErrorInfo): boolean {
+  if (
+    error.kind === 'quota' ||
+    error.kind === 'server' ||
+    error.kind === 'timeout' ||
+    error.kind === 'network'
+  ) {
+    return true
+  }
+  return (
+    error.kind === 'client' &&
+    (error.geminiStatus === 'PERMISSION_DENIED' || error.geminiStatus === 'UNAUTHENTICATED')
+  )
+}
+
 /** One key, one attempt: a hung call must free the isolate, not stall it. */
 async function attemptGemini(
   key: string,
   options: GeminiOptions,
   model: string,
+  externalSignal?: AbortSignal,
 ): Promise<
   | { ok: true; data: AiResponse; invalid: AiInvalidWord[] }
   | { ok: true; data: AiReviewResponse; invalid: AiReviewInvalid[] }
   | { ok: true; data: AiGrammarResponse; invalid: AiGrammarInvalid[] }
   | { ok: true; data: PersianOnlyResponse; invalid: [] }
-  | { ok: false; error: AiErrorInfo }
+  | { ok: true; data: PersianBatchResponse; invalid: [] }
+  | { ok: false; error: AiErrorInfo; aborted?: boolean }
 > {
   const isReview = options.task === 'review_text'
   const isGrammar = options.task === 'explain_grammar'
   const isPersianOnly = options.task === 'persian_only'
+  const isPersianBatch = options.task === 'persian_batch'
+  const isInstantPersian = isPersianOnly || isPersianBatch
   const isStructured = isReview || isGrammar
   // Word tasks run cool and think a little: exact Persian choices need
   // determinism plus room for nuance. Review and grammar keep the model
   // defaults so examiner/tutor behaviour never shifts under a setting.
-  // The instant Persian bubble always runs fast: deterministic, low thinking
-  // and a tiny output budget regardless of the library settings.
+  // The instant bubble and prefetch always run fast: deterministic, low
+  // thinking and a bounded output budget regardless of the library settings.
   const isWordTask = !isReview && !isGrammar
-  const temperature = isPersianOnly
+  const temperature = isInstantPersian
     ? 0
     : typeof options.params.temperature === 'number' && Number.isFinite(options.params.temperature)
       ? Math.min(1, Math.max(0, options.params.temperature))
       : 0.2
-  const thinkingLevel = isPersianOnly ? 'low' : (options.params.thinkingLevel ?? 'medium')
+  const thinkingLevel = isInstantPersian ? 'low' : (options.params.thinkingLevel ?? 'medium')
   const controller = new AbortController()
+  const abort = (): void => controller.abort()
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort()
+    else externalSignal.addEventListener('abort', abort, { once: true })
+  }
   const timer = setTimeout(
     () => controller.abort(),
-    isStructured ? REVIEW_TIMEOUT_MS : isPersianOnly ? PERSIAN_ONLY_TIMEOUT_MS : TIMEOUT_MS,
+    isStructured
+      ? REVIEW_TIMEOUT_MS
+      : isPersianOnly
+        ? PERSIAN_ONLY_TIMEOUT_MS
+        : isPersianBatch
+          ? PERSIAN_BATCH_TIMEOUT_MS
+          : TIMEOUT_MS,
   )
   const fetchImpl = options.fetchImpl ?? fetch
+  const release = (): void => {
+    clearTimeout(timer)
+    externalSignal?.removeEventListener('abort', abort)
+  }
 
   let response: Response
   try {
@@ -213,7 +385,9 @@ async function attemptGemini(
       headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
         systemInstruction: {
-          parts: [{ text: systemPromptFor(options.task, options.params.promptVersion ?? 'detailed') }],
+          parts: [
+            { text: systemPromptFor(options.task, options.params.promptVersion ?? 'detailed') },
+          ],
         },
         contents: buildContents(options.task, options.params),
         generationConfig: {
@@ -224,24 +398,34 @@ async function attemptGemini(
               ? geminiSchemaFrom(aiGrammarResponseSchema)
               : isPersianOnly
                 ? geminiSchemaFrom(persianOnlyResponseSchema)
-                : geminiResponseSchema(),
-          ...(isWordTask
-            ? { temperature, thinkingConfig: { thinkingLevel } }
-            : {}),
-          ...(isPersianOnly ? { maxOutputTokens: PERSIAN_ONLY_MAX_OUTPUT_TOKENS } : {}),
+                : isPersianBatch
+                  ? geminiSchemaFrom(persianBatchResponseSchema)
+                  : geminiResponseSchema(),
+          ...(isWordTask ? { temperature, thinkingConfig: { thinkingLevel } } : {}),
+          ...(isPersianOnly
+            ? { maxOutputTokens: PERSIAN_ONLY_MAX_OUTPUT_TOKENS }
+            : isPersianBatch
+              ? { maxOutputTokens: PERSIAN_BATCH_MAX_OUTPUT_TOKENS }
+              : {}),
         },
       }),
       signal: controller.signal,
     })
   } catch (error) {
-    clearTimeout(timer)
-    const timedOut = error instanceof DOMException && error.name === 'AbortError'
+    release()
+    // A hedge loser is aborted by the race, not by the clock: report it as
+    // aborted so the caller ignores it instead of surfacing a timeout.
+    if (externalSignal?.aborted) {
+      return { ok: false, error: mapGeminiError({ timedOut: true }), aborted: true }
+    }
+    const timedOut =
+      controller.signal.aborted || (error instanceof DOMException && error.name === 'AbortError')
     return {
       ok: false,
       error: mapGeminiError(timedOut ? { timedOut: true } : { networkError: true }),
     }
   }
-  clearTimeout(timer)
+  release()
 
   if (!response.ok) {
     const bodyText = await response.text().catch(() => '')
@@ -293,6 +477,12 @@ async function attemptGemini(
 
   if (isPersianOnly) {
     const parsed = persianOnlyResponseSchema.safeParse(json)
+    if (parsed.success) return { ok: true, data: parsed.data, invalid: [] }
+    return { ok: false, error: mapGeminiError({ malformed: true }) }
+  }
+
+  if (isPersianBatch) {
+    const parsed = persianBatchResponseSchema.safeParse(json)
     if (parsed.success) return { ok: true, data: parsed.data, invalid: [] }
     return { ok: false, error: mapGeminiError({ malformed: true }) }
   }
@@ -355,9 +545,9 @@ function salvageWords(
       string,
       unknown
     >
-    const lemma = typeof record['lemma'] === 'string' ? (record['lemma'] as string).slice(0, 120) : null
-    const message =
-      parsed.error.issues[0]?.message.slice(0, 300) ?? 'This entry failed validation.'
+    const lemma =
+      typeof record['lemma'] === 'string' ? (record['lemma'] as string).slice(0, 120) : null
+    const message = parsed.error.issues[0]?.message.slice(0, 300) ?? 'This entry failed validation.'
     const report = aiInvalidWordSchema.safeParse({ index, lemma, message })
     invalid.push(
       report.success ? report.data : { index, lemma, message: 'This entry failed validation.' },

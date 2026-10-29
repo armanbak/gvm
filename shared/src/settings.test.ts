@@ -53,12 +53,20 @@ describe('normalizeSettings', () => {
     expect(normalizeSettings({ highlightColor: 'orange' as never }).highlightColor).toBe('yellow')
   })
 
-  it('drops the removed background-prefetch flag from old payloads', () => {
-    expect('prefetchPersian' in normalizeSettings({})).toBe(false)
-    expect(
-      'prefetchPersian' in
-        normalizeSettings({ prefetchPersian: true } as unknown as Record<string, boolean>),
-    ).toBe(false)
+  it('defaults and validates the Persian prefetch settings', () => {
+    expect(normalizeSettings({})).toMatchObject({
+      prefetchPersian: true,
+      prefetchMinLevel: 'B1',
+      prefetchLookaheadMinutes: 2,
+    })
+    expect(normalizeSettings({ prefetchPersian: false }).prefetchPersian).toBe(false)
+    expect(normalizeSettings({ prefetchMinLevel: 'C1' }).prefetchMinLevel).toBe('C1')
+    expect(normalizeSettings({ prefetchLookaheadMinutes: 5 }).prefetchLookaheadMinutes).toBe(5)
+    expect(normalizeSettings({ prefetchPersian: 'yes' as never }).prefetchPersian).toBe(true)
+    expect(normalizeSettings({ prefetchMinLevel: 'D1' as never }).prefetchMinLevel).toBe('B1')
+    expect(normalizeSettings({ prefetchLookaheadMinutes: 3 as never }).prefetchLookaheadMinutes).toBe(
+      2,
+    )
   })
 
   it('clamps the batch size into 1-5', () => {

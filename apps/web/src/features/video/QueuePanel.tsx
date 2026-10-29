@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Checks, ListPlus, Sparkle, X } from '@phosphor-icons/react'
+import { CaretDown, CaretRight, Checks, ListPlus, Sparkle, X } from '@phosphor-icons/react'
 import {
   aiWordToWord,
   normalizeGermanLemma,
@@ -19,7 +19,13 @@ import {
 } from '../ai/batchFetch'
 import { BatchProblems } from '../ai/BatchProblems'
 import { contextNoteFor } from '../ai/contextMeaning'
-import { useCreateWordMutation, useGenerateWordsMutation } from '../api/apiSlice'
+import { splitByLemma } from '../ai/lemmaDuplicates'
+import {
+  useCreateWordMutation,
+  useGenerateWordsMutation,
+  useLazyListExistingWordsQuery,
+} from '../api/apiSlice'
+import { beginInteractiveAi, endInteractiveAi } from './aiActivity'
 import { persianErrorMessage } from './persian'
 import {
   linkCachedResults,
@@ -53,6 +59,10 @@ function clampBatchSize(value: unknown): number {
   const size = typeof value === 'number' ? Math.round(value) : Number.NaN
   if (!Number.isFinite(size)) return 5
   return Math.min(5, Math.max(1, size))
+}
+
+function duplicateCountLabel(count: number): string {
+  return count === 1 ? '1 duplicate lemma' : `${count} duplicate lemmas`
 }
 
 /**
@@ -163,6 +173,7 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
   const batchSizeSetting = clampBatchSize(useAppSelector((state) => state.settings.aiBatchSize))
   const [generate] = useGenerateWordsMutation()
   const [createWord] = useCreateWordMutation()
+  const [fetchExistingWords] = useLazyListExistingWordsQuery()
   const { resolveVideoSection } = useVideoSection()
   const [single, setSingle] = useState<{
     item: QueueItem
@@ -177,6 +188,10 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
   const [invalidItems, setInvalidItems] = useState<QueueItem[]>([])
   const [notices, setNotices] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
+  const [queueOpen, setQueueOpen] = useState(true)
+  const [meaningsOpen, setMeaningsOpen] = useState(true)
+  // Bumped after an auto-fetch run so the effect can pick up the next batch.
+  const [autoTick, setAutoTick] = useState(0)
   const [progress, setProgress] = useState<{ done: number; total: number; wait: number | null } | null>(null)
   const [status, setStatus] = useState<string | null>(null)
   /**
@@ -323,6 +338,9 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
       setStatus(null)
       const controller = new AbortController()
       abortRef.current = controller
+      // Full-entry queue lookups are interactive too: prefetch must not
+      // compete with them for Gemini keys.
+      beginInteractiveAi()
       try {
         const outcome = await runBatches({
           queue: items.map((item) => selectionFor(item)),
@@ -333,7 +351,13 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
             task: 'generate',
             model,
             words: batch,
-            contexts: batch.map((_, position) => items[index * batchSize + position]?.sentence ?? ''),
+            contexts: batch.map(
+              (_, position) => items[index * batchSize + position]?.sentence ?? '',
+            ),
+            cues: batch.map((_, position) => {
+              const item = items[index * batchSize + position]
+              return item?.cue?.trim() || item?.sentence || ''
+            }),
             batchIndex: index,
             batchCount,
             keyOffset,
@@ -373,6 +397,7 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
         }
         return { found: foundCount, missed: missedCount }
       } finally {
+        endInteractiveAi()
         if (abortRef.current === controller) abortRef.current = null
         setBusy(false)
         setProgress(null)
@@ -402,8 +427,21 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
     autoFetchingRef.current = true
     void lookUpItems(pending.slice(0, autoFetchBatchSize), true).finally(() => {
       autoFetchingRef.current = false
+      // The state update may have rendered before this flag cleared; nudge the
+      // effect once more so a second leftover batch is not stranded.
+      setAutoTick((tick) => tick + 1)
     })
-  }, [busy, queue, results, failures, invalidItems, dismissed, autoFetchBatchSize, lookUpItems])
+  }, [
+    busy,
+    queue,
+    results,
+    failures,
+    invalidItems,
+    dismissed,
+    autoFetchBatchSize,
+    lookUpItems,
+    autoTick,
+  ])
 
   async function lookUpAll(): Promise<void> {
     await lookUpItems(queue)
@@ -422,9 +460,27 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
     if (busy || results.length === 0) return
     setBusy(true)
     try {
+      // One word per lemma: the same word seen in two sentences (or an
+      // inflected form of it) must not enter the library twice. The library
+      // check is best-effort; a failed request only loses that comparison,
+      // while duplicates inside this batch are always filtered out.
+      let existingLemmas: string[] = []
+      try {
+        // Force a fresh read: a word saved moments ago must not look new again.
+        const existing = await fetchExistingWords(undefined, true).unwrap()
+        existingLemmas = (existing.words ?? []).map((entry) => entry.lemma)
+      } catch {
+        /* offline or endpoint unavailable: still de-duplicate within the batch */
+      }
+      const { unique: toSave, duplicates } = splitByLemma(
+        results,
+        (entry) => entry.word.lemma,
+        existingLemmas,
+      )
+
       // One section per video shelf: every word files under its video's name.
       const shelves = new Map<string, { groupId: string | null; categoryId: string | null; title: string; sectionIds: string[] }>()
-      for (const { item } of results) {
+      for (const { item } of toSave) {
         const key = `${item.groupId}||${item.categoryId}||${item.videoTitle}`
         if (!shelves.has(key)) {
           shelves.set(key, {
@@ -440,21 +496,31 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
         if (dest) shelf.sectionIds = [dest.sectionId]
       }
       let saved = 0
-      for (const { item, word } of results) {
+      for (const { item, word } of toSave) {
         const shelf = shelves.get(`${item.groupId}||${item.categoryId}||${item.videoTitle}`)
         await createWord({
-          word: aiWordToWord(word, contextNoteFor(word, item.sentence)),
+          word: aiWordToWord(word, contextNoteFor(word, item.sentence, item.cue)),
           sectionIds: shelf?.sectionIds ?? [],
         }).unwrap()
         dispatch(dequeue(item.id))
         saved += 1
       }
+      for (const { item } of duplicates) dispatch(dequeue(item.id))
       setResults([])
-      const savedIds = new Set(results.map(({ item }) => item.id))
-      // Saved meanings must not come back on refresh.
-      removeCachedResults(savedIds, videoKey ?? undefined)
-      setFailures((previous) => previous.filter((failure) => !savedIds.has(failure.item.id)))
-      setStatus(saved === 1 ? 'Saved 1 word.' : `Saved ${saved} words.`)
+      const handledIds = new Set(results.map(({ item }) => item.id))
+      // Saved and intentionally skipped meanings must not come back on refresh.
+      removeCachedResults(handledIds, videoKey ?? undefined)
+      setFailures((previous) => previous.filter((failure) => !handledIds.has(failure.item.id)))
+      const skipped = duplicates.length
+      if (saved === 0) {
+        setStatus(`Skipped ${duplicateCountLabel(skipped)}.`)
+      } else if (skipped > 0) {
+        setStatus(
+          `Saved ${saved} ${saved === 1 ? 'word' : 'words'}; skipped ${duplicateCountLabel(skipped)}.`,
+        )
+      } else {
+        setStatus(saved === 1 ? 'Saved 1 word.' : `Saved ${saved} words.`)
+      }
     } catch {
       setStatus('Some words could not be saved. Try again.')
     } finally {
@@ -462,10 +528,15 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
     }
   }
 
-  if (queue.length === 0 && results.length === 0) return null
+  if (queue.length === 0 && results.length === 0) {
+    // Keep the result toast alive after the last word leaves the panel; the
+    // Save button disappears, but the user still needs to hear what happened.
+    return <Toast message={status} onExpire={() => setStatus(null)} />
+  }
 
   return (
-    <section className="card mt-4" aria-label="Lookup queue">      <div className="flex items-center justify-between gap-2">
+    <section className="card mt-4" aria-label="Lookup queue">
+      <div className="flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-lg font-bold">
           <ListPlus size={20} weight="bold" />
           Queue
@@ -473,22 +544,35 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
             {queue.length}/{queueLimit}
           </span>
         </h2>
-        {queue.length > 0 && (
+        <div className="flex items-center gap-1">
+          {queue.length > 0 && (
+            <button
+              type="button"
+              className="btn btn-ghost min-h-9 px-2 text-sm"
+              onClick={() => dispatch(videoKey ? clearVideoQueue(videoKey) : clearQueue())}
+            >
+              Clear
+            </button>
+          )}
           <button
             type="button"
-            className="btn btn-ghost min-h-9 px-2 text-sm"
-            onClick={() => dispatch(videoKey ? clearVideoQueue(videoKey) : clearQueue())}
+            className="icon-btn h-9 w-9"
+            aria-label={queueOpen ? 'Collapse queue' : 'Expand queue'}
+            aria-expanded={queueOpen}
+            onClick={() => setQueueOpen((open) => !open)}
           >
-            Clear
+            {queueOpen ? <CaretDown size={18} /> : <CaretRight size={18} />}
           </button>
-        )}
+        </div>
       </div>
 
-      {queue.length >= queueLimit && (
-        <p className="mt-2 text-sm text-muted">
-          Queue is full — clear it or raise the limit in Settings → Video.
-        </p>
-      )}
+      {queueOpen && (
+        <>
+          {queue.length >= queueLimit && (
+            <p className="mt-2 text-sm text-muted">
+              Queue is full — clear it or raise the limit in Settings → Video.
+            </p>
+          )}
 
       {queue.length > 0 && (
         <ul className="mt-3 space-y-2">
@@ -579,6 +663,8 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
       {progress === null && (
         <BatchProblems failures={[]} invalid={invalid} notices={notices} />
       )}
+        </>
+      )}
 
       {results.length > 0 && (
         <div className="mt-4 border-t border-border pt-4">
@@ -586,35 +672,55 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
             <h3 className="text-md font-bold">
               {results.length === 1 ? '1 meaning' : `${results.length} meanings`}
             </h3>
-            <button
-              type="button"
-              className="btn btn-ghost min-h-9 px-2 text-sm"
-              onClick={clearResults}
-            >
-              Clear meanings
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                className="btn btn-ghost min-h-9 px-2 text-sm"
+                onClick={clearResults}
+              >
+                Clear meanings
+              </button>
+              <button
+                type="button"
+                className="icon-btn h-9 w-9"
+                aria-label={meaningsOpen ? 'Collapse meanings' : 'Expand meanings'}
+                aria-expanded={meaningsOpen}
+                onClick={() => setMeaningsOpen((open) => !open)}
+              >
+                {meaningsOpen ? <CaretDown size={18} /> : <CaretRight size={18} />}
+              </button>
+            </div>
           </div>
-          <AiResults
-            words={results.map((r) => r.word)}
-            selectable={false}
-            selected={0}
-            onSelect={() => {}}
-            onRemove={(index) => {
-              const entry = results[index]
-              if (entry) dismissResult(entry.item.id)
-            }}
-            removeLabel={(word) => `Discard meaning for ${word.lemma}`}
-            contextFor={(_word, index) => results[index]?.item.sentence ?? null}
-          />
-          <button
-            type="button"
-            className="btn btn-primary mt-3 w-full"
-            disabled={busy}
-            onClick={() => void saveAll()}
-          >
-            <Checks size={18} weight="bold" />
-            {busy ? 'Saving…' : `Save ${results.length} ${results.length === 1 ? 'word' : 'words'}`}
-          </button>
+          {meaningsOpen && (
+            <>
+              <AiResults
+                words={results.map((r) => r.word)}
+                selectable={false}
+                selected={0}
+                onSelect={() => {}}
+                onRemove={(index) => {
+                  const entry = results[index]
+                  if (entry) dismissResult(entry.item.id)
+                }}
+                removeLabel={(word) => `Discard meaning for ${word.lemma}`}
+                contextFor={(_word, index) => {
+                  const item = results[index]?.item
+                  return item?.cue ?? item?.sentence ?? null
+                }}
+              />
+              <button
+                type="button"
+                className="btn btn-primary mt-3 w-full"
+                disabled={busy}
+                onClick={() => void saveAll()}
+              >
+                <Checks size={18} weight="bold" />
+                {busy
+                  ? 'Saving…'
+                  : `Save ${results.length} ${results.length === 1 ? 'word' : 'words'}`}
+              </button>
+            </>
+          )}
         </div>
       )}
 
@@ -674,9 +780,18 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
           task="meaning_for_selection"
           initial={selectionFor(single.item)}
           context={single.item.sentence}
+          cue={single.item.cue ?? undefined}
           sectionIds={single.sectionIds}
           sectionName={single.sectionName}
           saveLabel="Save to library"
+          dedupeLemmas
+          onDuplicatesSkipped={(lemmas) =>
+            setStatus(
+              lemmas.length === 1
+                ? `“${lemmas[0]}” is already in your library — skipped.`
+                : `${lemmas.length} words were already in your library — skipped.`,
+            )
+          }
           onSaved={() => {
             dispatch(dequeue(single.item.id))
             setSingle(null)

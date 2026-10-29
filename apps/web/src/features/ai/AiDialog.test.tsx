@@ -121,6 +121,87 @@ describe('AiDialog', () => {
     })
   })
 
+  it('skips a result whose lemma is already in the library when dedupe is on', async () => {
+    const onDuplicatesSkipped = vi.fn<(lemmas: string[]) => void>()
+    let created = 0
+    fetchMock.mockImplementation(async (input, init) => {
+      const request = input instanceof Request ? input : new Request(String(input), init)
+      const method = init?.method ?? request.method
+      if (request.method === 'POST' && request.url.includes('/api/ai')) {
+        return json(aiResponse, aiStatus)
+      }
+      if (request.url.includes('/api/import/existing')) {
+        return json({ words: [{ id: 'w1', key: 'noun|bahnhof|der', lemma: 'Bahnhof' }] })
+      }
+      if (request.url.endsWith('/api/words') && method === 'POST') {
+        created += 1
+        return json({ word: { id: 'w1' } }, 201)
+      }
+      return json({ word: { id: 'w1' } })
+    })
+    const { onOpenChange } = renderDialog({ dedupeLemmas: true, onDuplicatesSkipped })
+    fireEvent.change(screen.getByLabelText('German words or phrases'), {
+      target: { value: 'Bahnhof' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+
+    expect(await screen.findByText('Bahnhof')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Save 1 word' }))
+
+    await waitFor(() => expect(onDuplicatesSkipped).toHaveBeenCalledWith(['Bahnhof']))
+    expect(created).toBe(0)
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+  })
+
+  it('sends the tapped cue and stores it in the saved sentence note', async () => {
+    aiResponse = {
+      words: [
+        {
+          ...AI_WORD,
+          lemma: 'Bank',
+          details: { article: 'die', plural: 'Bänke' },
+          meanings: [
+            {
+              ...AI_WORD.meanings[0],
+              persian: 'بانک',
+              germanExplanation: 'Ein Geldinstitut.',
+            },
+          ],
+          contextMeaning: 'نیمکت',
+          contextNote: 'مقعد پارک',
+        },
+      ],
+    }
+    renderDialog({
+      task: 'meaning_for_selection',
+      initial: 'Bank',
+      context: 'Die Bank ist aus Holz. Ich setze mich.',
+      cue: 'Die Bank ist aus Holz.',
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+    expect(await screen.findByText('نیمکت')).toBeInTheDocument()
+
+    const ai = await callsTo('/api/ai')
+    expect(ai[0]?.body).toMatchObject({
+      task: 'meaning_for_selection',
+      selection: 'Bank',
+      context: 'Die Bank ist aus Holz. Ich setze mich.',
+      cue: 'Die Bank ist aus Holz.',
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save 1 word' }))
+    await waitFor(async () => {
+      const posts = (await callsTo('/api/words')).filter((call) => call.method === 'POST')
+      expect(posts).toHaveLength(1)
+      expect(posts[0]?.body).toMatchObject({
+        word: {
+          notes: 'In this sentence: “Die Bank ist aus Holz.” — نیمکت\nمقعد پارک',
+        },
+      })
+    })
+  })
+
   it('files saved words into the current section and says so', async () => {
     renderDialog({ sectionIds: ['s1'], sectionName: 'Station' })
     fireEvent.change(screen.getByLabelText('German words or phrases'), {

@@ -254,6 +254,11 @@ export const settingsSchema = z.object({
       z.enum(['persian', 'persian_only', 'queue', 'library_first']),
     )
     .default('queue'),
+  prefetchPersian: z.boolean().default(true),
+  prefetchMinLevel: z.enum(CEFR_LEVELS).default('B1'),
+  prefetchLookaheadMinutes: z
+    .union([z.literal(1), z.literal(2), z.literal(5), z.literal(10)])
+    .default(2),
   wordsPerPage: z
     .union([z.literal(10), z.literal(25), z.literal(50), z.literal(100), z.literal(-1)])
     .default(10),
