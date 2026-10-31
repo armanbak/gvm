@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  entryFileKey,
   entryKey,
   entryToWord,
   exportFileName,
@@ -197,7 +198,7 @@ describe('parseImportInput', () => {
     const result = parseImportInput(JSON.stringify(twice))
     expect(result.ok).toBe(true)
     expect(result.data?.entries).toHaveLength(1)
-    expect(result.data?.placements['noun|bahnhof|der']).toEqual([
+    expect(result.data?.placements[entryFileKey(entry)]).toEqual([
       { category: 'Travel', color: 'teal', section: 'Station' },
       { category: 'Travel', color: 'teal', section: 'Verbs' },
     ])
@@ -219,7 +220,7 @@ describe('parseImportInput', () => {
     })
     const result = parseImportInput(JSON.stringify(wrapper))
     expect(result.ok).toBe(true)
-    expect(result.data?.placements['noun|bahnhof|der']).toEqual([
+    expect(result.data?.placements[entryFileKey(entry)]).toEqual([
       { category: 'A|B', color: 'teal', section: 'C' },
       { category: 'A', color: 'teal', section: 'B|C' },
     ])
@@ -239,7 +240,45 @@ describe('parseImportInput', () => {
     )
     expect(result.ok).toBe(true)
     expect(result.data?.entries).toHaveLength(1)
-    expect(result.data?.placements['noun|bahnhof|der']).toEqual([])
+    expect(result.data?.placements[entryFileKey(entry)]).toEqual([])
+  })
+
+  it('keeps two words with identical content apart when the file has ids', () => {
+    // Even a pair the reader added twice must survive: only the stored id can
+    // tell these two rows apart, and a restore must not fold them into one.
+    const first = wordToEntry({ ...noun('Bank'), id: 'w1' })
+    const second = wordToEntry({ ...noun('Bank'), id: 'w2' })
+    const wrapper = wrapperOf(first)
+    const two = exportWrapperSchema.parse({
+      ...wrapper,
+      categories: [
+        { name: 'Travel', color: 'teal', sections: [{ name: 'Station', words: [first, second] }] },
+      ],
+    })
+
+    const result = parseImportInput(JSON.stringify(two))
+    expect(result.ok).toBe(true)
+    expect(result.data?.entries).toHaveLength(2)
+  })
+
+  it('falls back to the entry content when an older file has no ids', () => {
+    const first = { ...wordToEntry(noun('Bank')), id: undefined }
+    const second = {
+      ...wordToEntry(noun('Bank')),
+      id: undefined,
+      meanings: [{ ...wordToEntry(noun('Bank')).meanings[0]!, persian: 'نیمکت' }],
+    }
+    const wrapper = wrapperOf(first)
+    const two = exportWrapperSchema.parse({
+      ...wrapper,
+      categories: [
+        { name: 'Travel', color: 'teal', sections: [{ name: 'Station', words: [first, second] }] },
+      ],
+    })
+
+    const result = parseImportInput(JSON.stringify(two))
+    expect(result.ok).toBe(true)
+    expect(result.data?.entries).toHaveLength(2)
   })
 })
 

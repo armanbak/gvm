@@ -17,7 +17,7 @@ import {
   type ImportInput,
   type ParseResult,
 } from './importInput'
-import { entryKey, wordToEntry, type ExportEntry, type ImportPlacement } from './exportFormat'
+import { entryFileKey, wordToEntry, type ExportEntry, type ImportPlacement } from './exportFormat'
 
 /** A word plus the identity fields the backup needs to restore it. */
 export const exportWordSchema = z.intersection(
@@ -139,7 +139,7 @@ export function importInputFromLegacy(backup: WortschatzExport): ImportInput {
   for (const word of backup.words) {
     const entry = wordToEntry(word)
     entries.push(entry)
-    const key = entryKey(entry)
+    const key = entryFileKey(entry)
     const file: ImportPlacement[] = []
     for (const sectionId of word.sectionIds) {
       const section = sectionOf.get(sectionId)

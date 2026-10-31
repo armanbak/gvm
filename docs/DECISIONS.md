@@ -321,9 +321,15 @@ brief was ambiguous, the simplest sensible option was taken and recorded here.
   repositories the app uses, so there is one definition of "delete" in the
   codebase.
 - **Identity is stripped on the way in, not trusted on the way out.** Ids in
-  the file are used only to re-link a word to its sections after import;
+  the file group the copies of one word and re-link it to its sections, but
   everything written gets a fresh row, so a pasted file can never overwrite
   somebody else's record.
+- **A word's file identity is its stored id, not its lemma.** The exporter
+  writes each word's `id`, so a restore can tell two words that share a lemma
+  apart while still folding the copies a multi-section word has into one word
+  with every placement. Older files without ids fall back to the entry's full
+  content. The backup count uses the same identity, so a word filed in three
+  sections counts once.
 - **Three ways in, one review screen.** The pasted Gemini answer, the word
   list routed through `generate`, and the backup file all end in the same
   `ReviewScreen` — the reader presses one button, sees exactly what will be

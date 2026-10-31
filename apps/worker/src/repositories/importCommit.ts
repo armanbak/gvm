@@ -1,6 +1,6 @@
 import type { CommitResult, ImportCommit, ImportItem, ImportTarget } from '@wortschatz/shared'
 import {
-  entryKey,
+  entryFileKey,
   entryToWord,
   importInputFromWrapper,
   type ExportWrapper,
@@ -162,7 +162,7 @@ export async function restoreImport(
     items: input.entries.map((entry) => ({
       entry,
       choice: 'add' as const,
-      placements: input.placements[entryKey(entry)],
+      placements: input.placements[entryFileKey(entry)],
     })),
   })
 }

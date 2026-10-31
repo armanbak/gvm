@@ -119,7 +119,10 @@ export async function importBackup(
     }
   }
 
-  const seen = await existingLemmas(db, userId)
+  // Merge skips what the library already knows. Replace has just wiped it, so
+  // the file is replayed verbatim: two distinct words may share a lemma, and
+  // neither may be dropped. Only merge remembers the keys it has written.
+  const seen = mode === 'merge' ? await existingLemmas(db, userId) : new Set<string>()
   for (const incoming of backup.words) {
     const key = `${incoming.type}:${incoming.lemma.toLowerCase()}`
     if (seen.has(key)) {
@@ -130,7 +133,7 @@ export async function importBackup(
       .map((id) => sectionMap.get(id))
       .filter((id): id is string => Boolean(id))
     await createWord(db, userId, stripIdentity(incoming), sectionIds)
-    seen.add(key)
+    if (mode === 'merge') seen.add(key)
     counts.words += 1
   }
 

@@ -19,9 +19,28 @@ interface Wrapper {
   categories: {
     name: string
     color: string
-    sections: { name: string; words: { lemma: string; type: string }[] }[]
+    sections: { name: string; words: { id?: string; lemma: string; type: string }[] }[]
   }[]
-  words: { lemma: string }[]
+  words: { id?: string; lemma: string }[]
+}
+
+/** Restored words get fresh ids, so compare the tree without that file identity. */
+function withoutEntryIds(wrapper: Wrapper): Wrapper {
+  const strip = <T extends { id?: string }>(entry: T) => {
+    const { id: _id, ...rest } = entry
+    return rest as T
+  }
+  return {
+    ...wrapper,
+    categories: wrapper.categories.map((category) => ({
+      ...category,
+      sections: category.sections.map((section) => ({
+        ...section,
+        words: section.words.map(strip),
+      })),
+    })),
+    words: wrapper.words.map(strip),
+  }
 }
 
 const exportAt = async (query: string, cookie?: string) =>
@@ -130,10 +149,47 @@ describe('GET /api/export', () => {
       sections: 2,
     })
 
-    // Only the timestamp may differ: the tree itself comes back identical.
+    // Only the file identity and timestamp differ: the tree comes back identical.
     const revived = await exportAt('?scope=library', target)
     expect(revived.scope).toBe('backup')
-    expect(revived.categories).toEqual(backup.categories)
-    expect(revived.words).toEqual(backup.words)
+    expect(withoutEntryIds(revived).categories).toEqual(withoutEntryIds(backup).categories)
+    expect(withoutEntryIds(revived).words).toEqual(withoutEntryIds(backup).words)
+  })
+
+  it('restores two identical rows that share a lemma', async () => {
+    const source = await signUp('export-duplicate-source')
+    const travel = await createCategory(source, 'Travel', 'teal')
+    const station = await createSection(source, travel.id, 'At the station')
+    // Identical content: only the stored id can keep these two rows apart.
+    await createWord(source, sampleWord('Bank'), [station.id])
+    await createWord(source, sampleWord('Bank'), [station.id])
+    const backup = await exportAt('?scope=library', source)
+    expect(backup.categories[0]?.sections[0]?.words).toHaveLength(2)
+
+    const target = await signUp('export-duplicate-target')
+    const restored = await post('/api/import/restore', { backup }, { cookie: target })
+    expect(await json<{ added: number }>(restored)).toMatchObject({ added: 2 })
+
+    const revived = await exportAt('?scope=library', target)
+    expect(revived.categories[0]?.sections[0]?.words).toHaveLength(2)
+  })
+
+  it('restores a word filed in two sections as one word with both links', async () => {
+    const source = await signUp('export-multi-source')
+    const travel = await createCategory(source, 'Travel', 'teal')
+    const station = await createSection(source, travel.id, 'At the station')
+    const verbs = await createSection(source, travel.id, 'Verbs')
+    await createWord(source, sampleWord('warten'), [station.id, verbs.id])
+    const backup = await exportAt('?scope=library', source)
+
+    // The file mentions the word in both sections, but it is still one word.
+    expect(backup.categories[0]?.sections.map((section) => section.words.length)).toEqual([1, 1])
+
+    const target = await signUp('export-multi-target')
+    const restored = await post('/api/import/restore', { backup }, { cookie: target })
+    expect(await json<{ added: number }>(restored)).toMatchObject({ added: 1 })
+
+    const revived = await exportAt('?scope=library', target)
+    expect(revived.categories[0]?.sections.map((section) => section.words.length)).toEqual([1, 1])
   })
 })

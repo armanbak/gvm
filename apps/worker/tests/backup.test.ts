@@ -108,4 +108,21 @@ describe('POST /api/backup', () => {
     expect(restored.words.map((word) => word.lemma)).toEqual(['Bahnhof'])
     expect(restored.sections).toHaveLength(1)
   })
+
+  it('replace keeps two different words that share a lemma', async () => {
+    const source = await signUp('duplicate-source')
+    const category = await createCategory(source, 'Travel', 'teal')
+    const section = await createSection(source, category.id, 'At the station')
+    await createWord(source, sampleWord('Bank', { notes: 'a bench' }), [section.id])
+    await createWord(source, sampleWord('Bank', { notes: 'a financial bank' }), [section.id])
+    const backup = await backupOf(source)
+    expect(backup.words).toHaveLength(2)
+
+    const target = await signUp('duplicate-target')
+    const counts = await json<Counts>(
+      await post('/api/backup', { backup, mode: 'replace' }, { cookie: target }),
+    )
+    expect(counts).toMatchObject({ words: 2, skipped: 0 })
+    expect((await backupOf(target)).words.map((word) => word.lemma)).toEqual(['Bank', 'Bank'])
+  })
 })

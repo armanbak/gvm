@@ -47,7 +47,9 @@ export function EditEntryDialog({ entry, onOpenChange, onSave }: EditEntryDialog
     setErrors(found)
     setAttempted(true)
     if (Object.keys(found).length > 0) return
-    onSave(wordToEntry(draft))
+    // Keep the file identity when the entry has one, so editing a word does
+    // not detach its placements or make two same-lemma rows collide.
+    onSave(wordToEntry({ ...draft, ...(entry?.id ? { id: entry.id } : {}) }))
     onOpenChange(false)
   }
 

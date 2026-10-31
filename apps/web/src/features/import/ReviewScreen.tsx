@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import * as Dialog from '@radix-ui/react-dialog'
 import { CheckCircle, WarningCircle } from '@phosphor-icons/react'
 import type { CommitResult, ImportChoice, ExportEntry, ImportInput, ImportPlacement, ImportTarget } from '@wortschatz/shared'
-import { entryKey, exportEntrySchema } from '@wortschatz/shared'
+import { entryFileKey, exportEntrySchema } from '@wortschatz/shared'
 import { isMissingSectionError, messageFor } from '../account/apiError'
 import { useImportCommitMutation, useListExistingWordsQuery } from '../api/apiSlice'
 import { EditEntryDialog } from './EditEntryDialog'
@@ -210,7 +210,9 @@ export function ReviewScreen({ input, target, onImported, onReset }: ReviewScree
             onChoice={(choice: ImportChoice) => setRows(setChoice(rows, row.key, choice))}
             onEntry={(entry: ExportEntry) => {
               setRows(refreshEntry(rows, row.key, entry, existingWords))
-              setPlacements((prev) => movePlacements(prev, row.key, entryKey(entry)))
+              setPlacements((prev) =>
+                movePlacements(prev, entryFileKey(row.entry), entryFileKey(entry)),
+              )
             }}
             onEdit={() => setEditKey(row.key)}
           />
@@ -248,7 +250,11 @@ export function ReviewScreen({ input, target, onImported, onReset }: ReviewScree
         onSave={(entry) => {
           if (editKey) {
             setRows(refreshEntry(rows, editKey, entry, existingWords))
-            setPlacements((prev) => movePlacements(prev, editKey, entryKey(entry)))
+            if (editing) {
+              setPlacements((prev) =>
+                movePlacements(prev, entryFileKey(editing), entryFileKey(entry)),
+              )
+            }
           }
           setEditKey(null)
         }}

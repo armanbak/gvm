@@ -9,7 +9,7 @@ import { aiWordSchemaFor, type AiWord } from './ai'
 import { nullableText } from './schemas'
 import {
   EXPORT_FORMAT,
-  entryKey,
+  entryFileKey,
   exportEntrySchema,
   exportWrapperSchema,
   type ExportEntry,
@@ -85,7 +85,7 @@ const pastedListSchema = z.object({ words: z.array(z.unknown()) })
 
 export interface ImportInput {
   entries: ExportEntry[]
-  /** Where each word was filed, keyed by `entryKey`. Empty for a bare answer. */
+  /** Where each word was filed, keyed by `entryFileKey`. Empty for a bare answer. */
   placements: Record<string, ImportPlacement[]>
   /** Present only when the pasted text was a full export file. */
   wrapper?: ExportWrapper
@@ -196,7 +196,7 @@ export function flattenWrapper(wrapper: ExportWrapper): {
   const placements: Record<string, ImportPlacement[]> = {}
   const push = (entry: ExportEntry, placement?: ImportPlacement) => {
     entries.push(entry)
-    const key = entryKey(entry)
+    const key = entryFileKey(entry)
     if (!placement) {
       placements[key] ??= []
       return
@@ -215,8 +215,9 @@ export function flattenWrapper(wrapper: ExportWrapper): {
 }
 
 /**
- * One word per key: the first copy wins the content, every place it was filed
- * is kept, which is what makes a multi-section export restore as one word.
+ * One word per file key: the first copy wins the content, every place it was
+ * filed is kept, which is what makes a multi-section export restore as one
+ * word without folding two different words that share a lemma into one.
  */
 export function mergeEntries(
   entries: ExportEntry[],
@@ -226,7 +227,7 @@ export function mergeEntries(
   const seen = new Set<string>()
   const out: Record<string, ImportPlacement[]> = {}
   for (const entry of entries) {
-    const key = entryKey(entry)
+    const key = entryFileKey(entry)
     const incoming = placements[key] ?? []
     if (seen.has(key)) {
       out[key] = dedupePlacements([...(out[key] ?? []), ...incoming])

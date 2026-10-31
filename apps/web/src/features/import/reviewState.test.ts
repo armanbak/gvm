@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { entryKey } from '@wortschatz/shared'
+import { entryFileKey, entryKey } from '@wortschatz/shared'
 import { aiEntry } from '../../test/words'
 import {
   buildRows,
@@ -10,6 +10,7 @@ import {
   movePlacements,
   refreshEntry,
   setChoiceForExisting,
+  toItems,
   type ReviewRow,
 } from './reviewState'
 
@@ -31,6 +32,16 @@ function verbEntry() {
 }
 
 describe('reviewState duplicates', () => {
+  it('gives two words that share a lemma their own row', () => {
+    const rows = buildRows(
+      [aiEntry(), aiEntry({ notes: 'another sense' })],
+      [{ key: entryKey(aiEntry()), id: 'w1' }],
+    )
+    expect(rows).toHaveLength(2)
+    expect(rows[0]?.key).not.toBe(rows[1]?.key)
+    expect(existingCount(rows)).toBe(2)
+  })
+
   it('starts duplicates on skip and counts them', () => {
     const rows = buildRows(
       [aiEntry(), aiEntry({ lemma: 'Haus', details: { article: 'das', plural: 'Häuser' } })],
@@ -76,15 +87,26 @@ describe('mergeReviewRows', () => {
     expect(merged[0]).toMatchObject({ selected: false })
     expect(merged[1]?.entry.lemma).toBe('Baum')
   })
+
+  it('appends a second sense even when the first shares its lemma', () => {
+    const first = aiEntry()
+    const second = aiEntry({ notes: 'another sense' })
+    const prev = buildRows([first], [])
+    const merged = mergeReviewRows(prev, [first, second], [])
+    expect(merged).toHaveLength(2)
+    expect(merged[1]?.entry.notes).toBe('another sense')
+  })
 })
 
 describe('refreshEntry', () => {
-  it('re-derives the row key when a regenerate changes the lemma', () => {
+  it('keeps the row key stable when a regenerate changes the lemma', () => {
     const rows = buildRows([aiEntry()], [])
     const oldKey = rows[0]!.key
     const next = refreshEntry(rows, oldKey, aiEntry({ lemma: 'Baum' }), [])
     expect(next[0]?.entry.lemma).toBe('Baum')
-    expect(next[0]?.key).toBe(entryKey(aiEntry({ lemma: 'Baum' })))
+    // The row is remounted by key while the reader types; file identity moves
+    // separately, through movePlacements.
+    expect(next[0]?.key).toBe(oldKey)
     expect(next[0]?.choice).toBe('add')
   })
 
@@ -117,9 +139,11 @@ describe('refreshEntry', () => {
 })
 
 describe('placements', () => {
-  it('movePlacements carries folders to the new key', () => {
-    const from = entryKey(aiEntry())
-    const to = entryKey(aiEntry({ lemma: 'Baum' }))
+  it('movePlacements carries folders to the new file key', () => {
+    const fromEntry = aiEntry()
+    const toEntry = aiEntry({ lemma: 'Baum' })
+    const from = entryFileKey(fromEntry)
+    const to = entryFileKey(toEntry)
     const prev = { [from]: [{ category: 'Travel', color: 'teal', section: 'Station' }] } as Record<
       string,
       { category: string; color: 'teal'; section: string }[]
@@ -130,7 +154,7 @@ describe('placements', () => {
   })
 
   it('mergePlacements folds new file folders into the working copy', () => {
-    const key = entryKey(aiEntry())
+    const key = entryFileKey(aiEntry())
     const prev = { [key]: [{ category: 'Travel', color: 'teal', section: 'Station' }] } as Record<
       string,
       { category: string; color: 'teal'; section: string }[]
@@ -139,5 +163,20 @@ describe('placements', () => {
       [key]: [{ category: 'Travel', color: 'teal', section: 'Station' }],
     })
     expect(next[key]).toHaveLength(1)
+  })
+
+  it('keeps placements attached when an edit changes the lemma', () => {
+    const entry = aiEntry()
+    const edited = aiEntry({ lemma: 'Baum' })
+    const placement = { category: 'Travel', color: 'teal' as const, section: 'Station' }
+    const rows = buildRows([entry], [])
+    const placements = { [entryFileKey(entry)]: [placement] }
+
+    const nextRows = refreshEntry(rows, rows[0]!.key, edited, [])
+    const nextPlacements = movePlacements(placements, entryFileKey(entry), entryFileKey(edited))
+
+    expect(toItems(nextRows, nextPlacements)).toMatchObject([
+      { entry: { lemma: 'Baum' }, placements: [placement] },
+    ])
   })
 })

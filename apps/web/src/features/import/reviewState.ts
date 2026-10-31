@@ -1,5 +1,6 @@
 import {
   dedupePlacements,
+  entryFileKey,
   entryKey,
   type ExportEntry,
   type ImportChoice,
@@ -21,12 +22,22 @@ export interface ExistingKey {
   id: string
 }
 
+/**
+ * The row's own identity, separate from its duplicate key and its file key.
+ * An exported id is stable across edits; without one the position in the list
+ * keeps two same-lemma rows apart without remounting a row as the reader types.
+ */
+function rowKey(entry: ExportEntry, index: number): string {
+  return entry.id ? `id:${entry.id}` : `${entryKey(entry)}#${index}`
+}
+
 /** Everything starts checked; a word the library already has starts on Skip. */
 export function buildRows(entries: ExportEntry[], existing: ExistingKey[]): ReviewRow[] {
   const known = new Map(existing.map((row) => [row.key, row.id]))
-  return entries.map((entry) => {
-    const key = entryKey(entry)
-    const existingId = known.get(key)
+  return entries.map((entry, index) => {
+    // Two different words may share a lemma, and both need their own row.
+    const key = rowKey(entry, index)
+    const existingId = known.get(entryKey(entry))
     return {
       key,
       entry,
@@ -49,15 +60,18 @@ export function mergeReviewRows(
   existing: ExistingKey[],
 ): ReviewRow[] {
   const known = new Map(existing.map((row) => [row.key, row.id]))
-  const seen = new Set(prev.map((row) => row.key))
+  const seen = new Set(prev.map((row) => entryFileKey(row.entry)))
   const out = [...prev]
   for (const entry of entries) {
-    const key = entryKey(entry)
-    if (seen.has(key)) continue
-    seen.add(key)
-    const existingId = known.get(key)
+    // Retry means "fetch the words that did not come back", so an entry the
+    // list already shows is skipped rather than appended twice. File identity,
+    // not lemma identity: two senses may share a lemma and both still be new.
+    const fileKey = entryFileKey(entry)
+    if (seen.has(fileKey)) continue
+    seen.add(fileKey)
+    const existingId = known.get(entryKey(entry))
     out.push({
-      key,
+      key: rowKey(entry, out.length),
       entry,
       selected: true,
       choice: existingId ? 'skip' : 'add',
@@ -68,9 +82,9 @@ export function mergeReviewRows(
 }
 
 /**
- * Applies a regenerated/proof-read entry to one row and re-derives its key and
- * duplicate status. The row keeps its checkbox; the duplicate choice is kept
- * only when it still points at the same library word. A re-collision with a
+ * Applies a regenerated/proof-read entry to one row and re-checks its duplicate
+ * status. The row keeps its own key, checkbox and focus; the duplicate choice is
+ * kept only when it still points at the same library word. A re-collision with a
  * *different* library word resets to `skip` so a stale `replace` can never
  * hit the wrong word — the user re-chooses explicitly.
  */
@@ -83,8 +97,7 @@ export function refreshEntry(
   const known = new Map(existing.map((row) => [row.key, row.id]))
   return rows.map((row) => {
     if (row.key !== oldKey) return row
-    const key = entryKey(entry)
-    const existingId = known.get(key)
+    const existingId = known.get(entryKey(entry))
     // Same library word: keep the user's choice. New or different duplicate:
     // park on `skip` so a stale `replace` can never hit the wrong word.
     const choice: ImportChoice = !existingId
@@ -96,7 +109,6 @@ export function refreshEntry(
         : 'skip'
     return {
       ...row,
-      key,
       entry,
       choice,
       ...(existingId ? { existingId } : { existingId: undefined }),
@@ -241,6 +253,6 @@ export function toItems(
     entry: row.entry,
     choice: row.choice,
     ...(row.existingId ? { existingId: row.existingId } : {}),
-    placements: placements[row.key],
+    placements: placements[entryFileKey(row.entry)],
   }))
 }

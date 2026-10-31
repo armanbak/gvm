@@ -77,6 +77,7 @@ export function ReviewRowItem({ row, onSelected, onChoice, onEntry, onEdit }: Re
       }
       onEntry({
         ...first,
+        ...(row.entry.id ? { id: row.entry.id } : {}),
         isImportant: row.entry.isImportant,
         knownStatus: row.entry.knownStatus,
         notes: row.entry.notes,

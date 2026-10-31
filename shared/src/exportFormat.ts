@@ -22,6 +22,13 @@ export const EXPORT_VERSION = 1
  * review lists and commits exactly like fully specified ones.
  */
 export const exportEntrySchema = aiWordSchemaFlexible.extend({
+  /**
+   * The stored word this entry came from, written by the exporter only. It is
+   * what lets a restore tell two words with the same lemma apart while still
+   * folding the copies a multi-section word has in the file. Older files do not
+   * have it, so readers fall back to the entry's content.
+   */
+  id: idSchema.optional(),
   isImportant: z.boolean(),
   knownStatus: z.enum(KNOWN_STATUSES),
   notes: nullableText(2000).optional(),
@@ -55,14 +62,15 @@ export type ExportWrapper = z.infer<typeof exportWrapperSchema>
 
 /** Every word in a file, wherever it happens to sit in the folder tree. */
 export function countWrapperWords(wrapper: ExportWrapper): number {
-  return (
-    wrapper.words.length +
-    wrapper.categories.reduce(
-      (total, category) =>
-        total + category.sections.reduce((inner, section) => inner + section.words.length, 0),
-      0,
-    )
-  )
+  const seen = new Set<string>()
+  const add = (entry: ExportEntry) => seen.add(entryFileKey(entry))
+  for (const entry of wrapper.words) add(entry)
+  for (const category of wrapper.categories) {
+    for (const section of category.sections) {
+      for (const entry of section.words) add(entry)
+    }
+  }
+  return seen.size
 }
 
 /* ------------------------------- queries ------------------------------- */
@@ -196,6 +204,29 @@ export function wordKey(word: { type: string; lemma: string; details: unknown })
   return entryKey(word)
 }
 
+/** JSON with object keys sorted, so equal entries stringify identically. */
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`
+  if (typeof value === 'object' && value !== null) {
+    const record = value as Record<string, unknown>
+    return `{${Object.keys(record)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${stableJson(record[key])}`)
+      .join(',')}}`
+  }
+  return JSON.stringify(value) ?? 'null'
+}
+
+/**
+ * Identity of one word inside an import file. The exporter's stored id keeps
+ * two words with the same lemma/type apart; a file without ids falls back to the
+ * entry's own content. Copies of one multi-section word are identical, so they
+ * share this key and still restore as one word.
+ */
+export function entryFileKey(entry: ExportEntry): string {
+  return entry.id ? `id:${entry.id}` : `entry:${stableJson(entry)}`
+}
+
 /* -------------------------- word <-> export entry ----------------------- */
 
 const emptyDetails = (): AiDetails => aiDetailsSchema.parse({})
@@ -207,8 +238,9 @@ function toAiDetails(word: Word): AiDetails {
 }
 
 /** One stored word in the export/AI shape. Round-trips through `entryToWord`. */
-export function wordToEntry(word: Word): ExportEntry {
+export function wordToEntry(word: Word & { id?: string }): ExportEntry {
   return exportEntrySchema.parse({
+    ...(word.id ? { id: word.id } : {}),
     lemma: word.lemma,
     type: word.type,
     cefrLevel: word.cefrLevel,
@@ -238,7 +270,7 @@ export function wordToEntry(word: Word): ExportEntry {
 
 /** An export/AI entry back into a word the editor and the API understand. */
 export function entryToWord(entry: ExportEntry): Word {
-  const { isImportant, knownStatus, notes, ...ai } = entry
+  const { id: _id, isImportant, knownStatus, notes, ...ai } = entry
   return wordSchema.parse({
     ...aiWordToWord(ai),
     isImportant,
