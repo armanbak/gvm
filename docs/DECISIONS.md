@@ -499,15 +499,32 @@ brief was ambiguous, the simplest sensible option was taken and recorded here.
   simply leaves preset mode without losing the choices already made.
 - **Appearance lives in one CSS attribute contract.** `useAppearance` writes
   `data-theme`, `data-theme-pack`, `data-accent`, `data-density`,
-  `data-corners`, `data-font-scale`, `data-font`, `data-bg-style`,
-  `data-card-style` and `data-motion` on `<html>`; `tokens.css` and
-  `components.css` do the rest. Components never branch on settings, which
-  keeps pages cheap to render and makes every page themeable at once.
+  `data-corners`, `data-font-scale`, `data-font`, `data-content-font`,
+  `data-font-weight`, `data-content-weight`, `data-text-size`,
+  `data-bg-style`, `data-card-style` and `data-motion` on `<html>`;
+  `tokens.css` and `components.css` do the rest. Components never branch on
+  settings, which keeps pages cheap to render and makes every page themeable
+  at once.
+- **The interface and the learning content have separate voices.** `fontFamily`
+  and `fontWeight` drive chrome; `contentFontFamily` and `contentFontWeight`
+  drive cards, reader text and other study surfaces. A serif learning face
+  therefore never leaks into settings, dialogs or navigation, which keep
+  `data-surface="ui"` typography even inside a `.card`.
 - **Typefaces are self-hosted variable fonts switched by one attribute.**
-  Inter, Manrope, Space Grotesk and DM Sans ship with the bundle, so choosing a
-  typeface is a single `data-font` change with no network request, no flash of
-  fallback text and no dependency on a font CDN. `system` opts back into the
-  platform UI font.
+  Inter, Manrope, Space Grotesk, DM Sans, Figtree, Outfit, Plus Jakarta Sans,
+  Nunito, Lora and Source Serif 4 ship with the bundle, so choosing a typeface
+  is a single `data-font` or `data-content-font` change with no network
+  request, no flash of fallback text and no dependency on a font CDN. `system`
+  opts back into the platform UI font.
+- **Text size and layout scale are independent.** `textSize` multiplies the
+  `--text-*` tokens only, so type grows without stretching controls, while
+  `fontScale` scales spacing and chrome. That lets a dense desktop layout use
+  larger reading type without turning the whole interface into a tablet.
+- **Backgrounds are animated by CSS, not by React.** Grid and dots pan their
+  background position, sunset and aurora drift and rotate their gradient
+  layers, and each treatment lives on a single fixed `body::before` sheet. The
+  page itself stays still, so scrolling costs nothing and every background is
+  visible behind translucent cards.
 - **A custom accent is a hex, and its shades are derived.** `--accent-soft`
   and `--accent-strong` are mixed from the picked colour with `color-mix`, and
   the hook chooses white or near-black text with a luminance check, so a pale

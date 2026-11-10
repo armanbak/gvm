@@ -163,7 +163,7 @@ export default function SettingsPage() {
   const [exportFormat, setExportFormat] = useState<ExportFormat | null>(null)
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="mx-auto max-w-3xl" data-surface="ui">
       <PageHeader title="Settings" description="Appearance, AI and your data." />
 
       <div className="space-y-3">

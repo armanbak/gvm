@@ -38,11 +38,40 @@ export const FONT_SCALES = ['small', 'default', 'large', 'xlarge'] as const
 export type FontScale = (typeof FONT_SCALES)[number]
 
 /** Self-hosted interface typefaces. `system` uses the platform UI font. */
-export const UI_FONTS = ['inter', 'manrope', 'space-grotesk', 'dm-sans', 'system'] as const
+export const UI_FONTS = [
+  'inter',
+  'manrope',
+  'space-grotesk',
+  'dm-sans',
+  'figtree',
+  'outfit',
+  'plus-jakarta',
+  'nunito',
+  'lora',
+  'source-serif',
+  'system',
+] as const
 export type UiFont = (typeof UI_FONTS)[number]
 
-/** What sits behind the content: a flat colour, a soft aura, a mesh or paper grain. */
-export const BACKGROUND_STYLES = ['plain', 'aura', 'mesh', 'paper'] as const
+/** Text weight choices, mapped to CSS font-weight numbers by the theme. */
+export const FONT_WEIGHTS = ['light', 'regular', 'medium', 'semibold', 'bold'] as const
+export type FontWeightChoice = (typeof FONT_WEIGHTS)[number]
+
+/** Text size, independent of the layout scale. */
+export const TEXT_SIZES = ['small', 'default', 'large', 'xlarge'] as const
+export type TextSize = (typeof TEXT_SIZES)[number]
+
+/** What sits behind the content: a flat colour, glow, texture or pattern. */
+export const BACKGROUND_STYLES = [
+  'plain',
+  'aura',
+  'mesh',
+  'paper',
+  'grid',
+  'dots',
+  'sunset',
+  'aurora',
+] as const
 export type BackgroundStyle = (typeof BACKGROUND_STYLES)[number]
 
 /** Surface treatment for cards: flat, elevated or frosted glass. */
@@ -107,6 +136,14 @@ export interface Settings {
   fontScale: FontScale
   /** Interface typeface. */
   fontFamily: UiFont
+  /** Typeface used by learning cards and other content surfaces. */
+  contentFontFamily: UiFont
+  /** Base weight of interface text. */
+  fontWeight: FontWeightChoice
+  /** Base weight of learning content. */
+  contentFontWeight: FontWeightChoice
+  /** Text size, independent of the layout scale. */
+  textSize: TextSize
   /** Background treatment behind the content. */
   background: BackgroundStyle
   /** Card surface treatment. */
@@ -183,6 +220,10 @@ export const DEFAULT_SETTINGS: Settings = {
   corners: 'soft',
   fontScale: 'default',
   fontFamily: 'inter',
+  contentFontFamily: 'manrope',
+  fontWeight: 'regular',
+  contentFontWeight: 'medium',
+  textSize: 'default',
   background: 'aura',
   cardStyle: 'elevated',
   motion: 'full',
@@ -239,6 +280,18 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
   merged.corners = pick(CORNER_STYLES, raw.corners, DEFAULT_SETTINGS.corners)
   merged.fontScale = pick(FONT_SCALES, raw.fontScale, DEFAULT_SETTINGS.fontScale)
   merged.fontFamily = pick(UI_FONTS, raw.fontFamily, DEFAULT_SETTINGS.fontFamily)
+  merged.contentFontFamily = pick(
+    UI_FONTS,
+    raw.contentFontFamily,
+    DEFAULT_SETTINGS.contentFontFamily,
+  )
+  merged.fontWeight = pick(FONT_WEIGHTS, raw.fontWeight, DEFAULT_SETTINGS.fontWeight)
+  merged.contentFontWeight = pick(
+    FONT_WEIGHTS,
+    raw.contentFontWeight,
+    DEFAULT_SETTINGS.contentFontWeight,
+  )
+  merged.textSize = pick(TEXT_SIZES, raw.textSize, DEFAULT_SETTINGS.textSize)
   merged.background = pick(BACKGROUND_STYLES, raw.background, DEFAULT_SETTINGS.background)
   merged.cardStyle = pick(CARD_STYLES, raw.cardStyle, DEFAULT_SETTINGS.cardStyle)
   merged.motion = pick(MOTION_CHOICES, raw.motion, DEFAULT_SETTINGS.motion)

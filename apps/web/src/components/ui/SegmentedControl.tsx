@@ -32,7 +32,7 @@ export function SegmentedControl<T extends string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className="inline-flex max-w-full flex-wrap gap-1 rounded-control border border-border bg-surface-2/80 p-1 shadow-[inset_0_1px_2px_rgba(20,22,30,0.04)]"
+      className="inline-flex max-w-full flex-wrap gap-1 rounded-full border border-border/80 bg-surface-2/70 p-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]"
     >
       {options.map((option) => {
         const active = option.value === value
@@ -45,18 +45,18 @@ export function SegmentedControl<T extends string>({
             data-testid={`${group}-${option.value}`}
             onClick={() => onChange(option.value)}
             className={[
-              'relative min-h-9 min-w-max flex-1 whitespace-nowrap rounded-[9px] px-3 text-sm font-semibold transition-colors',
-              active ? 'text-accent-strong' : 'text-muted hover:text-text',
+              'relative isolate min-h-9 min-w-max flex-1 whitespace-nowrap rounded-full px-2.5 text-sm font-semibold transition-colors duration-200 sm:px-3.5',
+              active ? 'text-on-accent' : 'text-muted hover:text-text',
             ].join(' ')}
           >
             {active && (
               <motion.span
                 layoutId={`${group}-highlight`}
-                className="absolute inset-0 -z-10 rounded-[9px] border border-accent/15 bg-surface shadow-card"
+                className="absolute inset-0 rounded-full bg-accent shadow-[0_6px_16px_-10px_var(--accent-glow),inset_0_1px_0_rgba(255,255,255,0.22)]"
                 transition={{ type: 'spring', stiffness: 480, damping: 38 }}
               />
             )}
-            {option.label}
+            <span className="relative z-10">{option.label}</span>
           </button>
         )
       })}

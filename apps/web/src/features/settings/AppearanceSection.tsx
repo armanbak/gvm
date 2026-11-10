@@ -11,6 +11,7 @@ import {
   Sun,
   Swatches,
   TextAa,
+  TextT,
   Desktop,
 } from '@phosphor-icons/react'
 import type {
@@ -19,8 +20,10 @@ import type {
   CardStyle,
   CornerStyle,
   FontScale,
+  FontWeightChoice,
   HighlightColor,
   MotionChoice,
+  TextSize,
   ThemeChoice,
   ThemePack,
   UiDensity,
@@ -35,15 +38,19 @@ import {
   setAccent,
   setBackground,
   setCardStyle,
+  setContentFontFamily,
+  setContentFontWeight,
   setCorners,
   setCustomAccent,
   setDensity,
   setFabLocked,
   setFontScale,
   setFontFamily,
+  setFontWeight,
   setHighlightColor,
   setMotion,
   setShowPersian,
+  setTextSize,
   setTheme,
 } from './settingsSlice'
 
@@ -189,10 +196,14 @@ const BACKGROUNDS: { value: BackgroundStyle; label: string; hint: string; classN
   {
     value: 'paper',
     label: 'Paper',
-    hint: 'Fine grain',
+    hint: 'Fine dot grain',
     className:
       'bg-bg bg-[radial-gradient(var(--border-strong)_0.6px,transparent_0.6px)] bg-[length:8px_8px]',
   },
+  { value: 'grid', label: 'Grid', hint: 'Blueprint lines', className: 'bg-preview-grid' },
+  { value: 'dots', label: 'Dots', hint: 'Bold halftone', className: 'bg-preview-dots' },
+  { value: 'sunset', label: 'Sunset', hint: 'Warm horizon', className: 'bg-preview-sunset' },
+  { value: 'aurora', label: 'Aurora', hint: 'Drifting colour', className: 'bg-preview-aurora' },
 ]
 
 const DENSITIES: { value: UiDensity; label: string }[] = [
@@ -223,7 +234,35 @@ const FONTS: { value: UiFont; label: string; stack: string }[] = [
     stack: "'Space Grotesk Variable', ui-sans-serif, sans-serif",
   },
   { value: 'dm-sans', label: 'DM Sans', stack: "'DM Sans Variable', ui-sans-serif, sans-serif" },
+  { value: 'figtree', label: 'Figtree', stack: "'Figtree Variable', ui-sans-serif, sans-serif" },
+  { value: 'outfit', label: 'Outfit', stack: "'Outfit Variable', ui-sans-serif, sans-serif" },
+  {
+    value: 'plus-jakarta',
+    label: 'Plus Jakarta',
+    stack: "'Plus Jakarta Sans Variable', ui-sans-serif, sans-serif",
+  },
+  { value: 'nunito', label: 'Nunito', stack: "'Nunito Variable', ui-sans-serif, sans-serif" },
+  { value: 'lora', label: 'Lora', stack: "'Lora Variable', ui-serif, serif" },
+  {
+    value: 'source-serif',
+    label: 'Source Serif',
+    stack: "'Source Serif 4 Variable', ui-serif, serif",
+  },
   { value: 'system', label: 'System', stack: 'system-ui, sans-serif' },
+]
+
+const WEIGHTS: { value: FontWeightChoice; label: string }[] = [
+  { value: 'light', label: 'Light' },
+  { value: 'regular', label: 'Regular' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'semibold', label: 'Semi' },
+]
+
+const TEXT_SIZES: { value: TextSize; label: string }[] = [
+  { value: 'small', label: 'Small' },
+  { value: 'default', label: 'Default' },
+  { value: 'large', label: 'Large' },
+  { value: 'xlarge', label: 'XL' },
 ]
 
 const CARD_STYLES: { value: CardStyle; label: string }[] = [
@@ -264,6 +303,57 @@ function SectionHead({
         <p className="text-md font-semibold leading-tight">{title}</p>
         <p className="mt-0.5 text-sm text-muted">{hint}</p>
       </div>
+    </div>
+  )
+}
+
+function FontPicker({
+  label,
+  value,
+  onChange,
+}: {
+  label: string
+  value: UiFont
+  onChange: (font: UiFont) => void
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className="grid grid-cols-3 gap-1.5">
+      {FONTS.map((font) => {
+        const active = value === font.value
+        return (
+          <button
+            key={font.value}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            aria-label={font.label}
+            title={font.label}
+            onClick={() => onChange(font.value)}
+            className={[
+              'min-w-0 rounded-control border px-2 py-1.5 text-left transition-all',
+              active
+                ? 'border-accent/40 bg-accent-soft/60 shadow-[0_0_0_3px_var(--accent-glow)]'
+                : 'border-border bg-surface hover:-translate-y-0.5 hover:border-border-strong hover:shadow-card',
+            ].join(' ')}
+          >
+            <span className="flex items-start justify-between gap-1">
+              <span
+                className="text-[21px] font-semibold leading-none tracking-tight"
+                style={{ fontFamily: font.stack }}
+              >
+                Aa
+              </span>
+              {active && <Check size={11} weight="bold" className="shrink-0 text-accent-strong" />}
+            </span>
+            <span
+              className="mt-1 block truncate text-[11px] font-semibold text-muted"
+              style={{ fontFamily: font.stack }}
+            >
+              {font.label}
+            </span>
+          </button>
+        )
+      })}
     </div>
   )
 }
@@ -311,6 +401,10 @@ export function AppearanceSection() {
             dispatch(setDensity(DEFAULT_SETTINGS.density))
             dispatch(setFontScale(DEFAULT_SETTINGS.fontScale))
             dispatch(setFontFamily(DEFAULT_SETTINGS.fontFamily))
+            dispatch(setContentFontFamily(DEFAULT_SETTINGS.contentFontFamily))
+            dispatch(setFontWeight(DEFAULT_SETTINGS.fontWeight))
+            dispatch(setContentFontWeight(DEFAULT_SETTINGS.contentFontWeight))
+            dispatch(setTextSize(DEFAULT_SETTINGS.textSize))
             dispatch(setMotion(DEFAULT_SETTINGS.motion))
           }}
         >
@@ -551,13 +645,13 @@ export function AppearanceSection() {
         </div>
 
         <div>
-          <SectionHead icon={TextAa} title="Interface scale" hint="Scale text and spacing together." />
+          <SectionHead icon={TextT} title="Text size" hint="Scale type without changing spacing." />
           <SegmentedControl
-            name="font-scale"
-            label="Interface scale"
-            options={SCALES}
-            value={settings.fontScale}
-            onChange={(value) => dispatch(setFontScale(value))}
+            name="text-size"
+            label="Text size"
+            options={TEXT_SIZES}
+            value={settings.textSize}
+            onChange={(value) => dispatch(setTextSize(value))}
           />
         </div>
       </div>
@@ -566,49 +660,53 @@ export function AppearanceSection() {
 
       <SectionHead
         icon={TextAa}
-        title="Typeface"
-        hint="Pick the voice of the interface. Each face is self-hosted and loads instantly."
+        title="Typography"
+        hint="Give the interface and your learning content their own voices."
       />
-      <div
-        role="radiogroup"
-        aria-label="Interface typeface"
-        className="grid grid-cols-2 gap-2 sm:grid-cols-3"
-      >
-        {FONTS.map((font) => {
-          const active = settings.fontFamily === font.value
-          return (
-            <button
-              key={font.value}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              aria-label={font.label}
-              onClick={() => dispatch(setFontFamily(font.value))}
-              className={[
-                'group rounded-control border p-2.5 text-left transition-all',
-                active
-                  ? 'border-accent/40 bg-accent-soft/50 shadow-[0_0_0_3px_var(--accent-glow)]'
-                  : 'border-border bg-surface hover:-translate-y-0.5 hover:border-border-strong hover:shadow-card',
-              ].join(' ')}
-            >
-              <span className="flex items-start justify-between gap-2">
-                <span
-                  className="text-[26px] font-semibold leading-none tracking-tight"
-                  style={{ fontFamily: font.stack }}
-                >
-                  Aa
-                </span>
-                {active && <Check size={13} weight="bold" className="text-accent-strong" />}
-              </span>
-              <span
-                className="mt-2 block truncate text-xs font-semibold text-muted group-hover:text-text"
-                style={{ fontFamily: font.stack }}
-              >
-                {font.label}
-              </span>
-            </button>
-          )
-        })}
+      <div className="grid gap-5 md:grid-cols-2">
+        <div>
+          <p className="muted-label mb-2">Interface font</p>
+          <FontPicker
+            label="Interface font"
+            value={settings.fontFamily}
+            onChange={(font) => dispatch(setFontFamily(font))}
+          />
+          <p className="muted-label mb-2 mt-3">Interface weight</p>
+          <SegmentedControl
+            name="interface-weight"
+            label="Interface weight"
+            options={WEIGHTS}
+            value={settings.fontWeight}
+            onChange={(value) => dispatch(setFontWeight(value))}
+          />
+        </div>
+        <div>
+          <p className="muted-label mb-2">Learning font</p>
+          <FontPicker
+            label="Learning font"
+            value={settings.contentFontFamily}
+            onChange={(font) => dispatch(setContentFontFamily(font))}
+          />
+          <p className="muted-label mb-2 mt-3">Learning weight</p>
+          <SegmentedControl
+            name="learning-weight"
+            label="Learning weight"
+            options={WEIGHTS}
+            value={settings.contentFontWeight}
+            onChange={(value) => dispatch(setContentFontWeight(value))}
+          />
+        </div>
+      </div>
+
+      <div className="mt-5">
+        <SectionHead icon={GridFour} title="Layout scale" hint="Scale spacing and chrome together." />
+        <SegmentedControl
+          name="font-scale"
+          label="Layout scale"
+          options={SCALES}
+          value={settings.fontScale}
+          onChange={(value) => dispatch(setFontScale(value))}
+        />
       </div>
 
       <div className="my-4 h-px bg-border" />

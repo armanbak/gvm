@@ -561,7 +561,7 @@ export function BookReaderPage({ bookKey, chapterIndex, onNavigate, onBack }: Bo
                 fontFamily:
                   prefs.fontFamily === 'serif'
                     ? 'Georgia, "Times New Roman", serif'
-                    : 'var(--font-sans)',
+                    : 'var(--font-content)',
                 fontSize: `${prefs.fontSize}px`,
                 lineHeight: prefs.lineHeight,
                 textAlign: prefs.justify ? 'justify' : 'left',

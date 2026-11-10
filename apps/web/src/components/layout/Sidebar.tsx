@@ -52,12 +52,12 @@ export function Sidebar() {
                           ? { duration: 0 }
                           : { type: 'spring', stiffness: 420, damping: 34, mass: 0.7 }
                       }
-                    >
-                      <span className="nav-item-marker" />
-                    </motion.span>
+                    />
                   )}
-                  <item.icon size={22} weight={isActive ? 'fill' : 'regular'} />
-                  <span className="hidden lg:inline">{item.label}</span>
+                  <span className="nav-item-icon">
+                    <item.icon size={20} weight={isActive ? 'fill' : 'regular'} />
+                  </span>
+                  <span className="nav-item-label hidden lg:inline">{item.label}</span>
                 </>
               )}
             </NavLink>

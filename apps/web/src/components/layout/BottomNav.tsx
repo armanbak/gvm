@@ -42,16 +42,16 @@ export function BottomNav() {
                     {isActive && (
                       <motion.span
                         layoutId="bottom-nav-pill"
-                        className="absolute inset-x-1.5 inset-y-1 -z-10 overflow-hidden rounded-control border border-accent/15 bg-accent-soft/80"
+                        className="bottom-nav-pill"
                         transition={{ type: 'spring', stiffness: 420, damping: 34 }}
                       >
-                        <span className="absolute inset-x-3 -top-4 h-6 rounded-full bg-accent/25 blur-lg" />
+                        <span className="bottom-nav-glow" />
                       </motion.span>
                     )}
                     <item.icon
-                      size={24}
+                      size={23}
                       weight={isActive ? 'fill' : 'regular'}
-                      className="transition-transform duration-150 group-active:scale-90"
+                      className="bottom-nav-icon transition-transform duration-150 group-active:scale-90"
                     />
                   </>
                 )}

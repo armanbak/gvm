@@ -118,7 +118,8 @@ describe('SettingsPage', () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })
 
-    fireEvent.click(screen.getByRole('radio', { name: 'Manrope' }))
+    const fonts = screen.getByRole('radiogroup', { name: 'Interface font' })
+    fireEvent.click(within(fonts).getByRole('radio', { name: 'Manrope' }))
 
     await waitFor(async () => {
       const saves = (await mutations()).filter((call) => call.method === 'PUT')
@@ -126,6 +127,23 @@ describe('SettingsPage', () => {
     })
     const saves = (await mutations()).filter((call) => call.method === 'PUT')
     expect((saves[0]?.body as Settings).fontFamily).toBe('manrope')
+  })
+
+  it('keeps learning typography separate from the interface', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Settings' })
+
+    const learning = screen.getByRole('radiogroup', { name: 'Learning font' })
+    fireEvent.click(within(learning).getByRole('radio', { name: 'Lora' }))
+
+    await waitFor(async () => {
+      const saves = (await mutations()).filter((call) => call.method === 'PUT')
+      expect(saves.length).toBeGreaterThan(0)
+    })
+    const saves = (await mutations()).filter((call) => call.method === 'PUT')
+    const body = saves.at(-1)?.body as Settings
+    expect(body.contentFontFamily).toBe('lora')
+    expect(body.fontFamily).toBe('inter')
   })
 
   it('pushes the highlight color to the account', async () => {

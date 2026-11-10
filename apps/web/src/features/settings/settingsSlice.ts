@@ -9,6 +9,7 @@ import {
   type CornerStyle,
   type ExampleLength,
   type FontScale,
+  type FontWeightChoice,
   type HighlightColor,
   type LemmaForm,
   type MotionChoice,
@@ -18,6 +19,7 @@ import {
   type Settings,
   type SubtitleMode,
   type SubtitleTap,
+  type TextSize,
   type ThemeChoice,
   type ThemePack,
   type ThinkingLevel,
@@ -72,6 +74,18 @@ const settingsSlice = createSlice({
     },
     setFontFamily(state, action: PayloadAction<UiFont>) {
       state.fontFamily = action.payload
+    },
+    setContentFontFamily(state, action: PayloadAction<UiFont>) {
+      state.contentFontFamily = action.payload
+    },
+    setFontWeight(state, action: PayloadAction<FontWeightChoice>) {
+      state.fontWeight = action.payload
+    },
+    setContentFontWeight(state, action: PayloadAction<FontWeightChoice>) {
+      state.contentFontWeight = action.payload
+    },
+    setTextSize(state, action: PayloadAction<TextSize>) {
+      state.textSize = action.payload
     },
     setBackground(state, action: PayloadAction<BackgroundStyle>) {
       state.background = action.payload
@@ -198,6 +212,10 @@ export const {
   setCorners,
   setFontScale,
   setFontFamily,
+  setContentFontFamily,
+  setFontWeight,
+  setContentFontWeight,
+  setTextSize,
   setBackground,
   setCardStyle,
   setMotion,

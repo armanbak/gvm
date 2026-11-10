@@ -48,6 +48,11 @@
 
   --font-ui: 'Inter', ui-sans-serif, system-ui, sans-serif;
   --font-heading: var(--font-ui);
+  --font-content: 'Manrope Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-content-heading: var(--font-content);
+  --font-weight-ui: 400;
+  --font-weight-content: 500;
+  --text-scale: 1;
 
   --bg: #f5f2ec;
   --bg-deep: #eee9e0;
@@ -412,16 +417,133 @@
 
 :root[data-font='manrope'] {
   --font-ui: 'Manrope Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-ui);
 }
 :root[data-font='space-grotesk'] {
   --font-ui: 'Space Grotesk Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
-  --font-heading: 'Space Grotesk Variable', 'Inter', ui-sans-serif, sans-serif;
+  --font-heading: var(--font-ui);
 }
 :root[data-font='dm-sans'] {
   --font-ui: 'DM Sans Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-ui);
+}
+:root[data-font='figtree'] {
+  --font-ui: 'Figtree Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-ui);
+}
+:root[data-font='outfit'] {
+  --font-ui: 'Outfit Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-ui);
+}
+:root[data-font='plus-jakarta'] {
+  --font-ui: 'Plus Jakarta Sans Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-ui);
+}
+:root[data-font='nunito'] {
+  --font-ui: 'Nunito Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-ui);
+}
+:root[data-font='lora'] {
+  --font-ui: 'Lora Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-ui);
+}
+:root[data-font='source-serif'] {
+  --font-ui: 'Source Serif 4 Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-ui);
 }
 :root[data-font='system'] {
   --font-ui: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  --font-heading: var(--font-ui);
+}
+
+:root[data-content-font='inter'] {
+  --font-content: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-content-heading: var(--font-content);
+}
+:root[data-content-font='space-grotesk'] {
+  --font-content: 'Space Grotesk Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-content-heading: var(--font-content);
+}
+:root[data-content-font='dm-sans'] {
+  --font-content: 'DM Sans Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-content-heading: var(--font-content);
+}
+:root[data-content-font='figtree'] {
+  --font-content: 'Figtree Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-content-heading: var(--font-content);
+}
+:root[data-content-font='outfit'] {
+  --font-content: 'Outfit Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-content-heading: var(--font-content);
+}
+:root[data-content-font='plus-jakarta'] {
+  --font-content: 'Plus Jakarta Sans Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-content-heading: var(--font-content);
+}
+:root[data-content-font='nunito'] {
+  --font-content: 'Nunito Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-content-heading: var(--font-content);
+}
+:root[data-content-font='lora'] {
+  --font-content: 'Lora Variable', ui-serif, Georgia, serif;
+  --font-content-heading: var(--font-content);
+}
+:root[data-content-font='source-serif'] {
+  --font-content: 'Source Serif 4 Variable', ui-serif, Georgia, serif;
+  --font-content-heading: var(--font-content);
+}
+:root[data-content-font='system'] {
+  --font-content: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  --font-content-heading: var(--font-content);
+}
+
+/* ------------------------------------------------------------ text weight */
+
+:root[data-font-weight='light'] {
+  --font-weight-ui: 300;
+}
+:root[data-font-weight='regular'] {
+  --font-weight-ui: 400;
+}
+:root[data-font-weight='medium'] {
+  --font-weight-ui: 500;
+}
+:root[data-font-weight='semibold'] {
+  --font-weight-ui: 600;
+}
+:root[data-font-weight='bold'] {
+  --font-weight-ui: 700;
+}
+
+:root[data-content-weight='light'] {
+  --font-weight-content: 300;
+}
+:root[data-content-weight='regular'] {
+  --font-weight-content: 400;
+}
+:root[data-content-weight='medium'] {
+  --font-weight-content: 500;
+}
+:root[data-content-weight='semibold'] {
+  --font-weight-content: 600;
+}
+:root[data-content-weight='bold'] {
+  --font-weight-content: 700;
+}
+
+/* ------------------------------------------------------------------ text size */
+
+:root[data-text-size='small'] {
+  --text-scale: 0.92;
+}
+:root[data-text-size='default'] {
+  --text-scale: 1;
+}
+:root[data-text-size='large'] {
+  --text-scale: 1.08;
+}
+:root[data-text-size='xlarge'] {
+  --text-scale: 1.16;
 }
 
 /* --------------------------------------------------------------- surfaces */
