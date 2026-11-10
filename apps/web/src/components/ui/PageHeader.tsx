@@ -15,7 +15,7 @@ export function PageHeader({ title, description, actions, actionsFull }: PageHea
       <div className="min-w-0">
         <span
           aria-hidden="true"
-          className="mb-2.5 block h-1 w-9 rounded-full bg-accent"
+          className="page-accent mb-2.5 block h-1 w-10 rounded-full bg-gradient-to-r from-accent to-accent/20"
         />
         <h1 className="text-2xl font-bold tracking-[-0.03em]">{title}</h1>
         {description && <p className="mt-1 max-w-[60ch] text-base text-muted">{description}</p>}

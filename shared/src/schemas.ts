@@ -24,6 +24,7 @@ import {
   MOTION_CHOICES,
   THEME_PACKS,
   UI_DENSITIES,
+  UI_FONTS,
 } from './settings'
 
 /** Short opaque ids (ULIDs are 26 chars; we allow any stable string id). */
@@ -244,6 +245,7 @@ export const settingsSchema = z.object({
   density: z.enum(UI_DENSITIES).default('cozy'),
   corners: z.enum(CORNER_STYLES).default('soft'),
   fontScale: z.enum(FONT_SCALES).default('default'),
+  fontFamily: z.enum(UI_FONTS).default('inter'),
   background: z.enum(BACKGROUND_STYLES).default('aura'),
   cardStyle: z.enum(CARD_STYLES).default('elevated'),
   motion: z.enum(MOTION_CHOICES).default('full'),

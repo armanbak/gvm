@@ -34,6 +34,7 @@ export function useAppearance(): 'light' | 'dark' {
     density,
     corners,
     fontScale,
+    fontFamily,
     background,
     cardStyle,
     motion,
@@ -51,6 +52,7 @@ export function useAppearance(): 'light' | 'dark' {
     root.dataset.density = density
     root.dataset.corners = corners
     root.dataset.fontScale = fontScale
+    root.dataset.font = fontFamily
     root.dataset.bgStyle = background
     root.dataset.cardStyle = cardStyle
     root.dataset.motion = motion
@@ -73,6 +75,7 @@ export function useAppearance(): 'light' | 'dark' {
     density,
     corners,
     fontScale,
+    fontFamily,
     background,
     cardStyle,
     motion,

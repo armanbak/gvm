@@ -22,6 +22,7 @@ import {
   type ThemePack,
   type ThinkingLevel,
   type UiDensity,
+  type UiFont,
   type WordsPerPage,
 } from '@wortschatz/shared/settings'
 
@@ -68,6 +69,9 @@ const settingsSlice = createSlice({
     },
     setFontScale(state, action: PayloadAction<FontScale>) {
       state.fontScale = action.payload
+    },
+    setFontFamily(state, action: PayloadAction<UiFont>) {
+      state.fontFamily = action.payload
     },
     setBackground(state, action: PayloadAction<BackgroundStyle>) {
       state.background = action.payload
@@ -193,6 +197,7 @@ export const {
   setDensity,
   setCorners,
   setFontScale,
+  setFontFamily,
   setBackground,
   setCardStyle,
   setMotion,

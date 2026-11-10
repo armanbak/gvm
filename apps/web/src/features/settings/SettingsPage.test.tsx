@@ -114,6 +114,20 @@ describe('SettingsPage', () => {
     expect((saves[0]?.body as Settings).theme).toBe('system')
   })
 
+  it('pushes the typeface choice to the account', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Settings' })
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Manrope' }))
+
+    await waitFor(async () => {
+      const saves = (await mutations()).filter((call) => call.method === 'PUT')
+      expect(saves).toHaveLength(1)
+    })
+    const saves = (await mutations()).filter((call) => call.method === 'PUT')
+    expect((saves[0]?.body as Settings).fontFamily).toBe('manrope')
+  })
+
   it('pushes the highlight color to the account', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })

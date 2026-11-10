@@ -42,6 +42,7 @@ describe('settings shape', () => {
       'explanationSentences',
       'fabLocked',
       'flexibleFields',
+      'fontFamily',
       'fontScale',
       'highlightColor',
       'lemmaForm',

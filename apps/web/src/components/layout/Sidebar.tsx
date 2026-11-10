@@ -1,3 +1,4 @@
+import { motion, useReducedMotion } from 'framer-motion'
 import { NavLink } from 'react-router-dom'
 import { Logo } from '../brand/Logo'
 import { useAppSelector } from '../../app/hooks'
@@ -11,6 +12,7 @@ import { NAV_ITEMS } from './navItems'
  */
 export function Sidebar() {
   const scope = useAppSelector((state) => state.scope)
+  const reduceMotion = useReducedMotion() ?? false
   return (
     <aside className="app-sidebar fixed inset-y-0 left-0 z-30 hidden w-[72px] flex-col md:flex lg:w-[248px]">
       <div className="relative flex h-16 items-center justify-center lg:justify-start lg:gap-3 lg:px-4">
@@ -41,6 +43,19 @@ export function Sidebar() {
             >
               {({ isActive }) => (
                 <>
+                  {isActive && (
+                    <motion.span
+                      layoutId="sidebar-active-pill"
+                      className="nav-item-pill"
+                      transition={
+                        reduceMotion
+                          ? { duration: 0 }
+                          : { type: 'spring', stiffness: 420, damping: 34, mass: 0.7 }
+                      }
+                    >
+                      <span className="nav-item-marker" />
+                    </motion.span>
+                  )}
                   <item.icon size={22} weight={isActive ? 'fill' : 'regular'} />
                   <span className="hidden lg:inline">{item.label}</span>
                 </>

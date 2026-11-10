@@ -37,6 +37,10 @@ export type CornerStyle = (typeof CORNER_STYLES)[number]
 export const FONT_SCALES = ['small', 'default', 'large', 'xlarge'] as const
 export type FontScale = (typeof FONT_SCALES)[number]
 
+/** Self-hosted interface typefaces. `system` uses the platform UI font. */
+export const UI_FONTS = ['inter', 'manrope', 'space-grotesk', 'dm-sans', 'system'] as const
+export type UiFont = (typeof UI_FONTS)[number]
+
 /** What sits behind the content: a flat colour, a soft aura, a mesh or paper grain. */
 export const BACKGROUND_STYLES = ['plain', 'aura', 'mesh', 'paper'] as const
 export type BackgroundStyle = (typeof BACKGROUND_STYLES)[number]
@@ -101,6 +105,8 @@ export interface Settings {
   corners: CornerStyle
   /** Interface scale. */
   fontScale: FontScale
+  /** Interface typeface. */
+  fontFamily: UiFont
   /** Background treatment behind the content. */
   background: BackgroundStyle
   /** Card surface treatment. */
@@ -176,6 +182,7 @@ export const DEFAULT_SETTINGS: Settings = {
   density: 'cozy',
   corners: 'soft',
   fontScale: 'default',
+  fontFamily: 'inter',
   background: 'aura',
   cardStyle: 'elevated',
   motion: 'full',
@@ -231,6 +238,7 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
   merged.density = pick(UI_DENSITIES, raw.density, DEFAULT_SETTINGS.density)
   merged.corners = pick(CORNER_STYLES, raw.corners, DEFAULT_SETTINGS.corners)
   merged.fontScale = pick(FONT_SCALES, raw.fontScale, DEFAULT_SETTINGS.fontScale)
+  merged.fontFamily = pick(UI_FONTS, raw.fontFamily, DEFAULT_SETTINGS.fontFamily)
   merged.background = pick(BACKGROUND_STYLES, raw.background, DEFAULT_SETTINGS.background)
   merged.cardStyle = pick(CARD_STYLES, raw.cardStyle, DEFAULT_SETTINGS.cardStyle)
   merged.motion = pick(MOTION_CHOICES, raw.motion, DEFAULT_SETTINGS.motion)

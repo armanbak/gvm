@@ -5,6 +5,9 @@
 @import '@fontsource/inter/500.css';
 @import '@fontsource/inter/600.css';
 @import '@fontsource/inter/700.css';
+@import '@fontsource-variable/manrope';
+@import '@fontsource-variable/space-grotesk';
+@import '@fontsource-variable/dm-sans';
 @import '@fontsource/vazirmatn/500.css';
 @import '@fontsource/vazirmatn/700.css';
 @import '@fontsource/jetbrains-mono/400.css';
@@ -44,7 +47,7 @@
   --color-warning-soft: var(--warning-soft);
   --color-star: var(--star);
 
-  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-ui);
   --font-fa: 'Vazirmatn', 'Inter', ui-sans-serif, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 
@@ -56,8 +59,8 @@
   --text-xl: 1.375rem;
   --text-2xl: 1.75rem;
 
-  --radius-card: 16px;
-  --radius-control: 12px;
+  --radius-card: 20px;
+  --radius-control: 14px;
   --radius-pill: 999px;
 
   --shadow-card: var(--card-shadow);
@@ -74,62 +77,120 @@
   }
 
   body {
+    position: relative;
+    z-index: 0;
     margin: 0;
     background-color: var(--bg);
     color: var(--text);
-    font-family: var(--font-sans);
+    font-family: var(--font-ui);
     font-size: 1rem;
     line-height: 1.55;
     letter-spacing: -0.006em;
-    background-attachment: fixed;
     transition:
-      background-color 250ms ease,
+      background-color 300ms ease,
       color 250ms ease;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
-  /* Background treatments: the content itself stays on clean surfaces while
-     the page behind it carries the mood. */
-  html[data-bg-style='aura'] body {
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-heading);
+  }
+
+  /* The animated backdrop lives on its own fixed layer, so content never sits
+     on a flat sheet and every treatment is visible behind the cards. */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: -20%;
+    z-index: -1;
+    pointer-events: none;
+    background-color: var(--bg);
+    transition: background-color 400ms ease;
+    will-change: transform;
+  }
+
+  html[data-bg-style='aura'] body::before {
     background-image:
       radial-gradient(
-        68rem 44rem at 88% -12%,
-        color-mix(in oklab, var(--accent) 14%, transparent),
+        42rem 34rem at 78% 8%,
+        color-mix(in oklab, var(--accent) 30%, transparent),
         transparent 68%
       ),
       radial-gradient(
-        56rem 42rem at -8% 108%,
-        color-mix(in oklab, var(--accent) 9%, transparent),
-        transparent 64%
+        36rem 30rem at 12% 92%,
+        color-mix(in oklab, var(--accent) 20%, transparent),
+        transparent 66%
+      ),
+      radial-gradient(
+        30rem 26rem at 94% 82%,
+        color-mix(in oklab, var(--die) 14%, transparent),
+        transparent 68%
       );
+    animation: aura-drift 26s ease-in-out infinite alternate;
   }
 
-  html[data-bg-style='mesh'] body {
+  html[data-bg-style='mesh'] body::before {
     background-image:
       radial-gradient(
-        44rem 34rem at 8% -6%,
-        color-mix(in oklab, var(--accent) 20%, transparent),
+        34rem 28rem at 12% 4%,
+        color-mix(in oklab, var(--accent) 34%, transparent),
         transparent 62%
       ),
       radial-gradient(
-        38rem 30rem at 96% 10%,
-        color-mix(in oklab, var(--die) 16%, transparent),
+        30rem 26rem at 92% 14%,
+        color-mix(in oklab, var(--die) 28%, transparent),
         transparent 60%
       ),
       radial-gradient(
-        46rem 38rem at 50% 112%,
-        color-mix(in oklab, var(--das) 14%, transparent),
+        38rem 30rem at 56% 104%,
+        color-mix(in oklab, var(--das) 24%, transparent),
         transparent 64%
+      ),
+      radial-gradient(
+        28rem 24rem at 4% 88%,
+        color-mix(in oklab, var(--warning) 18%, transparent),
+        transparent 62%
       );
+    animation: mesh-drift 32s ease-in-out infinite alternate;
   }
 
-  html[data-bg-style='paper'] body {
-    background-image: radial-gradient(
-      color-mix(in oklab, var(--text) 10%, transparent) 0.55px,
-      transparent 0.55px
-    );
-    background-size: 18px 18px;
+  html[data-bg-style='paper'] body::before {
+    background-image:
+      radial-gradient(
+        color-mix(in oklab, var(--text) 16%, transparent) 0.7px,
+        transparent 0.8px
+      ),
+      linear-gradient(
+        90deg,
+        color-mix(in oklab, var(--accent) 4%, transparent) 1px,
+        transparent 1px
+      );
+    background-size:
+      11px 11px,
+      44px 44px;
+    opacity: 0.9;
+  }
+
+  @keyframes aura-drift {
+    from {
+      transform: translate3d(-1.5%, -1%, 0) scale(1);
+    }
+    to {
+      transform: translate3d(1.5%, 2%, 0) scale(1.06);
+    }
+  }
+
+  @keyframes mesh-drift {
+    from {
+      transform: translate3d(-2%, 1%, 0) scale(1.02) rotate(-1deg);
+    }
+    to {
+      transform: translate3d(2%, -2%, 0) scale(1.1) rotate(1deg);
+    }
   }
 
   *:focus-visible {

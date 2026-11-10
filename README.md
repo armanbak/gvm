@@ -27,9 +27,10 @@ categories and sections, with Learn, Quiz and Verb-group practice built on top.
 - **AI** — Gemini writes or proof-reads an entry; every answer goes through a
   review step first.
 - **Appearance studio** — five neutral theme packs, ten accent palettes
-  including a custom colour, aura/mesh/paper backgrounds, flat/elevated/glass
-  cards, density, corner and interface-scale controls, named presets and a
-  reduced-motion switch. Everything syncs with the account.
+  including a custom colour, five self-hosted interface typefaces,
+  aura/mesh/paper backgrounds, flat/elevated/glass cards, density, corner and
+  interface-scale controls, named presets and a reduced-motion switch.
+  Everything syncs with the account.
 - **Import and export** — full backup, spreadsheet CSV, and three ways to bring
   words in (see below).
 

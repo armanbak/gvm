@@ -499,10 +499,15 @@ brief was ambiguous, the simplest sensible option was taken and recorded here.
   simply leaves preset mode without losing the choices already made.
 - **Appearance lives in one CSS attribute contract.** `useAppearance` writes
   `data-theme`, `data-theme-pack`, `data-accent`, `data-density`,
-  `data-corners`, `data-font-scale`, `data-bg-style`, `data-card-style` and
-  `data-motion` on `<html>`; `tokens.css` and `components.css` do the rest.
-  Components never branch on settings, which keeps pages cheap to render and
-  makes every page themeable at once.
+  `data-corners`, `data-font-scale`, `data-font`, `data-bg-style`,
+  `data-card-style` and `data-motion` on `<html>`; `tokens.css` and
+  `components.css` do the rest. Components never branch on settings, which
+  keeps pages cheap to render and makes every page themeable at once.
+- **Typefaces are self-hosted variable fonts switched by one attribute.**
+  Inter, Manrope, Space Grotesk and DM Sans ship with the bundle, so choosing a
+  typeface is a single `data-font` change with no network request, no flash of
+  fallback text and no dependency on a font CDN. `system` opts back into the
+  platform UI font.
 - **A custom accent is a hex, and its shades are derived.** `--accent-soft`
   and `--accent-strong` are mixed from the picked colour with `color-mix`, and
   the hook chooses white or near-black text with a luminance check, so a pale

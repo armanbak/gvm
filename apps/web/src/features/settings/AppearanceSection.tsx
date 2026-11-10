@@ -24,6 +24,7 @@ import type {
   ThemeChoice,
   ThemePack,
   UiDensity,
+  UiFont,
 } from '@wortschatz/shared'
 import { DEFAULT_SETTINGS } from '@wortschatz/shared'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
@@ -39,6 +40,7 @@ import {
   setDensity,
   setFabLocked,
   setFontScale,
+  setFontFamily,
   setHighlightColor,
   setMotion,
   setShowPersian,
@@ -212,6 +214,18 @@ const SCALES: { value: FontScale; label: string }[] = [
   { value: 'xlarge', label: 'Extra large' },
 ]
 
+const FONTS: { value: UiFont; label: string; stack: string }[] = [
+  { value: 'inter', label: 'Inter', stack: "'Inter', ui-sans-serif, sans-serif" },
+  { value: 'manrope', label: 'Manrope', stack: "'Manrope Variable', ui-sans-serif, sans-serif" },
+  {
+    value: 'space-grotesk',
+    label: 'Space Grotesk',
+    stack: "'Space Grotesk Variable', ui-sans-serif, sans-serif",
+  },
+  { value: 'dm-sans', label: 'DM Sans', stack: "'DM Sans Variable', ui-sans-serif, sans-serif" },
+  { value: 'system', label: 'System', stack: 'system-ui, sans-serif' },
+]
+
 const CARD_STYLES: { value: CardStyle; label: string }[] = [
   { value: 'flat', label: 'Flat' },
   { value: 'elevated', label: 'Elevated' },
@@ -296,6 +310,7 @@ export function AppearanceSection() {
             )
             dispatch(setDensity(DEFAULT_SETTINGS.density))
             dispatch(setFontScale(DEFAULT_SETTINGS.fontScale))
+            dispatch(setFontFamily(DEFAULT_SETTINGS.fontFamily))
             dispatch(setMotion(DEFAULT_SETTINGS.motion))
           }}
         >
@@ -545,6 +560,55 @@ export function AppearanceSection() {
             onChange={(value) => dispatch(setFontScale(value))}
           />
         </div>
+      </div>
+
+      <div className="my-4 h-px bg-border" />
+
+      <SectionHead
+        icon={TextAa}
+        title="Typeface"
+        hint="Pick the voice of the interface. Each face is self-hosted and loads instantly."
+      />
+      <div
+        role="radiogroup"
+        aria-label="Interface typeface"
+        className="grid grid-cols-2 gap-2 sm:grid-cols-3"
+      >
+        {FONTS.map((font) => {
+          const active = settings.fontFamily === font.value
+          return (
+            <button
+              key={font.value}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              aria-label={font.label}
+              onClick={() => dispatch(setFontFamily(font.value))}
+              className={[
+                'group rounded-control border p-2.5 text-left transition-all',
+                active
+                  ? 'border-accent/40 bg-accent-soft/50 shadow-[0_0_0_3px_var(--accent-glow)]'
+                  : 'border-border bg-surface hover:-translate-y-0.5 hover:border-border-strong hover:shadow-card',
+              ].join(' ')}
+            >
+              <span className="flex items-start justify-between gap-2">
+                <span
+                  className="text-[26px] font-semibold leading-none tracking-tight"
+                  style={{ fontFamily: font.stack }}
+                >
+                  Aa
+                </span>
+                {active && <Check size={13} weight="bold" className="text-accent-strong" />}
+              </span>
+              <span
+                className="mt-2 block truncate text-xs font-semibold text-muted group-hover:text-text"
+                style={{ fontFamily: font.stack }}
+              >
+                {font.label}
+              </span>
+            </button>
+          )
+        })}
       </div>
 
       <div className="my-4 h-px bg-border" />
