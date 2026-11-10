@@ -17,6 +17,9 @@ export default defineConfig({
     setupFiles: ['./apps/web/src/test/setup.ts'],
     include: ['apps/web/src/**/*.test.tsx'],
     passWithNoTests: true,
+    // jsdom renders of the whole Learn/Library pages can take several seconds
+    // when the three test projects run back to back; 5s only measured load.
+    testTimeout: 15000,
   },
   resolve: {
     alias: { '@': new URL('./apps/web/src', import.meta.url).pathname },

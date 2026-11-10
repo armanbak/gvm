@@ -1,4 +1,5 @@
 import {
+  BookOpen,
   Books,
   ChalkboardTeacher,
   Flask,
@@ -20,6 +21,7 @@ export interface NavItem {
 /** The primary destinations, shared by the sidebar and the bottom bar. */
 export const NAV_ITEMS: NavItem[] = [
   { to: '/library', label: 'Library', icon: Books },
+  { to: '/read', label: 'Read', icon: BookOpen },
   { to: '/learn', label: 'Learn', icon: GraduationCap },
   { to: '/watch', label: 'Watch', icon: MonitorPlay },
   { to: '/lab', label: 'Lab', icon: Flask },

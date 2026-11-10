@@ -23,6 +23,8 @@ import {
   MAX_REVIEW_TEXT_CHARS,
 } from './aiReview'
 import { MAX_GRAMMAR_TOPIC_CHARS } from './aiGrammar'
+import { EXAM_LEVELS, EXAM_MODULES, EXAM_PROVIDERS } from './aiExam'
+import { MAX_TRANSLATION_TEXT_CHARS } from './books'
 
 export const aiExampleSchema = z.object({
   de: z.string().min(1).max(300),
@@ -449,6 +451,9 @@ export const AI_TASKS = [
   'verify',
   'review_text',
   'explain_grammar',
+  'translate_text',
+  'exam_guide',
+  'exam_questions',
 ] as const
 export type AiTaskName = (typeof AI_TASKS)[number]
 
@@ -503,8 +508,9 @@ export const aiRequestSchema = z
     /**
      * Text/presentation review: the German text to correct (typed by the
      * user). At least one of `text` / `image` is required for `review_text`.
+     * Reading translation reuses the field for the selected passage.
      */
-    text: z.string().max(MAX_REVIEW_TEXT_CHARS).optional(),
+    text: z.string().max(Math.max(MAX_REVIEW_TEXT_CHARS, MAX_TRANSLATION_TEXT_CHARS)).optional(),
     /** A browser-downscaled photo of the text, sent inline to Gemini. */
     image: aiImageSchema.optional(),
     /** The level the review grade is calibrated to (chosen on the page). */
@@ -514,6 +520,16 @@ export const aiRequestSchema = z
      * user, for example "Passiv im Präsens").
      */
     grammar: z.string().max(MAX_GRAMMAR_TOPIC_CHARS).optional(),
+    /** Exam preparation: which exam provider the guide questions belong to. */
+    examProvider: z.enum(EXAM_PROVIDERS).optional(),
+    /** Exam preparation: CEFR level of the exam. */
+    examLevel: z.enum(EXAM_LEVELS).optional(),
+    /** Exam preparation: the theme a question set is generated for. */
+    examTheme: z.string().trim().max(120).optional(),
+    /** Exam preparation: optional focus module (Lesen, Hören, ...). */
+    examModule: z.enum(EXAM_MODULES).optional(),
+    /** How many practice questions the model should write (1-12). */
+    questionCount: z.number().int().min(1).max(12).optional(),
   })
   .superRefine((value, ctx) => {
     const needs = (ok: boolean, message: string, path: string) => {
@@ -572,6 +588,18 @@ export const aiRequestSchema = z
     }
     if (value.task === 'explain_grammar') {
       needs(Boolean(value.grammar?.trim()), 'A grammar topic is required.', 'grammar')
+    }
+    if (value.task === 'translate_text') {
+      needs(Boolean(value.text?.trim()), 'A text to translate is required.', 'text')
+    }
+    if (value.task === 'exam_guide') {
+      needs(Boolean(value.examProvider), 'Choose an exam provider.', 'examProvider')
+      needs(Boolean(value.examLevel), 'Choose an exam level.', 'examLevel')
+    }
+    if (value.task === 'exam_questions') {
+      needs(Boolean(value.examProvider), 'Choose an exam provider.', 'examProvider')
+      needs(Boolean(value.examLevel), 'Choose an exam level.', 'examLevel')
+      needs(Boolean(value.examTheme?.trim()), 'Choose a theme.', 'examTheme')
     }
   })
 export type AiRequest = z.infer<typeof aiRequestSchema>

@@ -16,6 +16,14 @@ categories and sections, with Learn, Quiz and Verb-group practice built on top.
   being copied.
 - **Practice** — flashcards, articles and verb-preposition quizzes, verb groups
   sorted by frequency.
+- **Read** — a curated shelf of public-domain German books from Project
+  Gutenberg (plus your own `.txt` uploads), a full-text reader with saved
+  position, highlights and notes, typography controls, in-book search and
+  one-tap Persian translation of any passage.
+- **Exam practice** — AI-generated Goethe-Institut and ÖSD theme guides for
+  A2–C1, each with original practice questions, key vocabulary and Redemittel,
+  saved as reusable JSON. Clearly labelled practice material, not official
+  exam questions.
 - **AI** — Gemini writes or proof-reads an entry; every answer goes through a
   review step first.
 - **Import and export** — full backup, spreadsheet CSV, and three ways to bring

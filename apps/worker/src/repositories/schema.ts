@@ -3,7 +3,15 @@
  * files are the source of truth for the schema and are applied by wrangler, while
  * Drizzle gives us typed, parameterised queries.
  */
-import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import {
+  index,
+  integer,
+  primaryKey,
+  real,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from 'drizzle-orm/sqlite-core'
 
 const timestamps = {
   createdAt: text('created_at').notNull(),
@@ -340,3 +348,129 @@ export const wordsFts = sqliteTable('words_fts', {
   german: text('german'),
   examples: text('examples'),
 })
+
+/** A book on one user's reading shelf; `bookKey` points at cached chapters. */
+export const userBooks = sqliteTable(
+  'user_books',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    bookKey: text('book_key').notNull(),
+    source: text('source').notNull(),
+    sourceId: text('source_id'),
+    title: text('title').notNull(),
+    author: text('author').notNull().default(''),
+    level: text('level'),
+    description: text('description').notNull().default(''),
+    coverUrl: text('cover_url'),
+    chapterCount: integer('chapter_count').notNull().default(0),
+    wordCount: integer('word_count').notNull().default(0),
+    addedAt: text('added_at').notNull(),
+    lastOpenedAt: text('last_opened_at'),
+  },
+  (table) => [
+    index('user_books_user_idx').on(table.userId, table.lastOpenedAt),
+    uniqueIndex('user_books_user_book_idx').on(table.userId, table.bookKey),
+  ],
+)
+
+/** Shared title/author for cached books outside the curated catalogue. */
+export const bookMeta = sqliteTable('book_meta', {
+  bookKey: text('book_key').primaryKey(),
+  title: text('title').notNull(),
+  author: text('author').notNull().default(''),
+})
+
+/** Shared chapter cache: a public-domain book is fetched once for everyone. */
+export const bookChapters = sqliteTable(
+  'book_chapters',
+  {
+    bookKey: text('book_key').notNull(),
+    chapterIndex: integer('chapter_index').notNull(),
+    title: text('title').notNull().default(''),
+    text: text('text').notNull(),
+    wordCount: integer('word_count').notNull().default(0),
+  },
+  (table) => [primaryKey({ columns: [table.bookKey, table.chapterIndex] })],
+)
+
+/** Resume point for one reader; one row per user and book. */
+export const bookProgress = sqliteTable(
+  'book_progress',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    bookKey: text('book_key').notNull(),
+    chapterIndex: integer('chapter_index').notNull().default(0),
+    paragraphIndex: integer('paragraph_index').notNull().default(0),
+    scrollRatio: real('scroll_ratio').notNull().default(0),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.bookKey] })],
+)
+
+/** A persisted reader highlight, anchored inside one paragraph block. */
+export const bookHighlights = sqliteTable(
+  'book_highlights',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    bookKey: text('book_key').notNull(),
+    chapterIndex: integer('chapter_index').notNull(),
+    paragraphIndex: integer('paragraph_index').notNull(),
+    startOffset: integer('start_offset').notNull(),
+    endOffset: integer('end_offset').notNull(),
+    text: text('text').notNull(),
+    color: text('color').notNull().default('yellow'),
+    note: text('note'),
+    ...timestamps,
+  },
+  (table) => [
+    index('book_highlights_user_book_idx').on(
+      table.userId,
+      table.bookKey,
+      table.chapterIndex,
+      table.paragraphIndex,
+    ),
+  ],
+)
+
+/** Saved exam theme guide: the whole validated AI answer as JSON. */
+export const examGuides = sqliteTable(
+  'exam_guides',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    provider: text('provider').notNull(),
+    level: text('level').notNull(),
+    guideJson: text('guide_json').notNull(),
+    ...timestamps,
+  },
+  (table) => [index('exam_guides_user_idx').on(table.userId, table.updatedAt)],
+)
+
+/** Saved practice questions for one exam theme. */
+export const examPacks = sqliteTable(
+  'exam_packs',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    guideId: text('guide_id').references(() => examGuides.id, { onDelete: 'set null' }),
+    provider: text('provider').notNull(),
+    level: text('level').notNull(),
+    theme: text('theme').notNull(),
+    packJson: text('pack_json').notNull(),
+    ...timestamps,
+  },
+  (table) => [index('exam_packs_user_idx').on(table.userId, table.updatedAt)],
+)

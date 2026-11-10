@@ -61,6 +61,7 @@ describe('normalizePagePath', () => {
     expect(normalizePagePath('/words/new')).toBe('/words')
     expect(normalizePagePath('/words/abc')).toBe('/words')
     expect(normalizePagePath('/watch')).toBe('/watch')
+    expect(normalizePagePath('/read/abc/2')).toBe('/read')
     expect(normalizePagePath('/settings')).toBe('/settings')
   })
 })
@@ -74,6 +75,7 @@ describe('pageLoaders', () => {
         '/lab',
         '/learn',
         '/library',
+        '/read',
         '/review',
         '/settings',
         '/watch',

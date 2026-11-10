@@ -441,3 +441,47 @@ brief was ambiguous, the simplest sensible option was taken and recorded here.
 - **`theme_color` follows the light background** (`#f6f4ef`), matching the
   `<meta name="theme-color">` the page already ships rather than the accent,
   so the installed window and the browser chrome agree.
+
+## Reading and exam preparation
+
+- **Gutenberg text is cached in D1, not fetched on every chapter open.** One
+  reader's first open downloads the plain-text file, strips the Project
+  Gutenberg header/footer and splits it into chapters; every later open reads
+  D1. The shelf still works when Gutenberg is unreachable, which matters more
+  than showing the newest file.
+- **Book keys are colon-free** (`gutenberg-22367`, `upload-<ulid>`), so a key
+  can be a route segment (`/read/:bookKey/:chapterIndex`) without escaping.
+  Uploaded keys are unique per import and their chapters are private to the
+  importing account; deleting the last shelf row deletes those chapters.
+- **The curated catalogue is small on purpose.** The ids are stable, the
+  levels are honest approximations ("classics are harder than their length
+  suggests"), and adding a book by Gutenberg id/URL covers everything else
+  without pretending to be a complete catalogue.
+- **Reader progress and highlights live on the server.** Typography and theme
+  are device preferences and stay in `localStorage`, but the resume point and
+  every highlight belong to the account, so a phone and a laptop agree.
+- **Highlights are anchored inside one paragraph block**, as
+  `(chapterIndex, paragraphIndex, start, end)`. The reader renders each
+  paragraph as plain text plus `<mark>` runs; overlapping ranges are clipped
+  rather than rejected, and scrolling never shifts a highlight.
+- **The book selection toolbar is separate from the library toolbar.** Library
+  highlights are local and keyed by DOM block; book highlights are server rows
+  with paragraph coordinates, and a book passage may be a whole sentence (up to
+  3,000 characters) rather than the 200-character word lookup. The reader
+  therefore marks passages with `data-book-paragraph`, not `data-selectable`,
+  and owns its translate/highlight/colour toolbar.
+- **Translation is a task, not a second AI dialog.** `translate_text` returns
+  one validated `{ translation, note }` object; notes are only for idioms,
+  ambiguity, old-fashioned expressions and cultural references, so the reader
+  stays a reader instead of turning into a dictionary page.
+- **Exam guides and question packs are stored as validated JSON rows**, like
+  grammar explanations. Reopening a saved guide or pack costs no Gemini call,
+  and one malformed theme/question is reported by position while every valid
+  sibling is kept.
+- **Exam material never claims to be official.** The prompt, the disclaimer
+  field, the guide header and every question view say it is AI-generated
+  practice based on typical topic areas; no copied exam questions.
+- **Exams is a Learn tab, not a ninth bottom-nav item.** Exam practice is a
+  way to study and belongs beside Practice, Quiz and Verbs; `Read` is the only
+  new destination because it is a full reading surface. The bottom bar ends up
+  with eight items instead of nine.

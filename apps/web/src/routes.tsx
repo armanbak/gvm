@@ -8,6 +8,7 @@ import {
   labPageLoader,
   learnPageLoader,
   libraryPageLoader,
+  readPageLoader,
   reviewPageLoader,
   settingsPageLoader,
   watchPageLoader,
@@ -23,6 +24,7 @@ const CategoriesPage = lazy(categoriesPageLoader)
 const SettingsPage = lazy(settingsPageLoader)
 const ImportPage = lazy(importPageLoader)
 const WatchPage = lazy(watchPageLoader)
+const ReadPage = lazy(readPageLoader)
 
 /** Route-level code splitting: every destination is its own chunk. */
 export const router = createBrowserRouter(
@@ -44,6 +46,8 @@ export const router = createBrowserRouter(
         { path: 'review', element: <ReviewPage /> },
         { path: 'import', element: <ImportPage /> },
         { path: 'watch', element: <WatchPage /> },
+        { path: 'read', element: <ReadPage /> },
+        { path: 'read/:bookKey/:chapterIndex?', element: <ReadPage /> },
         { path: 'settings', element: <SettingsPage /> },
       ],
     },

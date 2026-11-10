@@ -88,7 +88,7 @@ describe('LearnTabs', () => {
       'aria-selected',
       'true',
     )
-    expect(await screen.findByText('Still learning', {}, { timeout: 8000 })).toBeInTheDocument()
+    expect(await screen.findByText('Still learning', {}, { timeout: 20000 })).toBeInTheDocument()
 
     const quiz = screen.getByRole('tab', { name: 'Quiz' })
     fireEvent.pointerDown(quiz)

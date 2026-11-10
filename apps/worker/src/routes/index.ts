@@ -3,7 +3,9 @@ import { csrfGuard } from '../middleware/guards'
 import { sessionMiddleware } from '../middleware/session'
 import { aiRoutes } from './ai'
 import { backupRoutes } from './backup'
+import { booksRoutes } from './books'
 import { captionsRoutes } from './captions'
+import { examsRoutes } from './exams'
 import { exportRoutes } from './export'
 import { grammarRoutes } from './grammar'
 import { importRoutes } from './import'
@@ -38,6 +40,8 @@ api.route('/youtube', youtubeRoutes)
 api.route('/videos', videosRoutes)
 api.route('/playlists', playlistsRoutes)
 api.route('/grammar', grammarRoutes)
+api.route('/books', booksRoutes)
+api.route('/exams', examsRoutes)
 api.route('/backup', backupRoutes)
 api.route('/export', exportRoutes)
 api.route('/import', importRoutes)

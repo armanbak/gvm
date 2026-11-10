@@ -10,9 +10,11 @@ const SIZES = (process.env.SHOTS_SIZES ?? '390x844,1440x900').split(',').map((sp
 
 const PAGES: [name: string, path: string][] = [
   ['library', '/library'],
+  ['read', '/read'],
   ['learn', '/learn'],
   ['learn-quiz', '/learn?tab=quiz'],
   ['learn-verbs', '/learn?tab=verbs'],
+  ['learn-exams', '/learn?tab=exams'],
   ['review', '/review'],
   ['categories', '/categories'],
   ['settings', '/settings'],

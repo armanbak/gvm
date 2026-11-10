@@ -1,5 +1,8 @@
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
 import type {
+  AiExamGuide,
+  AiExamInvalid,
+  AiExamPack,
   AiGrammarInvalid,
   AiGrammarResponse,
   AiImage,
@@ -10,25 +13,44 @@ import type {
   AiSlot,
   AiWord,
   BackupImport,
+  BookChapter,
+  BookChapterMeta,
+  BookHighlight,
+  BookHighlightInput,
+  BookHighlightUpdate,
+  BookProgress,
+  BookProgressInput,
+  BookSearchHit,
+  CatalogBook,
   CaptionTrack,
   Category,
   CommitResult,
   ExportQuery,
   ExportWrapper,
+  ExamLevel,
+  ExamModule,
+  ExamProvider,
   FollowChannelRequest,
   FollowedChannel,
   ImportCommit,
+  ImportBookInput,
   ImportCounts,
   LibraryVideo,
   ListQuery,
   PersianBatchItem,
   PlaylistVideo,
+  SavedExamGuide,
+  SavedExamPack,
   SavedGrammar,
   SavedPlaylist,
+  SaveExamGuideInput,
+  SaveExamPackInput,
   SaveGrammarInput,
   Section,
   Settings,
+  ShelfBook,
   StoredWord,
+  TranslationResponse,
   User,
   VideoGroup,
   VideoMetadata,
@@ -78,6 +100,9 @@ export const apiSlice = createApi({
     'Sections',
     'Words',
     'Grammar',
+    'Books',
+    'ExamGuides',
+    'ExamPacks',
     'VideoLibrary',
     'Playlists',
     'YoutubeHome',
@@ -448,6 +473,140 @@ export const apiSlice = createApi({
       query: (id) => ({ url: `/grammar/${encodeURIComponent(id)}`, method: 'DELETE' }),
       invalidatesTags: ['Grammar'],
     }),
+
+    /* ---------- reading room ---------- */
+    getBookCatalog: builder.query<{ books: CatalogBook[] }, void>({
+      query: () => '/books/catalog',
+    }),
+    listBooks: builder.query<{ books: ShelfBook[] }, void>({
+      query: () => '/books',
+      providesTags: [{ type: 'Books', id: 'LIST' }],
+    }),
+    addGutenbergBook: builder.mutation<{ book: ShelfBook }, { ref: string }>({
+      query: (body) => ({ url: '/books/gutenberg', method: 'POST', body }),
+      invalidatesTags: ['Books'],
+    }),
+    importBook: builder.mutation<{ book: ShelfBook }, ImportBookInput>({
+      query: (body) => ({ url: '/books/import', method: 'POST', body }),
+      invalidatesTags: ['Books'],
+    }),
+    getBook: builder.query<
+      { book: ShelfBook; chapters: BookChapterMeta[]; highlights: BookHighlight[] },
+      string
+    >({
+      query: (bookKey) => `/books/${encodeURIComponent(bookKey)}`,
+      providesTags: (_result, _error, bookKey) => [{ type: 'Books' as const, id: bookKey }],
+    }),
+    getBookChapter: builder.query<
+      { chapter: BookChapter },
+      { bookKey: string; index: number }
+    >({
+      query: ({ bookKey, index }) =>
+        `/books/${encodeURIComponent(bookKey)}/chapters/${encodeURIComponent(String(index))}`,
+    }),
+    searchBook: builder.query<{ hits: BookSearchHit[] }, { bookKey: string; q: string }>({
+      query: ({ bookKey, q }) => ({
+        url: `/books/${encodeURIComponent(bookKey)}/search`,
+        params: { q },
+      }),
+    }),
+    saveBookProgress: builder.mutation<
+      { progress: BookProgress },
+      { bookKey: string } & BookProgressInput
+    >({
+      query: ({ bookKey, ...body }) => ({
+        url: `/books/${encodeURIComponent(bookKey)}/progress`,
+        method: 'PUT',
+        body,
+      }),
+      // Refresh the shelf percentage without refetching the open chapter detail.
+      invalidatesTags: [{ type: 'Books', id: 'LIST' }],
+    }),
+    addBookHighlight: builder.mutation<
+      { highlight: BookHighlight },
+      { bookKey: string } & BookHighlightInput
+    >({
+      query: ({ bookKey, ...body }) => ({
+        url: `/books/${encodeURIComponent(bookKey)}/highlights`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['Books'],
+    }),
+    updateBookHighlight: builder.mutation<
+      { highlight: BookHighlight },
+      { id: string } & BookHighlightUpdate
+    >({
+      query: ({ id, ...body }) => ({
+        url: `/books/highlights/${encodeURIComponent(id)}`,
+        method: 'PUT',
+        body,
+      }),
+      invalidatesTags: ['Books'],
+    }),
+    deleteBookHighlight: builder.mutation<{ ok: boolean }, string>({
+      query: (id) => ({ url: `/books/highlights/${encodeURIComponent(id)}`, method: 'DELETE' }),
+      invalidatesTags: ['Books'],
+    }),
+    removeBook: builder.mutation<{ ok: boolean }, string>({
+      query: (bookKey) => ({ url: `/books/${encodeURIComponent(bookKey)}`, method: 'DELETE' }),
+      invalidatesTags: ['Books'],
+    }),
+    translateText: builder.mutation<
+      { translation: TranslationResponse; invalid?: []; slot?: AiSlot },
+      { text: string; model?: string }
+    >({
+      query: (body) => ({ url: '/ai', method: 'POST', body: { task: 'translate_text', ...body } }),
+    }),
+
+    /* ---------- exam preparation ---------- */
+    generateExamGuide: builder.mutation<
+      { guide: AiExamGuide; invalid?: AiExamInvalid[]; slot?: AiSlot },
+      { examProvider: ExamProvider; examLevel: ExamLevel; examModule?: ExamModule; model?: string }
+    >({
+      query: (body) => ({ url: '/ai', method: 'POST', body: { task: 'exam_guide', ...body } }),
+    }),
+    generateExamQuestions: builder.mutation<
+      { pack: AiExamPack; invalid?: AiExamInvalid[]; slot?: AiSlot },
+      {
+        examProvider: ExamProvider
+        examLevel: ExamLevel
+        examTheme: string
+        examModule?: ExamModule
+        questionCount?: number
+        model?: string
+      }
+    >({
+      query: (body) => ({ url: '/ai', method: 'POST', body: { task: 'exam_questions', ...body } }),
+    }),
+    listExamGuides: builder.query<{ guides: SavedExamGuide[] }, void>({
+      query: () => '/exams/guides',
+      providesTags: ['ExamGuides'],
+    }),
+    getExamGuide: builder.query<{ guide: SavedExamGuide }, string>({
+      query: (id) => `/exams/guides/${encodeURIComponent(id)}`,
+      providesTags: (_result, _error, id) => [{ type: 'ExamGuides' as const, id }],
+    }),
+    saveExamGuide: builder.mutation<{ guide: SavedExamGuide }, SaveExamGuideInput>({
+      query: (body) => ({ url: '/exams/guides', method: 'POST', body }),
+      invalidatesTags: ['ExamGuides'],
+    }),
+    deleteExamGuide: builder.mutation<{ ok: boolean }, string>({
+      query: (id) => ({ url: `/exams/guides/${encodeURIComponent(id)}`, method: 'DELETE' }),
+      invalidatesTags: ['ExamGuides', 'ExamPacks'],
+    }),
+    listExamPacks: builder.query<{ packs: SavedExamPack[] }, void>({
+      query: () => '/exams/packs',
+      providesTags: ['ExamPacks'],
+    }),
+    saveExamPack: builder.mutation<{ pack: SavedExamPack }, SaveExamPackInput>({
+      query: (body) => ({ url: '/exams/packs', method: 'POST', body }),
+      invalidatesTags: ['ExamPacks'],
+    }),
+    deleteExamPack: builder.mutation<{ ok: boolean }, string>({
+      query: (id) => ({ url: `/exams/packs/${encodeURIComponent(id)}`, method: 'DELETE' }),
+      invalidatesTags: ['ExamPacks'],
+    }),
     runWordAction: builder.mutation<WordActionResult, WordAction>({
       query: (body) => ({ url: '/words/actions', method: 'POST', body }),
       invalidatesTags: ['Words'],
@@ -521,6 +680,30 @@ export const {
   useGetGrammarQuery,
   useSaveGrammarMutation,
   useDeleteGrammarMutation,
+  useGetBookCatalogQuery,
+  useListBooksQuery,
+  useAddGutenbergBookMutation,
+  useImportBookMutation,
+  useGetBookQuery,
+  useGetBookChapterQuery,
+  useLazyGetBookChapterQuery,
+  useSearchBookQuery,
+  useLazySearchBookQuery,
+  useSaveBookProgressMutation,
+  useAddBookHighlightMutation,
+  useUpdateBookHighlightMutation,
+  useDeleteBookHighlightMutation,
+  useRemoveBookMutation,
+  useTranslateTextMutation,
+  useGenerateExamGuideMutation,
+  useGenerateExamQuestionsMutation,
+  useListExamGuidesQuery,
+  useGetExamGuideQuery,
+  useSaveExamGuideMutation,
+  useDeleteExamGuideMutation,
+  useListExamPacksQuery,
+  useSaveExamPackMutation,
+  useDeleteExamPackMutation,
   useImportBackupMutation,
   useExportLibraryQuery,
   useLazyExportLibraryQuery,

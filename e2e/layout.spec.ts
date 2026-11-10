@@ -10,9 +10,11 @@ const SIZES = [
 
 const ROUTES = [
   '/library',
+  '/read',
   '/learn',
   '/learn?tab=quiz',
   '/learn?tab=verbs',
+  '/learn?tab=exams',
   '/lab',
   '/review',
   '/categories',

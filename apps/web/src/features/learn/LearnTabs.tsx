@@ -8,11 +8,13 @@ import { Spinner } from '../../components/ui/Spinner'
 const PracticeTab = lazy(() => import('./LearnPage'))
 const QuizTab = lazy(() => import('../quiz/QuizPage'))
 const VerbsTab = lazy(() => import('../words/VerbGroupsPage'))
+const ExamsTab = lazy(() => import('../exams/ExamTab'))
 
 const TABS = [
   { value: 'practice', label: 'Practice' },
   { value: 'quiz', label: 'Quiz' },
   { value: 'verbs', label: 'Verbs' },
+  { value: 'exams', label: 'Exams' },
 ] as const
 
 type LearnTab = (typeof TABS)[number]['value']
@@ -21,7 +23,7 @@ function tabOf(param: string | null): LearnTab {
   return TABS.some((tab) => tab.value === param) ? (param as LearnTab) : 'practice'
 }
 
-/** Practice, quiz and verb groups in one place: the tab is in the URL. */
+/** Practice, quiz, verb groups and exam training in one place: the tab is in the URL. */
 export default function LearnTabs() {
   const [params, setParams] = useSearchParams()
   const active = tabOf(params.get('tab'))
@@ -93,6 +95,18 @@ export default function LearnTabs() {
             }
           >
             <VerbsTab embedded />
+          </Suspense>
+        </Tabs.Content>
+
+        <Tabs.Content value="exams" className="mt-4 focus:outline-none">
+          <Suspense
+            fallback={
+              <div className="flex justify-center py-16">
+                <Spinner size={28} />
+              </div>
+            }
+          >
+            <ExamsTab />
           </Suspense>
         </Tabs.Content>
       </Tabs.Root>

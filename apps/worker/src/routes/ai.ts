@@ -96,6 +96,11 @@ aiRoutes.post('/', requireUser, async (c) => {
         image: input.image,
         targetLevel: input.targetLevel,
         grammar: input.grammar,
+        provider: input.examProvider,
+        level: input.examLevel,
+        theme: input.examTheme,
+        module: input.examModule,
+        questionCount: input.questionCount,
         hasImage: input.image !== undefined,
         lemmaForm: userSettings?.lemmaForm ?? 'input',
         flexibleFields: userSettings?.flexibleFields !== false,
@@ -146,6 +151,27 @@ aiRoutes.post('/', requireUser, async (c) => {
           invalid: result.invalid,
           slot: result.slot,
         },
+        200,
+        { 'Cache-Control': 'no-store' },
+      )
+    }
+    if ('translation' in result.data) {
+      return c.json(
+        { translation: result.data, invalid: result.invalid, slot: result.slot },
+        200,
+        { 'Cache-Control': 'no-store' },
+      )
+    }
+    if ('themes' in result.data) {
+      return c.json(
+        { guide: result.data, invalid: result.invalid, slot: result.slot },
+        200,
+        { 'Cache-Control': 'no-store' },
+      )
+    }
+    if ('questions' in result.data) {
+      return c.json(
+        { pack: result.data, invalid: result.invalid, slot: result.slot },
         200,
         { 'Cache-Control': 'no-store' },
       )

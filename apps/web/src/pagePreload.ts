@@ -46,6 +46,7 @@ export const categoriesPageLoader = () => import('./features/categories/Categori
 export const settingsPageLoader = () => import('./features/settings/SettingsPage')
 export const importPageLoader = () => import('./features/import/ImportPage')
 export const watchPageLoader = () => import('./features/video/WatchPage')
+export const readPageLoader = () => import('./features/reading/ReadPage')
 
 /** Chunk loader per destination, shared by the router and the prefetchers. */
 export const pageLoaders: PageLoaderMap = {
@@ -58,6 +59,7 @@ export const pageLoaders: PageLoaderMap = {
   '/settings': settingsPageLoader,
   '/import': importPageLoader,
   '/watch': watchPageLoader,
+  '/read': readPageLoader,
 }
 
 /**
@@ -68,6 +70,7 @@ export function normalizePagePath(path: string): string {
   const clean = path.split('?')[0] ?? ''
   if (clean === '/' || clean.startsWith('/library')) return '/library'
   if (clean.startsWith('/words')) return '/words'
+  if (clean.startsWith('/read')) return '/read'
   return clean
 }
 

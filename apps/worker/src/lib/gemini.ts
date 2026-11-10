@@ -1,4 +1,6 @@
 import {
+  aiExamGuideSchema,
+  aiExamPackSchema,
   aiGrammarResponseSchema,
   aiInvalidWordSchema,
   aiResponseSchemaFor,
@@ -11,12 +13,19 @@ import {
   mapGeminiError,
   persianBatchResponseSchema,
   persianOnlyResponseSchema,
+  salvageExamGuide,
+  salvageExamPack,
   salvageGrammar,
   salvageReview,
+  salvageTranslation,
   stripJsonFences,
   systemPromptFor,
   taskBlock,
+  translationResponseSchema,
   type AiErrorInfo,
+  type AiExamGuide,
+  type AiExamInvalid,
+  type AiExamPack,
   type AiGrammarInvalid,
   type AiGrammarResponse,
   type AiInvalidWord,
@@ -29,6 +38,7 @@ import {
   type PersianBatchResponse,
   type PersianOnlyResponse,
   type TaskParams,
+  type TranslationResponse,
 } from '@wortschatz/shared'
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models'
@@ -36,6 +46,12 @@ const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models'
 const TIMEOUT_MS = 45_000
 /** Vision + structured review answers are bigger: they get their own budget. */
 const REVIEW_TIMEOUT_MS = 60_000
+/** A theme guide is the largest answer this app asks for. */
+const EXAM_GUIDE_TIMEOUT_MS = 120_000
+/** A question pack is smaller but still needs room for a dozen answers. */
+const EXAM_QUESTIONS_TIMEOUT_MS = 90_000
+/** One reader passage: short input, short answer. */
+const TRANSLATION_TIMEOUT_MS = 30_000
 /** Instant Persian bubble: tiny JSON answer, so fail fast and let the UI retry. */
 const PERSIAN_ONLY_TIMEOUT_MS = 6_000
 /** Background batch prefetch: larger answer, but still bounded. */
@@ -67,6 +83,9 @@ export type GeminiResult =
   | { ok: true; data: AiResponse; invalid: AiInvalidWord[]; slot: AiSlot }
   | { ok: true; data: AiReviewResponse; invalid: AiReviewInvalid[]; slot: AiSlot }
   | { ok: true; data: AiGrammarResponse; invalid: AiGrammarInvalid[]; slot: AiSlot }
+  | { ok: true; data: TranslationResponse; invalid: []; slot: AiSlot }
+  | { ok: true; data: AiExamGuide; invalid: AiExamInvalid[]; slot: AiSlot }
+  | { ok: true; data: AiExamPack; invalid: AiExamInvalid[]; slot: AiSlot }
   | { ok: true; data: PersianOnlyResponse; invalid: []; slot: AiSlot }
   | { ok: true; data: PersianBatchResponse; invalid: []; slot: AiSlot }
   | { ok: false; error: AiErrorInfo; slot?: AiSlot }
@@ -334,22 +353,29 @@ async function attemptGemini(
   | { ok: true; data: AiResponse; invalid: AiInvalidWord[] }
   | { ok: true; data: AiReviewResponse; invalid: AiReviewInvalid[] }
   | { ok: true; data: AiGrammarResponse; invalid: AiGrammarInvalid[] }
+  | { ok: true; data: TranslationResponse; invalid: [] }
+  | { ok: true; data: AiExamGuide; invalid: AiExamInvalid[] }
+  | { ok: true; data: AiExamPack; invalid: AiExamInvalid[] }
   | { ok: true; data: PersianOnlyResponse; invalid: [] }
   | { ok: true; data: PersianBatchResponse; invalid: [] }
   | { ok: false; error: AiErrorInfo; aborted?: boolean }
 > {
   const isReview = options.task === 'review_text'
   const isGrammar = options.task === 'explain_grammar'
+  const isTranslation = options.task === 'translate_text'
+  const isExamGuide = options.task === 'exam_guide'
+  const isExamQuestions = options.task === 'exam_questions'
+  const isExam = isExamGuide || isExamQuestions
   const isPersianOnly = options.task === 'persian_only'
   const isPersianBatch = options.task === 'persian_batch'
   const isInstantPersian = isPersianOnly || isPersianBatch
-  const isStructured = isReview || isGrammar
+  const isStructured = isReview || isGrammar || isTranslation || isExam
   // Word tasks run cool and think a little: exact Persian choices need
   // determinism plus room for nuance. Review and grammar keep the model
   // defaults so examiner/tutor behaviour never shifts under a setting.
   // The instant bubble and prefetch always run fast: deterministic, low
   // thinking and a bounded output budget regardless of the library settings.
-  const isWordTask = !isReview && !isGrammar
+  const isWordTask = !isStructured
   const temperature = isInstantPersian
     ? 0
     : typeof options.params.temperature === 'number' && Number.isFinite(options.params.temperature)
@@ -364,13 +390,19 @@ async function attemptGemini(
   }
   const timer = setTimeout(
     () => controller.abort(),
-    isStructured
-      ? REVIEW_TIMEOUT_MS
-      : isPersianOnly
-        ? PERSIAN_ONLY_TIMEOUT_MS
-        : isPersianBatch
-          ? PERSIAN_BATCH_TIMEOUT_MS
-          : TIMEOUT_MS,
+    isExamGuide
+      ? EXAM_GUIDE_TIMEOUT_MS
+      : isExamQuestions
+        ? EXAM_QUESTIONS_TIMEOUT_MS
+        : isTranslation
+          ? TRANSLATION_TIMEOUT_MS
+          : isStructured
+            ? REVIEW_TIMEOUT_MS
+            : isPersianOnly
+              ? PERSIAN_ONLY_TIMEOUT_MS
+              : isPersianBatch
+                ? PERSIAN_BATCH_TIMEOUT_MS
+                : TIMEOUT_MS,
   )
   const fetchImpl = options.fetchImpl ?? fetch
   const release = (): void => {
@@ -396,11 +428,17 @@ async function attemptGemini(
             ? geminiSchemaFrom(aiReviewResponseSchema)
             : isGrammar
               ? geminiSchemaFrom(aiGrammarResponseSchema)
-              : isPersianOnly
-                ? geminiSchemaFrom(persianOnlyResponseSchema)
-                : isPersianBatch
-                  ? geminiSchemaFrom(persianBatchResponseSchema)
-                  : geminiResponseSchema(),
+              : isTranslation
+                ? geminiSchemaFrom(translationResponseSchema)
+                : isExamGuide
+                  ? geminiSchemaFrom(aiExamGuideSchema)
+                  : isExamQuestions
+                    ? geminiSchemaFrom(aiExamPackSchema)
+                    : isPersianOnly
+                      ? geminiSchemaFrom(persianOnlyResponseSchema)
+                      : isPersianBatch
+                        ? geminiSchemaFrom(persianBatchResponseSchema)
+                        : geminiResponseSchema(),
           ...(isWordTask ? { temperature, thinkingConfig: { thinkingLevel } } : {}),
           ...(isPersianOnly
             ? { maxOutputTokens: PERSIAN_ONLY_MAX_OUTPUT_TOKENS }
@@ -451,7 +489,11 @@ async function attemptGemini(
             ? 'The AI answer was cut off. Try a shorter text or a smaller photo.'
             : isGrammar
               ? 'The AI answer was cut off. Try again with a shorter topic.'
-              : 'The AI answer was cut off. Retry with fewer words per request.',
+              : isExam
+                ? 'The AI answer was cut off. Try again or ask for fewer themes/questions.'
+                : isTranslation
+                  ? 'The AI answer was cut off. Select a shorter passage.'
+                  : 'The AI answer was cut off. Retry with fewer words per request.',
         },
       }
     }
@@ -472,6 +514,27 @@ async function attemptGemini(
     // failing the whole explanation.
     const salvaged = salvageGrammar(json)
     if (salvaged) return { ok: true, data: salvaged.grammar, invalid: salvaged.invalid }
+    return { ok: false, error: mapGeminiError({ malformed: true }) }
+  }
+
+  if (isTranslation) {
+    // A translation only has to be Persian prose; a missing note is fine.
+    const salvaged = salvageTranslation(json)
+    if (salvaged) return { ok: true, data: salvaged, invalid: [] }
+    return { ok: false, error: mapGeminiError({ malformed: true }) }
+  }
+
+  if (isExamGuide) {
+    // One weak theme must not throw away the other nine: keep every valid one
+    // and report exactly which positions failed.
+    const salvaged = salvageExamGuide(json)
+    if (salvaged) return { ok: true, data: salvaged.guide, invalid: salvaged.invalid }
+    return { ok: false, error: mapGeminiError({ malformed: true }) }
+  }
+
+  if (isExamQuestions) {
+    const salvaged = salvageExamPack(json)
+    if (salvaged) return { ok: true, data: salvaged.pack, invalid: salvaged.invalid }
     return { ok: false, error: mapGeminiError({ malformed: true }) }
   }
 

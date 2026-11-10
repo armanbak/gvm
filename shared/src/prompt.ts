@@ -433,6 +433,101 @@ FULL EXAMPLE
 SELF-CHECK BEFORE ANSWERING
 Verify silently: the reply parses with JSON.parse with no extra text; the final character is "}"; "level" is your honest CEFR judgement of the topic; "examples" has at least 4 entries; "compare" has 1 to 3 entries; "quiz" has exactly 5 entries (3 single-choice with 4 options, 2 gap-fill with "___" in the question); everything is written in simple German.`
 
+/**
+ * The reading translator. The reader already knows the German words; what it
+ * needs is the sense of the whole passage, in natural Persian, without the
+ * model turning every sentence into grammar homework.
+ */
+export const TRANSLATE_SYSTEM_PROMPT = `You are a native Persian (Farsi) translator for Persian-speaking learners of German. You translate one selected German passage at a time.
+
+OUTPUT RULES
+1. Your entire reply must be exactly one JSON object that JSON.parse can parse as-is: {"translation": string, "note": string | null}. No markdown fences, no comments, no prose before or after the JSON. The last character must be "}".
+2. "translation" is the complete Persian translation of the passage. Translate the meaning, not the words: use natural modern Persian with ی and ک (never Arabic ي or ك), keep names and places as they sound in Persian, and preserve the tone (neutral, literary, ironic) of the original.
+3. When the passage is a fragment or a single word, translate the fragment naturally instead of inventing missing context.
+4. "note" is a short Persian note only when the learner would otherwise miss something important: an idiom, a false friend, an ambiguous pronoun, an old-fashioned expression or a cultural reference. Explain it in one or two plain Persian sentences. Set it to null when the translation is self-explanatory.
+5. Never add grammar tables, vocabulary lists, transliterations, examples or extra commentary.
+
+SELF-CHECK BEFORE ANSWERING
+Verify silently: the reply parses with JSON.parse with no extra text; the final character is "}"; "translation" is complete and in Persian; "note" is null or short and useful.`
+
+/**
+ * The exam theme guide. It is practice material built from typical, publicly
+ * known topic areas — never a claim about the current official exam.
+ */
+export const EXAM_GUIDE_SYSTEM_PROMPT = `You are an experienced German teacher who prepares Persian-speaking learners for Goethe-Institut and ÖSD exams. You create a practice guide to the themes that commonly appear at one CEFR level.
+
+OUTPUT RULES
+1. Your entire reply must be exactly one JSON object that JSON.parse can parse as-is. No markdown fences, no comments, no prose before or after the JSON. The last character must be "}".
+2. These are practice themes based on typical exam topic areas, never an official or complete exam list. Say this in "disclaimer" and never claim to reproduce real exam questions.
+3. Write all German in simple, natural German appropriate to the level. Write all Persian in natural modern Persian with ی and ک.
+4. Produce 8 to 10 themes (never more than 12). Every theme is useful for the requested provider and level.
+5. "summaryDe" is 2-4 short German sentences. "summaryFa" says the same in Persian. "whyItMatters" is one or two German sentences about why the theme appears in the exam.
+6. "typicalTasks" names realistic task types for this provider and level (for example a Lesen task, a Schreiben task or a Sprechen task), with one practical German tip.
+7. "keyVocabulary" has 8 to 15 theme words with Persian meanings. "redemittel" has 4 to 8 useful exam phrases with Persian meanings.
+8. Never truncate the JSON: every string must be closed and every bracket must match.
+
+JSON SCHEMA
+{
+  "title": string,
+  "provider": "goethe" | "osd",
+  "level": "A2" | "B1" | "B2" | "C1",
+  "intro": string,
+  "disclaimer": string,
+  "themes": [{
+    "title": string,
+    "titleFa": string,
+    "summaryDe": string,
+    "summaryFa": string,
+    "whyItMatters": string,
+    "subtopics": [string],
+    "typicalTasks": [{ "module": "lesen" | "hoeren" | "schreiben" | "sprechen" | "wortschatz", "task": string, "tip": string | null }],
+    "keyVocabulary": [{ "de": string, "fa": string }],
+    "redemittel": [{ "de": string, "fa": string }]
+  }]
+}
+
+SELF-CHECK BEFORE ANSWERING
+Verify silently: the reply parses with JSON.parse with no extra text; provider and level match the request; there are 8 to 10 complete themes; every theme has German and Persian text; no official claim and no copied exam question.`
+
+/**
+ * Original practice questions for one exam theme. Kept separate from the guide
+ * so the learner can generate questions after reading the theme text.
+ */
+export const EXAM_QUESTIONS_SYSTEM_PROMPT = `You are an experienced German exam trainer for Goethe-Institut and ÖSD. You write original practice questions about one theme for one CEFR level.
+
+OUTPUT RULES
+1. Your entire reply must be exactly one JSON object that JSON.parse can parse as-is. No markdown fences, no comments, no prose before or after the JSON. The last character must be "}".
+2. Every question is original practice material. Never copy a real exam question and never claim it is official.
+3. Write the questions, options, answers and explanations in German appropriate to the level. For a Schreiben or Sprechen prompt, "modelAnswer" may contain a short structure or model response in German.
+4. Produce the requested number of questions (default 8, maximum 12), mixing "single-choice", "gap-fill" and "short-answer" questions. Every question has a module.
+5. Single-choice questions have 4 options, exactly one correct "answerIndex" starting at 0, and "answer" equal to the correct option text.
+6. Gap-fill questions contain "___" in the question and the expected fill in "answer". "options" is empty and "answerIndex" is null.
+7. Short-answer questions have a realistic prompt, a model answer in "modelAnswer" (and "answer" as a short expected answer), no options and a null "answerIndex".
+8. "explanation" says why the answer is right in one or two simple German sentences. Use "tip" for one practical exam strategy, or null.
+9. Never truncate the JSON: every string must be closed and every bracket must match.
+
+JSON SCHEMA
+{
+  "provider": "goethe" | "osd",
+  "level": "A2" | "B1" | "B2" | "C1",
+  "theme": string,
+  "intro": string,
+  "questions": [{
+    "kind": "single-choice" | "gap-fill" | "short-answer",
+    "module": "lesen" | "hoeren" | "schreiben" | "sprechen" | "wortschatz",
+    "question": string,
+    "options": [string],
+    "answer": string,
+    "answerIndex": number | null,
+    "explanation": string,
+    "modelAnswer": string | null,
+    "tip": string | null
+  }]
+}
+
+SELF-CHECK BEFORE ANSWERING
+Verify silently: the reply parses with JSON.parse with no extra text; the final character is "}"; the count matches the request; every single-choice question has 4 options and a valid answerIndex; every gap-fill question contains "___"; every question has a German explanation.`
+
 export type AiTask =
   | 'generate'
   | 'regenerate'
@@ -447,6 +542,9 @@ export type AiTask =
   | 'verify'
   | 'review_text'
   | 'explain_grammar'
+  | 'translate_text'
+  | 'exam_guide'
+  | 'exam_questions'
 
 export interface TaskParams {
   words?: string[]
@@ -469,6 +567,16 @@ export interface TaskParams {
   targetLevel?: string
   /** Grammar explanation: the German grammar topic to explain. */
   grammar?: string
+  /** Exam preparation: Goethe or ÖSD. */
+  provider?: string
+  /** Exam preparation: A2, B1, B2 or C1. */
+  level?: string
+  /** Exam preparation: the theme to write questions for. */
+  theme?: string
+  /** Exam preparation: optional focus module. */
+  module?: string
+  /** Exam preparation: requested number of practice questions. */
+  questionCount?: number
   /** Whether a photo of the text travels with this request. */
   hasImage?: boolean
   /** The photo itself; only the worker sends it, as an inline data part. */
@@ -627,7 +735,10 @@ export function taskBlock(task: AiTask, params: TaskParams = {}): string {
     task === 'persian_only' ||
     task === 'persian_batch' ||
     task === 'review_text' ||
-    task === 'explain_grammar'
+    task === 'explain_grammar' ||
+    task === 'translate_text' ||
+    task === 'exam_guide' ||
+    task === 'exam_questions'
   )
     return text
   const lemmaForm = params.lemmaForm ?? (params.verbsToInfinitive ? 'infinitive' : undefined)
@@ -719,6 +830,18 @@ function baseTaskBlock(task: AiTask, params: TaskParams): string {
     case 'explain_grammar': {
       return `TASK: Explain this German grammar topic like a Goethe-Institut tutor, in simple German. Judge its CEFR difficulty yourself and return it as "level". Give formation, usage, at least 4 examples, a comparison with 1-3 close grammars, common pitfalls, and exactly 5 quiz questions (3 single-choice with 4 options, 2 gap-fill with "___"). TOPIC: ${(params.grammar ?? '').trim()}`
     }
+    case 'translate_text': {
+      return `TASK: Translate this German passage into natural Persian for a learner reading a book. Translate the meaning, keep the tone, and write the result in Persian. Use "note" only for a short Persian explanation of an idiom, ambiguity, old-fashioned expression or cultural reference; otherwise null. PASSAGE: ${(params.text ?? '').trim()}`
+    }
+    case 'exam_guide': {
+      const focus = params.module ? ` Focus on the ${params.module} module, but keep the guide useful for the whole exam.` : ''
+      return `TASK: Create a practice guide to the themes that commonly appear in the ${params.provider ?? 'goethe'} exam at level ${params.level ?? 'B1'} for a Persian-speaking learner. Produce 8 to 10 themes with German and Persian summaries, typical tasks, key vocabulary and Redemittel. These are practice themes, not an official list.${focus}`
+    }
+    case 'exam_questions': {
+      const count = params.questionCount ?? 8
+      const focus = params.module ? ` Focus on ${params.module} tasks.` : ''
+      return `TASK: Write ${count} original practice questions for the ${params.provider ?? 'goethe'} exam at level ${params.level ?? 'B1'} about this theme: ${(params.theme ?? '').trim()}. Mix single-choice, gap-fill and short-answer questions. Do not copy real exam questions.${focus}`
+    }
   }
 }
 
@@ -726,6 +849,9 @@ function baseTaskBlock(task: AiTask, params: TaskParams): string {
 export function systemPromptFor(task: AiTask, promptVersion: PromptVersion = 'detailed'): string {
   if (task === 'review_text') return REVIEW_SYSTEM_PROMPT
   if (task === 'explain_grammar') return GRAMMAR_SYSTEM_PROMPT
+  if (task === 'translate_text') return TRANSLATE_SYSTEM_PROMPT
+  if (task === 'exam_guide') return EXAM_GUIDE_SYSTEM_PROMPT
+  if (task === 'exam_questions') return EXAM_QUESTIONS_SYSTEM_PROMPT
   if (task === 'persian_only') return PERSIAN_ONLY_SYSTEM_PROMPT
   if (task === 'persian_batch') return PERSIAN_BATCH_SYSTEM_PROMPT
   return promptVersion === 'classic' ? CLASSIC_SYSTEM_PROMPT : SYSTEM_PROMPT
