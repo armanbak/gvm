@@ -14,7 +14,17 @@ import {
   REGISTERS,
   type WordType,
 } from './constants'
-import { HIGHLIGHT_COLORS } from './settings'
+import {
+  ACCENT_COLORS,
+  BACKGROUND_STYLES,
+  CARD_STYLES,
+  CORNER_STYLES,
+  FONT_SCALES,
+  HIGHLIGHT_COLORS,
+  MOTION_CHOICES,
+  THEME_PACKS,
+  UI_DENSITIES,
+} from './settings'
 
 /** Short opaque ids (ULIDs are 26 chars; we allow any stable string id). */
 export const idSchema = z.string().min(1).max(64)
@@ -223,6 +233,20 @@ export const themeSchema = z.enum(['light', 'dark', 'system'])
 
 export const settingsSchema = z.object({
   theme: themeSchema,
+  // Every appearance key is defaulted so old clients, DB rows and backups
+  // that only know the original theme keep validating.
+  themePack: z.enum(THEME_PACKS).default('warm'),
+  accent: z.enum(ACCENT_COLORS).default('indigo'),
+  customAccent: z
+    .string()
+    .regex(/^#[0-9a-f]{6}$/i)
+    .default('#5563c1'),
+  density: z.enum(UI_DENSITIES).default('cozy'),
+  corners: z.enum(CORNER_STYLES).default('soft'),
+  fontScale: z.enum(FONT_SCALES).default('default'),
+  background: z.enum(BACKGROUND_STYLES).default('aura'),
+  cardStyle: z.enum(CARD_STYLES).default('elevated'),
+  motion: z.enum(MOTION_CHOICES).default('full'),
   showPersian: z.boolean(),
   highlightColor: z.enum(HIGHLIGHT_COLORS).default('yellow'),
   defaultModel: z.string().max(80),

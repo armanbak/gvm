@@ -27,17 +27,25 @@ describe('wordActionResultSchema', () => {
 describe('settings shape', () => {
   it('ships a complete default profile', () => {
     expect(Object.keys(DEFAULT_SETTINGS).sort()).toEqual([
+      'accent',
       'aiBatchSize',
       'askForProofread',
       'autoFetchBatchSize',
+      'background',
+      'cardStyle',
+      'corners',
+      'customAccent',
       'defaultModel',
+      'density',
       'exampleLength',
       'examplesPerMeaning',
       'explanationSentences',
       'fabLocked',
       'flexibleFields',
+      'fontScale',
       'highlightColor',
       'lemmaForm',
+      'motion',
       'prefetchLookaheadMinutes',
       'prefetchMinLevel',
       'prefetchPersian',
@@ -53,6 +61,7 @@ describe('settings shape', () => {
       'subtitleTap',
       'temperature',
       'theme',
+      'themePack',
       'thinkingLevel',
       'wordsPerPage',
     ])

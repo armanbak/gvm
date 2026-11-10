@@ -3,9 +3,15 @@ import type { CefrLevel } from '@wortschatz/shared/constants'
 import {
   DEFAULT_SETTINGS,
   normalizeSettings,
+  type AccentColor,
+  type BackgroundStyle,
+  type CardStyle,
+  type CornerStyle,
   type ExampleLength,
+  type FontScale,
   type HighlightColor,
   type LemmaForm,
+  type MotionChoice,
   type PrefetchLookaheadMinutes,
   type PromptVersion,
   type QueueLimit,
@@ -13,7 +19,9 @@ import {
   type SubtitleMode,
   type SubtitleTap,
   type ThemeChoice,
+  type ThemePack,
   type ThinkingLevel,
+  type UiDensity,
   type WordsPerPage,
 } from '@wortschatz/shared/settings'
 
@@ -40,6 +48,47 @@ const settingsSlice = createSlice({
   reducers: {
     setTheme(state, action: PayloadAction<ThemeChoice>) {
       state.theme = action.payload
+    },
+    setThemePack(state, action: PayloadAction<ThemePack>) {
+      state.themePack = action.payload
+    },
+    setAccent(state, action: PayloadAction<AccentColor>) {
+      state.accent = action.payload
+    },
+    setCustomAccent(state, action: PayloadAction<string>) {
+      state.customAccent = /^#[0-9a-f]{6}$/i.test(action.payload)
+        ? action.payload.toLowerCase()
+        : state.customAccent
+    },
+    setDensity(state, action: PayloadAction<UiDensity>) {
+      state.density = action.payload
+    },
+    setCorners(state, action: PayloadAction<CornerStyle>) {
+      state.corners = action.payload
+    },
+    setFontScale(state, action: PayloadAction<FontScale>) {
+      state.fontScale = action.payload
+    },
+    setBackground(state, action: PayloadAction<BackgroundStyle>) {
+      state.background = action.payload
+    },
+    setCardStyle(state, action: PayloadAction<CardStyle>) {
+      state.cardStyle = action.payload
+    },
+    setMotion(state, action: PayloadAction<MotionChoice>) {
+      state.motion = action.payload
+    },
+    /** Applies a whole appearance preset in one dispatch. */
+    applyAppearance(
+      state,
+      action: PayloadAction<
+        Pick<
+          Settings,
+          'themePack' | 'accent' | 'customAccent' | 'background' | 'cardStyle' | 'corners'
+        >
+      >,
+    ) {
+      Object.assign(state, action.payload)
     },
     setShowPersian(state, action: PayloadAction<boolean>) {
       state.showPersian = action.payload
@@ -138,6 +187,16 @@ const settingsSlice = createSlice({
 
 export const {
   setTheme,
+  setThemePack,
+  setAccent,
+  setCustomAccent,
+  setDensity,
+  setCorners,
+  setFontScale,
+  setBackground,
+  setCardStyle,
+  setMotion,
+  applyAppearance,
   setShowPersian,
   setHighlightColor,
   setDefaultModel,

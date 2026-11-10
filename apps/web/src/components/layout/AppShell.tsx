@@ -1,8 +1,8 @@
 import { useEffect } from 'react'
 import { Outlet, ScrollRestoration } from 'react-router-dom'
 import { SelectionToolbar } from '../../features/selection/SelectionToolbar'
+import { useAppearance } from '../../hooks/useAppearance'
 import { useHighlightColor } from '../../hooks/useHighlightColor'
-import { useTheme } from '../../hooks/useTheme'
 import { prefetchIdlePages } from '../../pagePreload'
 import { QuickAccessMenu } from '../ui/QuickAccessMenu'
 import { BottomNav } from './BottomNav'
@@ -15,13 +15,13 @@ import { Sidebar } from './Sidebar'
  * the shared content gutter.
  */
 export function AppShell() {
-  useTheme()
+  useAppearance()
   useHighlightColor()
   // Warm the remaining page chunks once the browser is idle so first taps land
   // on already-loaded destinations.
   useEffect(prefetchIdlePages, [])
   return (
-    <div className="app-root min-h-dvh bg-bg text-text">
+    <div className="app-root min-h-dvh text-text">
       <RouteProgress />
       <a
         href="#main-content"

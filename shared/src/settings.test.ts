@@ -129,4 +129,74 @@ describe('normalizeSettings', () => {
     expect(normalizeSettings({ exampleLength: 'huge' as never }).exampleLength).toBe('medium')
     expect(normalizeSettings({ explanationSentences: 0 as never }).explanationSentences).toBe(2)
   })
+
+  it('ships the modern appearance defaults', () => {
+    expect(normalizeSettings({})).toMatchObject({
+      themePack: 'warm',
+      accent: 'indigo',
+      customAccent: '#5563c1',
+      density: 'cozy',
+      corners: 'soft',
+      fontScale: 'default',
+      background: 'aura',
+      cardStyle: 'elevated',
+      motion: 'full',
+    })
+  })
+
+  it('keeps valid appearance choices and falls back for unknown ones', () => {
+    expect(
+      normalizeSettings({
+        themePack: 'forest',
+        accent: 'emerald',
+        density: 'airy',
+        corners: 'round',
+        fontScale: 'large',
+        background: 'mesh',
+        cardStyle: 'glass',
+        motion: 'reduced',
+      }),
+    ).toMatchObject({
+      themePack: 'forest',
+      accent: 'emerald',
+      density: 'airy',
+      corners: 'round',
+      fontScale: 'large',
+      background: 'mesh',
+      cardStyle: 'glass',
+      motion: 'reduced',
+    })
+
+    expect(
+      normalizeSettings({
+        theme: 'neon' as never,
+        themePack: 'neon' as never,
+        accent: 'neon' as never,
+        density: 'huge' as never,
+        corners: 'blob' as never,
+        fontScale: 'giant' as never,
+        background: 'stars' as never,
+        cardStyle: 'neon' as never,
+        motion: 'spin' as never,
+      }),
+    ).toMatchObject({
+      theme: 'system',
+      themePack: 'warm',
+      accent: 'indigo',
+      density: 'cozy',
+      corners: 'soft',
+      fontScale: 'default',
+      background: 'aura',
+      cardStyle: 'elevated',
+      motion: 'full',
+    })
+  })
+
+  it('accepts a valid custom accent and normalises it to lower case', () => {
+    expect(normalizeSettings({ accent: 'custom', customAccent: '#AABBCC' }).customAccent).toBe(
+      '#aabbcc',
+    )
+    expect(normalizeSettings({ customAccent: 'red' as never }).customAccent).toBe('#5563c1')
+    expect(normalizeSettings({ customAccent: '#fff' as never }).customAccent).toBe('#5563c1')
+  })
 })

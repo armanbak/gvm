@@ -34,17 +34,33 @@
   /* One number for the phone chrome: the 64px bar plus its home inset. */
   --bottom-nav-h: calc(64px + env(safe-area-inset-bottom));
 
-  --bg: #f6f4ef;
-  --surface: #ffffff;
-  --surface-2: #fbfaf7;
-  --border: #e7e3da;
+  /* Interface scale and density. Every value below is read by components.css
+     so the settings page can reshape the whole app from one place. */
+  --ui-scale: 1;
+  --card-pad: 16px;
+  --card-pad-lg: 20px;
+  --control-h: 44px;
+  --control-px: 16px;
+  --field-px: 14px;
+  --row-gap: 12px;
+  --nav-item-h: 44px;
+  --chrome-blur: 18px;
 
-  --text: #1e2230;
-  --text-muted: #686d7d;
+  --bg: #f5f2ec;
+  --bg-deep: #eee9e0;
+  --surface: #ffffff;
+  --surface-2: #faf8f3;
+  --surface-raised: #fffdfa;
+  --border: #e6e1d7;
+  --border-strong: #d6d0c3;
+
+  --text: #1b1f2a;
+  --text-muted: #646a7b;
 
   --accent: #5563c1;
-  --accent-soft: #e9ecfa;
-  --accent-strong: #4451ab;
+  --accent-soft: #e8ecfb;
+  --accent-strong: #4553b8;
+  --accent-glow: rgba(85, 99, 193, 0.22);
   --on-accent: #ffffff;
 
   --der: #4c7bd9;
@@ -68,26 +84,35 @@
   --warning-soft: #faf1de;
   --star: #e0a93b;
 
-  --card-shadow: 0 1px 2px rgba(20, 22, 30, 0.05), 0 4px 16px rgba(20, 22, 30, 0.04);
-  --focus-ring: #5563c1;
+  --card-shadow:
+    0 1px 2px rgba(24, 26, 35, 0.04), 0 10px 30px -18px rgba(24, 26, 35, 0.28);
+  --card-shadow-hover:
+    0 2px 4px rgba(24, 26, 35, 0.05), 0 18px 44px -20px rgba(24, 26, 35, 0.34);
+  --chrome-shadow: 0 10px 40px -24px rgba(24, 26, 35, 0.4);
+  --focus-ring: var(--accent);
   --highlight: rgba(224, 169, 59, 0.36);
+  --selection-bg: color-mix(in oklab, var(--accent) 18%, transparent);
 }
 
 [data-theme='dark'] {
   color-scheme: dark;
 
-  --bg: #14161c;
-  --surface: #1c1f27;
-  --surface-2: #222632;
-  --border: #2c3140;
+  --bg: #121419;
+  --bg-deep: #0c0e12;
+  --surface: #1b1f27;
+  --surface-2: #222733;
+  --surface-raised: #232833;
+  --border: #2b313f;
+  --border-strong: #3a4253;
 
   --text: #eceef4;
-  --text-muted: #9aa0b2;
+  --text-muted: #9aa1b3;
 
   --accent: #8a96e8;
-  --accent-soft: #262b4a;
-  --accent-strong: #9aa4ee;
-  --on-accent: #14161c;
+  --accent-soft: #272c4c;
+  --accent-strong: #a3adf2;
+  --accent-glow: rgba(138, 150, 232, 0.3);
+  --on-accent: #101218;
 
   --der: #7ea2ec;
   --der-soft: rgba(126, 162, 236, 0.18);
@@ -110,9 +135,292 @@
   --warning-soft: rgba(224, 182, 97, 0.16);
   --star: #e5b85a;
 
-  --card-shadow: none;
-  --focus-ring: #8a96e8;
+  --card-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.4), 0 14px 34px -22px rgba(0, 0, 0, 0.9);
+  --card-shadow-hover:
+    0 2px 5px rgba(0, 0, 0, 0.45), 0 22px 48px -22px rgba(0, 0, 0, 0.95);
+  --chrome-shadow: 0 14px 44px -26px rgba(0, 0, 0, 0.9);
   --highlight: rgba(229, 184, 90, 0.3);
+}
+
+/* ------------------------------------------------------------ theme packs */
+/* Neutral surfaces only: the accent stays wherever the user put it. */
+
+:root[data-theme-pack='cool'] {
+  --bg: #f2f5fa;
+  --bg-deep: #e8edf5;
+  --surface: #ffffff;
+  --surface-2: #f7f9fc;
+  --surface-raised: #fdfefe;
+  --border: #e0e6ef;
+  --border-strong: #cdd6e4;
+  --text: #1a2230;
+  --text-muted: #606b80;
+}
+
+:root[data-theme='dark'][data-theme-pack='cool'] {
+  --bg: #0f141c;
+  --bg-deep: #090d13;
+  --surface: #171e28;
+  --surface-2: #1e2733;
+  --surface-raised: #202a37;
+  --border: #293443;
+  --border-strong: #38465a;
+  --text: #e8eef6;
+  --text-muted: #93a0b5;
+}
+
+:root[data-theme-pack='forest'] {
+  --bg: #f2f6f0;
+  --bg-deep: #e8eee5;
+  --surface: #ffffff;
+  --surface-2: #f7faf5;
+  --surface-raised: #fdfefc;
+  --border: #dfe7d9;
+  --border-strong: #cbd8c4;
+  --text: #1d261d;
+  --text-muted: #64705f;
+}
+
+:root[data-theme='dark'][data-theme-pack='forest'] {
+  --bg: #101711;
+  --bg-deep: #090f0a;
+  --surface: #182019;
+  --surface-2: #1f2a21;
+  --surface-raised: #223024;
+  --border: #2b3a2d;
+  --border-strong: #3a4d3d;
+  --text: #e7efe7;
+  --text-muted: #93a592;
+}
+
+:root[data-theme-pack='blush'] {
+  --bg: #f9f3f5;
+  --bg-deep: #f1e7eb;
+  --surface: #ffffff;
+  --surface-2: #fdf7f9;
+  --surface-raised: #fffdfe;
+  --border: #ecdfe5;
+  --border-strong: #dcc8d1;
+  --text: #291f24;
+  --text-muted: #73636a;
+}
+
+:root[data-theme='dark'][data-theme-pack='blush'] {
+  --bg: #191216;
+  --bg-deep: #110c0f;
+  --surface: #231a1f;
+  --surface-2: #2c2127;
+  --surface-raised: #30252b;
+  --border: #3d2d34;
+  --border-strong: #513e46;
+  --text: #f3e9ee;
+  --text-muted: #b3a0a9;
+}
+
+:root[data-theme-pack='mono'] {
+  --bg: #f4f4f6;
+  --bg-deep: #eaeaea;
+  --surface: #ffffff;
+  --surface-2: #fafafa;
+  --surface-raised: #fefefe;
+  --border: #e4e4e8;
+  --border-strong: #d1d1d6;
+  --text: #1b1b1f;
+  --text-muted: #64646d;
+}
+
+:root[data-theme='dark'][data-theme-pack='mono'] {
+  --bg: #111113;
+  --bg-deep: #0a0a0c;
+  --surface: #1a1a1e;
+  --surface-2: #222226;
+  --surface-raised: #25252a;
+  --border: #303036;
+  --border-strong: #414149;
+  --text: #ececef;
+  --text-muted: #9c9ca6;
+}
+
+/* --------------------------------------------------------------- accents */
+
+:root[data-accent='ocean'] {
+  --accent: #2f7fc1;
+  --accent-soft: #e4f1fb;
+  --accent-strong: #2668a1;
+  --accent-glow: rgba(47, 127, 193, 0.22);
+}
+:root[data-accent='teal'] {
+  --accent: #268d8d;
+  --accent-soft: #e2f4f3;
+  --accent-strong: #1e7373;
+  --accent-glow: rgba(38, 141, 141, 0.22);
+}
+:root[data-accent='emerald'] {
+  --accent: #2f8f63;
+  --accent-soft: #e4f5ec;
+  --accent-strong: #267451;
+  --accent-glow: rgba(47, 143, 99, 0.22);
+}
+:root[data-accent='amber'] {
+  --accent: #b1780f;
+  --accent-soft: #fbf1dc;
+  --accent-strong: #8f600a;
+  --accent-glow: rgba(177, 120, 15, 0.22);
+}
+:root[data-accent='coral'] {
+  --accent: #c2554f;
+  --accent-soft: #fbe9e7;
+  --accent-strong: #9d443f;
+  --accent-glow: rgba(194, 85, 79, 0.22);
+}
+:root[data-accent='rose'] {
+  --accent: #b8456b;
+  --accent-soft: #fbe8ee;
+  --accent-strong: #963756;
+  --accent-glow: rgba(184, 69, 107, 0.22);
+}
+:root[data-accent='violet'] {
+  --accent: #7a58b8;
+  --accent-soft: #f0eafa;
+  --accent-strong: #634695;
+  --accent-glow: rgba(122, 88, 184, 0.22);
+}
+:root[data-accent='graphite'] {
+  --accent: #4b5563;
+  --accent-soft: #eceff3;
+  --accent-strong: #3a424e;
+  --accent-glow: rgba(75, 85, 99, 0.22);
+}
+
+:root[data-theme='dark'][data-accent='ocean'] {
+  --accent: #6fb6ea;
+  --accent-soft: rgba(111, 182, 234, 0.18);
+  --accent-strong: #8ac7f2;
+  --accent-glow: rgba(111, 182, 234, 0.3);
+  --on-accent: #10161c;
+}
+:root[data-theme='dark'][data-accent='teal'] {
+  --accent: #5fc7c3;
+  --accent-soft: rgba(95, 199, 195, 0.18);
+  --accent-strong: #7bd6d2;
+  --accent-glow: rgba(95, 199, 195, 0.3);
+  --on-accent: #101616;
+}
+:root[data-theme='dark'][data-accent='emerald'] {
+  --accent: #62c998;
+  --accent-soft: rgba(98, 201, 152, 0.18);
+  --accent-strong: #7fd8ac;
+  --accent-glow: rgba(98, 201, 152, 0.3);
+  --on-accent: #101613;
+}
+:root[data-theme='dark'][data-accent='amber'] {
+  --accent: #e0b661;
+  --accent-soft: rgba(224, 182, 97, 0.18);
+  --accent-strong: #ecc987;
+  --accent-glow: rgba(224, 182, 97, 0.3);
+  --on-accent: #16130c;
+}
+:root[data-theme='dark'][data-accent='coral'] {
+  --accent: #e8938d;
+  --accent-soft: rgba(232, 147, 141, 0.18);
+  --accent-strong: #f0a8a3;
+  --accent-glow: rgba(232, 147, 141, 0.3);
+  --on-accent: #1a1211;
+}
+:root[data-theme='dark'][data-accent='rose'] {
+  --accent: #e58aa0;
+  --accent-soft: rgba(229, 138, 160, 0.18);
+  --accent-strong: #efa3b5;
+  --accent-glow: rgba(229, 138, 160, 0.3);
+  --on-accent: #1a1113;
+}
+:root[data-theme='dark'][data-accent='violet'] {
+  --accent: #b394e6;
+  --accent-soft: rgba(179, 148, 230, 0.18);
+  --accent-strong: #c7adee;
+  --accent-glow: rgba(179, 148, 230, 0.3);
+  --on-accent: #14111a;
+}
+:root[data-theme='dark'][data-accent='graphite'] {
+  --accent: #a3acbb;
+  --accent-soft: rgba(163, 172, 187, 0.18);
+  --accent-strong: #b9c1cd;
+  --accent-glow: rgba(163, 172, 187, 0.28);
+  --on-accent: #12141a;
+}
+
+/* A user-picked hex. Soft and strong shades are derived so a custom accent
+   behaves exactly like the presets in both themes. */
+:root[data-accent='custom'] {
+  --accent: var(--accent-custom, #5563c1);
+  --accent-soft: color-mix(in oklab, var(--accent) 14%, var(--surface));
+  --accent-strong: color-mix(in oklab, var(--accent) 82%, #000 18%);
+  --accent-glow: color-mix(in oklab, var(--accent) 30%, transparent);
+}
+:root[data-theme='dark'][data-accent='custom'] {
+  --accent-soft: color-mix(in oklab, var(--accent) 22%, var(--surface));
+  --accent-strong: color-mix(in oklab, var(--accent) 76%, #fff 24%);
+}
+
+/* -------------------------------------------------------------- geometry */
+
+:root[data-corners='sharp'] {
+  --radius-card: 8px;
+  --radius-control: 6px;
+}
+
+:root[data-corners='round'] {
+  --radius-card: 24px;
+  --radius-control: 16px;
+}
+
+:root[data-density='compact'] {
+  --card-pad: 13px;
+  --card-pad-lg: 16px;
+  --control-h: 38px;
+  --control-px: 13px;
+  --field-px: 12px;
+  --row-gap: 8px;
+  --nav-item-h: 38px;
+}
+
+:root[data-density='airy'] {
+  --card-pad: 20px;
+  --card-pad-lg: 26px;
+  --control-h: 50px;
+  --control-px: 20px;
+  --field-px: 16px;
+  --row-gap: 16px;
+  --nav-item-h: 50px;
+}
+
+:root[data-font-scale='small'] {
+  --ui-scale: 0.94;
+}
+:root[data-font-scale='large'] {
+  --ui-scale: 1.08;
+}
+:root[data-font-scale='xlarge'] {
+  --ui-scale: 1.16;
+}
+
+/* --------------------------------------------------------------- surfaces */
+
+:root[data-card-style='flat'] {
+  --card-shadow: none;
+  --card-shadow-hover: none;
+}
+
+:root[data-card-style='glass'] {
+  --card-shadow:
+    0 1px 2px rgba(24, 26, 35, 0.03), 0 18px 40px -26px rgba(24, 26, 35, 0.3);
+  --surface-raised: color-mix(in oklab, var(--surface) 72%, transparent);
+}
+
+:root[data-theme='dark'][data-card-style='glass'] {
+  --card-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.3), 0 20px 44px -26px rgba(0, 0, 0, 0.9);
 }
 
 /* Reader-highlight swatches. Light values first, with a brighter dark variant. */

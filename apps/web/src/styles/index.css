@@ -16,7 +16,9 @@
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
+  --color-surface-raised: var(--surface-raised);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-text: var(--text);
   --color-muted: var(--text-muted);
   --color-accent: var(--accent);
@@ -46,13 +48,13 @@
   --font-fa: 'Vazirmatn', 'Inter', ui-sans-serif, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 
-  --text-xs: 12px;
-  --text-sm: 14px;
-  --text-base: 15px;
-  --text-md: 16px;
-  --text-lg: 18px;
-  --text-xl: 22px;
-  --text-2xl: 28px;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 0.9375rem;
+  --text-md: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
 
   --radius-card: 16px;
   --radius-control: 12px;
@@ -67,25 +69,73 @@
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
+    /* One knob scales text and every rem-based Tailwind space together. */
+    font-size: calc(16px * var(--ui-scale, 1));
   }
 
   body {
     margin: 0;
-    background: var(--bg);
+    background-color: var(--bg);
     color: var(--text);
     font-family: var(--font-sans);
-    font-size: 16px;
-    line-height: 1.5;
+    font-size: 1rem;
+    line-height: 1.55;
+    letter-spacing: -0.006em;
+    background-attachment: fixed;
     transition:
       background-color 250ms ease,
       color 250ms ease;
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Background treatments: the content itself stays on clean surfaces while
+     the page behind it carries the mood. */
+  html[data-bg-style='aura'] body {
+    background-image:
+      radial-gradient(
+        68rem 44rem at 88% -12%,
+        color-mix(in oklab, var(--accent) 14%, transparent),
+        transparent 68%
+      ),
+      radial-gradient(
+        56rem 42rem at -8% 108%,
+        color-mix(in oklab, var(--accent) 9%, transparent),
+        transparent 64%
+      );
+  }
+
+  html[data-bg-style='mesh'] body {
+    background-image:
+      radial-gradient(
+        44rem 34rem at 8% -6%,
+        color-mix(in oklab, var(--accent) 20%, transparent),
+        transparent 62%
+      ),
+      radial-gradient(
+        38rem 30rem at 96% 10%,
+        color-mix(in oklab, var(--die) 16%, transparent),
+        transparent 60%
+      ),
+      radial-gradient(
+        46rem 38rem at 50% 112%,
+        color-mix(in oklab, var(--das) 14%, transparent),
+        transparent 64%
+      );
+  }
+
+  html[data-bg-style='paper'] body {
+    background-image: radial-gradient(
+      color-mix(in oklab, var(--text) 10%, transparent) 0.55px,
+      transparent 0.55px
+    );
+    background-size: 18px 18px;
   }
 
   *:focus-visible {
     outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
-    border-radius: 4px;
+    border-radius: 6px;
   }
 
   button,
@@ -97,7 +147,29 @@
   }
 
   ::selection {
-    background: var(--accent-soft);
+    background: var(--selection-bg);
     color: var(--text);
+  }
+
+  /* Quieter scrollbars that still read as scrollable on hover. */
+  * {
+    scrollbar-color: color-mix(in oklab, var(--text-muted) 32%, transparent) transparent;
+    scrollbar-width: thin;
+  }
+
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background-clip: content-box;
+    background-color: color-mix(in oklab, var(--text-muted) 34%, transparent);
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in oklab, var(--text-muted) 55%, transparent);
   }
 }

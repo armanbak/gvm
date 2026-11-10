@@ -32,7 +32,7 @@ export function SegmentedControl<T extends string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className="inline-flex flex-wrap gap-1 rounded-control border border-border bg-surface-2 p-1"
+      className="inline-flex max-w-full flex-wrap gap-1 rounded-control border border-border bg-surface-2/80 p-1 shadow-[inset_0_1px_2px_rgba(20,22,30,0.04)]"
     >
       {options.map((option) => {
         const active = option.value === value
@@ -52,7 +52,7 @@ export function SegmentedControl<T extends string>({
             {active && (
               <motion.span
                 layoutId={`${group}-highlight`}
-                className="absolute inset-0 -z-10 rounded-[9px] bg-surface shadow-card"
+                className="absolute inset-0 -z-10 rounded-[9px] border border-accent/15 bg-surface shadow-card"
                 transition={{ type: 'spring', stiffness: 480, damping: 38 }}
               />
             )}

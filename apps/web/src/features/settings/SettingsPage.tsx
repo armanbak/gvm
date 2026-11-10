@@ -1,17 +1,15 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Check, FileArrowUp, FileCsv } from '@phosphor-icons/react'
+import { FileArrowUp, FileCsv } from '@phosphor-icons/react'
 import type {
   CefrLevel,
   ExampleLength,
-  HighlightColor,
   LemmaForm,
   PrefetchLookaheadMinutes,
   PromptVersion,
   QueueLimit,
   SubtitleMode,
   SubtitleTap,
-  ThemeChoice,
   ThinkingLevel,
   WordsPerPage,
 } from '@wortschatz/shared'
@@ -24,6 +22,7 @@ import { Toggle } from '../../components/ui/Toggle'
 import { ExportDialog } from '../export/ExportDialog'
 import type { ExportFormat } from '../export/exportDownload'
 import { AccountSection } from './AccountSection'
+import { AppearanceSection } from './AppearanceSection'
 import {
   setAiBatchSize,
   setAskForProofread,
@@ -32,16 +31,13 @@ import {
   setExampleLength,
   setExamplesPerMeaning,
   setExplanationSentences,
-  setFabLocked,
   setFlexibleFields,
-  setHighlightColor,
   setLemmaForm,
   setPrefetchLookaheadMinutes,
   setPrefetchMinLevel,
   setPrefetchPersian,
   setPromptVersion,
   setQueueLimit,
-  setShowPersian,
   setShowQuickPersian,
   setShowQuickSignOut,
   setShowQuickTheme,
@@ -50,25 +46,9 @@ import {
   setSubtitleMode,
   setSubtitleTap,
   setTemperature,
-  setTheme,
   setThinkingLevel,
   setWordsPerPage,
 } from './settingsSlice'
-
-const THEME_OPTIONS: { value: ThemeChoice; label: string }[] = [
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
-  { value: 'system', label: 'System' },
-]
-
-const HIGHLIGHT_COLOR_OPTIONS: { value: HighlightColor; label: string; swatch: string }[] = [
-  { value: 'yellow', label: 'Yellow', swatch: '#d9a441' },
-  { value: 'green', label: 'Green', swatch: '#4fae86' },
-  { value: 'blue', label: 'Blue', swatch: '#4c7bd9' },
-  { value: 'pink', label: 'Pink', swatch: '#d4607a' },
-  { value: 'purple', label: 'Purple', swatch: '#8e6bae' },
-  { value: 'teal', label: 'Teal', swatch: '#3f9e9e' },
-]
 
 const LEMMA_FORM_OPTIONS: { value: LemmaForm; label: string }[] = [
   { value: 'input', label: 'As typed' },
@@ -183,69 +163,11 @@ export default function SettingsPage() {
   const [exportFormat, setExportFormat] = useState<ExportFormat | null>(null)
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className="mx-auto max-w-3xl">
       <PageHeader title="Settings" description="Appearance, AI and your data." />
 
       <div className="space-y-3">
-        <section className="card" aria-labelledby="settings-appearance">
-          <h2 id="settings-appearance" className="muted-label mb-3">
-            Appearance
-          </h2>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="text-md">Theme</span>
-            <SegmentedControl
-              name="theme"
-              label="Theme"
-              options={THEME_OPTIONS}
-              value={settings.theme}
-              onChange={(value) => dispatch(setTheme(value))}
-            />
-          </div>
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-            <span className="text-md">Highlight color</span>
-            <div role="radiogroup" aria-label="Highlight color" className="flex flex-wrap gap-1.5">
-              {HIGHLIGHT_COLOR_OPTIONS.map((option) => {
-                const active = settings.highlightColor === option.value
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    aria-label={option.label}
-                    title={option.label}
-                    onClick={() => dispatch(setHighlightColor(option.value))}
-                    className={[
-                      'flex h-8 w-8 items-center justify-center rounded-full border-2 transition-colors',
-                      active ? 'border-text' : 'border-transparent hover:border-border',
-                    ].join(' ')}
-                  >
-                    <span
-                      className="flex h-6 w-6 items-center justify-center rounded-full"
-                      style={{ backgroundColor: option.swatch }}
-                    >
-                      {active && <Check size={13} weight="bold" className="text-white" />}
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-          <div className="mt-3">
-            <Toggle
-              label="Show Persian text"
-              checked={settings.showPersian}
-              onChange={(checked) => dispatch(setShowPersian(checked))}
-            />
-          </div>
-          <div className="mt-3">
-            <Toggle
-              label="Lock action button to bottom-right"
-              checked={settings.fabLocked}
-              onChange={(checked) => dispatch(setFabLocked(checked))}
-            />
-          </div>
-        </section>
+        <AppearanceSection />
 
         <section className="card" aria-labelledby="settings-library">
           <h2 id="settings-library" className="muted-label mb-3">

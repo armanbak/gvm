@@ -485,3 +485,34 @@ brief was ambiguous, the simplest sensible option was taken and recorded here.
   way to study and belongs beside Practice, Quiz and Verbs; `Read` is the only
   new destination because it is a full reading surface. The bottom bar ends up
   with eight items instead of nine.
+
+## Appearance and theming
+
+- **Theme is two independent axes: a neutral pack and an accent.** The pack
+  (`warm`, `cool`, `forest`, `blush`, `mono`) owns backgrounds, surfaces,
+  borders and text; the accent owns buttons, links, focus rings and active
+  navigation. Any pack works with any accent in light or dark, so the matrix
+  is 5 × 10 × 2 instead of a drawer full of one-off themes.
+- **Presets are shortcuts, not a separate type.** A preset such as Midnight is
+  just a tuple of pack, accent, background, card style and corner language.
+  The settings page detects it by comparing those values, so tweaking any knob
+  simply leaves preset mode without losing the choices already made.
+- **Appearance lives in one CSS attribute contract.** `useAppearance` writes
+  `data-theme`, `data-theme-pack`, `data-accent`, `data-density`,
+  `data-corners`, `data-font-scale`, `data-bg-style`, `data-card-style` and
+  `data-motion` on `<html>`; `tokens.css` and `components.css` do the rest.
+  Components never branch on settings, which keeps pages cheap to render and
+  makes every page themeable at once.
+- **A custom accent is a hex, and its shades are derived.** `--accent-soft`
+  and `--accent-strong` are mixed from the picked colour with `color-mix`, and
+  the hook chooses white or near-black text with a luminance check, so a pale
+  yellow and a deep navy both stay readable.
+- **Interface scale is a root font-size multiplier.** Text tokens and Tailwind
+  spacing are rem-based, so one number scales type and rhythm together while
+  the phone bottom bar keeps its fixed 64px height.
+- **Every new appearance key is defaulted in both the Zod schema and
+  `normalizeSettings`.** Old clients, old DB rows and old backups that only
+  know `theme` still validate and land on the current default look.
+- **Reduced motion is a setting, not only an OS preference.** The CSS contract
+  also honours `prefers-reduced-motion`, so the app reacts to both the user's
+  explicit choice and the device.

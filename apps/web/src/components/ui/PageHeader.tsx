@@ -11,10 +11,14 @@ interface PageHeaderProps {
 /** Consistent page title block: 28px heading, optional muted line, trailing actions. */
 export function PageHeader({ title, description, actions, actionsFull }: PageHeaderProps) {
   return (
-    <header className="mb-4 flex flex-wrap items-start justify-between gap-3">
+    <header className="mb-5 flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
-        <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
-        {description && <p className="mt-1 text-base text-muted">{description}</p>}
+        <span
+          aria-hidden="true"
+          className="mb-2.5 block h-1 w-9 rounded-full bg-accent"
+        />
+        <h1 className="text-2xl font-bold tracking-[-0.03em]">{title}</h1>
+        {description && <p className="mt-1 max-w-[60ch] text-base text-muted">{description}</p>}
       </div>
       {actions && (
         <div

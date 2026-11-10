@@ -6,6 +6,49 @@ import { CEFR_LEVELS, type CefrLevel } from './constants'
 
 export type ThemeChoice = 'light' | 'dark' | 'system'
 
+/** Neutral palette a theme is built on: warm paper, cool slate, forest, blush or mono. */
+export const THEME_PACKS = ['warm', 'cool', 'forest', 'blush', 'mono'] as const
+export type ThemePack = (typeof THEME_PACKS)[number]
+
+/** Accent palette the interactive elements use. `custom` reads `customAccent`. */
+export const ACCENT_COLORS = [
+  'indigo',
+  'ocean',
+  'teal',
+  'emerald',
+  'amber',
+  'coral',
+  'rose',
+  'violet',
+  'graphite',
+  'custom',
+] as const
+export type AccentColor = (typeof ACCENT_COLORS)[number]
+
+/** How tightly the interface packs its controls. */
+export const UI_DENSITIES = ['compact', 'cozy', 'airy'] as const
+export type UiDensity = (typeof UI_DENSITIES)[number]
+
+/** Global corner softness. */
+export const CORNER_STYLES = ['sharp', 'soft', 'round'] as const
+export type CornerStyle = (typeof CORNER_STYLES)[number]
+
+/** Scale applied to the whole interface, not just text. */
+export const FONT_SCALES = ['small', 'default', 'large', 'xlarge'] as const
+export type FontScale = (typeof FONT_SCALES)[number]
+
+/** What sits behind the content: a flat colour, a soft aura, a mesh or paper grain. */
+export const BACKGROUND_STYLES = ['plain', 'aura', 'mesh', 'paper'] as const
+export type BackgroundStyle = (typeof BACKGROUND_STYLES)[number]
+
+/** Surface treatment for cards: flat, elevated or frosted glass. */
+export const CARD_STYLES = ['flat', 'elevated', 'glass'] as const
+export type CardStyle = (typeof CARD_STYLES)[number]
+
+/** Whether interface transitions and decoration animations run. */
+export const MOTION_CHOICES = ['full', 'reduced'] as const
+export type MotionChoice = (typeof MOTION_CHOICES)[number]
+
 /** How the AI should shape the lemmas it returns. */
 export type LemmaForm = 'input' | 'infinitive' | 'base'
 
@@ -46,6 +89,24 @@ export type QueueLimit = (typeof QUEUE_LIMIT_OPTIONS)[number]
 
 export interface Settings {
   theme: ThemeChoice
+  /** Neutral palette behind the whole app. */
+  themePack: ThemePack
+  /** Accent palette used by buttons, links and active navigation. */
+  accent: AccentColor
+  /** Hex colour used when `accent` is `custom` (lower-case #rrggbb). */
+  customAccent: string
+  /** How tightly cards, controls and navigation pack together. */
+  density: UiDensity
+  /** Corner radius language. */
+  corners: CornerStyle
+  /** Interface scale. */
+  fontScale: FontScale
+  /** Background treatment behind the content. */
+  background: BackgroundStyle
+  /** Card surface treatment. */
+  cardStyle: CardStyle
+  /** Whether interface motion plays. */
+  motion: MotionChoice
   showPersian: boolean
   /** Color used for saved reader highlights. */
   highlightColor: HighlightColor
@@ -109,6 +170,15 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
+  themePack: 'warm',
+  accent: 'indigo',
+  customAccent: '#5563c1',
+  density: 'cozy',
+  corners: 'soft',
+  fontScale: 'default',
+  background: 'aura',
+  cardStyle: 'elevated',
+  motion: 'full',
   showPersian: true,
   highlightColor: 'yellow',
   defaultModel: 'gemini-3.8-flash',
@@ -138,8 +208,12 @@ export const DEFAULT_SETTINGS: Settings = {
   autoFetchBatchSize: 5,
 }
 
-/**
- * Merges stored settings over the defaults and migrates the legacy
+/** Picks a valid member of a fixed set, falling back to the default. */
+function pick<T extends string>(choices: readonly T[], value: unknown, fallback: T): T {
+  return choices.includes(value as T) ? (value as T) : fallback
+}
+
+/** Merges stored settings over the defaults and migrates the legacy
  * `verbsToInfinitive` toggle into the `lemmaForm` choice. Old browsers and
  * DB rows that never heard of the new keys keep working.
  */
@@ -147,6 +221,19 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
   const merged = { ...DEFAULT_SETTINGS, ...raw }
   // Drop the short-lived audio-only playback flag from old browsers/DB rows.
   delete (merged as unknown as Record<string, unknown>)['playbackMode']
+  merged.theme = pick(['light', 'dark', 'system'] as const, raw.theme, DEFAULT_SETTINGS.theme)
+  merged.themePack = pick(THEME_PACKS, raw.themePack, DEFAULT_SETTINGS.themePack)
+  merged.accent = pick(ACCENT_COLORS, raw.accent, DEFAULT_SETTINGS.accent)
+  const customAccent = typeof raw.customAccent === 'string' ? raw.customAccent.trim() : ''
+  merged.customAccent = /^#[0-9a-f]{6}$/i.test(customAccent)
+    ? customAccent.toLowerCase()
+    : DEFAULT_SETTINGS.customAccent
+  merged.density = pick(UI_DENSITIES, raw.density, DEFAULT_SETTINGS.density)
+  merged.corners = pick(CORNER_STYLES, raw.corners, DEFAULT_SETTINGS.corners)
+  merged.fontScale = pick(FONT_SCALES, raw.fontScale, DEFAULT_SETTINGS.fontScale)
+  merged.background = pick(BACKGROUND_STYLES, raw.background, DEFAULT_SETTINGS.background)
+  merged.cardStyle = pick(CARD_STYLES, raw.cardStyle, DEFAULT_SETTINGS.cardStyle)
+  merged.motion = pick(MOTION_CHOICES, raw.motion, DEFAULT_SETTINGS.motion)
   if (
     raw.lemmaForm !== 'input' &&
     raw.lemmaForm !== 'infinitive' &&
