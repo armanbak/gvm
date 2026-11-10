@@ -42,15 +42,10 @@
     bottom: calc(10px + env(safe-area-inset-bottom));
     z-index: 40;
     height: 64px;
-    overflow: hidden;
     border-radius: 22px;
-    border: 1px solid color-mix(in oklab, var(--border) 82%, transparent);
-    background: color-mix(in oklab, var(--surface) 86%, transparent);
-    box-shadow:
-      0 18px 40px -26px rgba(20, 22, 30, 0.55),
-      inset 0 1px 0 rgba(255, 255, 255, 0.5);
-    backdrop-filter: blur(var(--chrome-blur)) saturate(1.45);
-    -webkit-backdrop-filter: blur(var(--chrome-blur)) saturate(1.45);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    box-shadow: 0 12px 28px -26px rgba(20, 22, 30, 0.5);
   }
 
   /* Anything that floats above the bar, on a phone or on a desktop. */
@@ -351,43 +346,17 @@
     box-shadow: none;
   }
 
-  /* A single solid colour reads sharper than a gradient; the depth comes from
-     an inner highlight, a soft tinted shadow and a slow shine on hover. */
+  /* Flat accent fills. Depth comes from tone, not from shine or gradients. */
   .btn-primary {
     background: var(--accent);
     color: var(--on-accent);
-    box-shadow:
-      0 1px 0 rgba(255, 255, 255, 0.22) inset,
-      0 8px 22px -12px var(--accent-glow);
-  }
-
-  .btn-primary::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    border-radius: inherit;
-    background: linear-gradient(
-      110deg,
-      transparent 22%,
-      rgba(255, 255, 255, 0.28) 48%,
-      transparent 74%
-    );
-    transform: translateX(-130%);
-    transition: transform 650ms var(--ease-enter);
-    pointer-events: none;
+    box-shadow: 0 6px 16px -12px var(--accent-glow);
   }
 
   @media (hover: hover) {
     .btn-primary:hover:not(:disabled) {
-      background: color-mix(in oklab, var(--accent) 90%, #fff);
-      box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.28) inset,
-        0 14px 30px -12px var(--accent-glow);
-    }
-
-    .btn-primary:hover:not(:disabled)::before {
-      transform: translateX(130%);
+      background: color-mix(in oklab, var(--accent) 88%, #000);
+      box-shadow: 0 10px 22px -14px var(--accent-glow);
     }
   }
 
@@ -405,22 +374,17 @@
   }
 
   .btn-outline {
-    background: color-mix(in oklab, var(--surface) 94%, transparent);
-    border-color: color-mix(in oklab, var(--border-strong) 78%, var(--border));
+    background: var(--surface);
+    border-color: var(--border-strong);
     color: var(--text);
-    box-shadow:
-      0 1px 0 rgba(255, 255, 255, 0.6) inset,
-      0 2px 5px -4px rgba(20, 22, 30, 0.2);
+    box-shadow: none;
   }
 
   @media (hover: hover) {
     .btn-outline:hover:not(:disabled) {
-      border-color: color-mix(in oklab, var(--accent) 46%, var(--border));
-      background: color-mix(in oklab, var(--accent-soft) 62%, var(--surface));
+      border-color: color-mix(in oklab, var(--accent) 52%, var(--border));
+      background: var(--accent-soft);
       color: var(--accent-strong);
-      box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.55) inset,
-        0 10px 22px -16px var(--accent-glow);
     }
   }
 
@@ -439,17 +403,13 @@
   .btn-danger {
     background: var(--danger-strong);
     color: #fff;
-    box-shadow:
-      0 1px 0 rgba(255, 255, 255, 0.18) inset,
-      0 10px 24px -14px color-mix(in oklab, var(--danger) 70%, transparent);
+    box-shadow: 0 6px 16px -12px color-mix(in oklab, var(--danger) 65%, transparent);
   }
 
   @media (hover: hover) {
     .btn-danger:hover:not(:disabled) {
-      background: color-mix(in oklab, var(--danger-strong) 90%, #fff);
-      box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.22) inset,
-        0 14px 30px -14px color-mix(in oklab, var(--danger) 80%, transparent);
+      background: color-mix(in oklab, var(--danger-strong) 88%, #000);
+      box-shadow: 0 10px 22px -14px color-mix(in oklab, var(--danger) 75%, transparent);
     }
   }
 
@@ -601,21 +561,13 @@
     inset: 0;
     z-index: -1;
     border-radius: inherit;
-    background: linear-gradient(
-      100deg,
-      color-mix(in oklab, var(--accent) 17%, transparent),
-      color-mix(in oklab, var(--accent) 6%, transparent) 62%,
-      transparent
-    );
+    background: var(--accent-soft);
     box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 13%, transparent);
   }
 
   .nav-item-active .nav-item-icon {
     background: var(--accent);
     color: var(--on-accent);
-    box-shadow:
-      0 8px 18px -10px var(--accent-glow),
-      inset 0 1px 0 rgba(255, 255, 255, 0.24);
   }
 
   @media (max-width: 1023px) {
@@ -630,28 +582,9 @@
     position: absolute;
     inset: 6px 4px;
     z-index: -1;
-    overflow: hidden;
     border-radius: 16px;
-    background: linear-gradient(
-      180deg,
-      color-mix(in oklab, var(--accent) 20%, transparent),
-      color-mix(in oklab, var(--accent) 8%, transparent)
-    );
-    box-shadow:
-      inset 0 0 0 1px color-mix(in oklab, var(--accent) 16%, transparent),
-      0 10px 20px -16px var(--accent-glow);
-  }
-
-  .bottom-nav-glow {
-    position: absolute;
-    left: 50%;
-    top: -16px;
-    width: 34px;
-    height: 22px;
-    transform: translateX(-50%);
-    border-radius: 999px;
-    background: color-mix(in oklab, var(--accent) 55%, transparent);
-    filter: blur(12px);
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 16%, transparent);
   }
 
   @media (prefers-reduced-motion: reduce) {

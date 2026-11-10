@@ -44,9 +44,7 @@ export function BottomNav() {
                         layoutId="bottom-nav-pill"
                         className="bottom-nav-pill"
                         transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                      >
-                        <span className="bottom-nav-glow" />
-                      </motion.span>
+                      />
                     )}
                     <item.icon
                       size={23}
