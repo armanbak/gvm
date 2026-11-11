@@ -23,6 +23,9 @@ import {
   FONT_WEIGHTS,
   HIGHLIGHT_COLORS,
   MOTION_CHOICES,
+  PLAYER_SPEEDS,
+  PLAYER_SUBTITLE_FONT_MAX,
+  PLAYER_SUBTITLE_FONT_MIN,
   TEXT_SIZES,
   THEME_PACKS,
   UI_DENSITIES,
@@ -254,6 +257,12 @@ export const settingsSchema = z.object({
   contentFontWeight: z.enum(FONT_WEIGHTS).default('medium'),
   textSize: z.enum(TEXT_SIZES).default('default'),
   background: z.enum(BACKGROUND_STYLES).default('aura'),
+  backgroundIntensity: z.number().min(0.2).max(1.5).default(1),
+  backgroundAnimated: z.boolean().default(true),
+  customBackground: z.union([z.literal(''), z.string().regex(/^#[0-9a-f]{6}$/i)]).default(''),
+  customSurface: z.union([z.literal(''), z.string().regex(/^#[0-9a-f]{6}$/i)]).default(''),
+  customText: z.union([z.literal(''), z.string().regex(/^#[0-9a-f]{6}$/i)]).default(''),
+  customBorder: z.union([z.literal(''), z.string().regex(/^#[0-9a-f]{6}$/i)]).default(''),
   cardStyle: z.enum(CARD_STYLES).default('elevated'),
   motion: z.enum(MOTION_CHOICES).default('full'),
   showPersian: z.boolean(),
@@ -290,6 +299,18 @@ export const settingsSchema = z.object({
       z.enum(['persian', 'persian_only', 'queue', 'library_first']),
     )
     .default('queue'),
+  playerSpeed: z.union(PLAYER_SPEEDS.map((speed) => z.literal(speed))).default(1),
+  playerQuality: z.string().trim().min(1).max(24).default('auto'),
+  playerUseGlobalLayout: z.boolean().default(true),
+  playerSubtitleLayout: z
+    .object({
+      x: z.number().min(4).max(96),
+      y: z.number().min(4).max(96),
+      fontSize: z.number().min(PLAYER_SUBTITLE_FONT_MIN).max(PLAYER_SUBTITLE_FONT_MAX),
+    })
+    .default({ x: 50, y: 84, fontSize: 18 }),
+  playerAutoplayNext: z.boolean().default(false),
+  ignoredChannelIds: z.array(z.string().trim().min(1).max(64)).max(500).default([]),
   prefetchPersian: z.boolean().default(true),
   prefetchMinLevel: z.enum(CEFR_LEVELS).default('B1'),
   prefetchLookaheadMinutes: z

@@ -37,12 +37,15 @@ import {
   applyAppearance,
   setAccent,
   setBackground,
+  setBackgroundAnimated,
+  setBackgroundIntensity,
   setCardStyle,
   setClassicDesign,
   setContentFontFamily,
   setContentFontWeight,
   setCorners,
   setCustomAccent,
+  setCustomColor,
   setDensity,
   setFabLocked,
   setFontScale,
@@ -53,6 +56,9 @@ import {
   setShowPersian,
   setTextSize,
   setTheme,
+  resetCustomColors,
+  setThemePack,
+  type CustomColorKey,
 } from './settingsSlice'
 
 interface Preset {
@@ -81,6 +87,17 @@ const PRESETS: Preset[] = [
     swatches: ['#f5f2ec', '#5563c1', '#ffffff'],
   },
   {
+    id: 'parchment',
+    name: 'Parchment',
+    blurb: 'Sand, copper and woven paper',
+    pack: 'sand',
+    accent: 'copper',
+    background: 'linen',
+    cardStyle: 'elevated',
+    corners: 'soft',
+    swatches: ['#f7f1e6', '#a9612f', '#fffdf8'],
+  },
+  {
     id: 'midnight',
     name: 'Midnight',
     blurb: 'Inky glass, electric violet',
@@ -90,6 +107,17 @@ const PRESETS: Preset[] = [
     cardStyle: 'glass',
     corners: 'round',
     swatches: ['#111113', '#b394e6', '#1a1a1e'],
+  },
+  {
+    id: 'neon',
+    name: 'Neon',
+    blurb: 'Graphite shell, fuchsia signal',
+    pack: 'mono',
+    accent: 'fuchsia',
+    background: 'nebula',
+    cardStyle: 'glass',
+    corners: 'round',
+    swatches: ['#111113', '#d38ad9', '#1a1a1e'],
   },
   {
     id: 'coastal',
@@ -103,15 +131,48 @@ const PRESETS: Preset[] = [
     swatches: ['#f2f5fa', '#2f7fc1', '#ffffff'],
   },
   {
+    id: 'nordic',
+    name: 'Nordic',
+    blurb: 'Grey light, clear sky',
+    pack: 'slate',
+    accent: 'sky',
+    background: 'lagoon',
+    cardStyle: 'flat',
+    corners: 'sharp',
+    swatches: ['#f1f3f6', '#2f8fc4', '#ffffff'],
+  },
+  {
+    id: 'deep-sea',
+    name: 'Deep sea',
+    blurb: 'Ocean neutrals, teal current',
+    pack: 'ocean',
+    accent: 'teal',
+    background: 'aurora',
+    cardStyle: 'elevated',
+    corners: 'soft',
+    swatches: ['#edf5f7', '#268d8d', '#ffffff'],
+  },
+  {
     id: 'evergreen',
     name: 'Evergreen',
     blurb: 'Forest neutrals, emerald accents',
     pack: 'forest',
     accent: 'emerald',
-    background: 'aura',
+    background: 'forest-mist',
     cardStyle: 'elevated',
     corners: 'soft',
     swatches: ['#f2f6f0', '#2f8f63', '#ffffff'],
+  },
+  {
+    id: 'moss',
+    name: 'Moss',
+    blurb: 'Mint light, quiet lime',
+    pack: 'mint',
+    accent: 'lime',
+    background: 'forest-mist',
+    cardStyle: 'flat',
+    corners: 'soft',
+    swatches: ['#eef7f2', '#6f9a1f', '#ffffff'],
   },
   {
     id: 'blossom',
@@ -119,10 +180,65 @@ const PRESETS: Preset[] = [
     blurb: 'Blush paper, rose glow',
     pack: 'blush',
     accent: 'rose',
-    background: 'aura',
+    background: 'sakura',
     cardStyle: 'glass',
     corners: 'round',
     swatches: ['#f9f3f5', '#b8456b', '#ffffff'],
+  },
+  {
+    id: 'lavender',
+    name: 'Lavender',
+    blurb: 'Plum haze, soft violet',
+    pack: 'plum',
+    accent: 'violet',
+    background: 'dusk',
+    cardStyle: 'elevated',
+    corners: 'round',
+    swatches: ['#f6f1f8', '#7a58b8', '#ffffff'],
+  },
+  {
+    id: 'espresso',
+    name: 'Espresso',
+    blurb: 'Coffee neutrals, warm amber',
+    pack: 'coffee',
+    accent: 'amber',
+    background: 'linen',
+    cardStyle: 'elevated',
+    corners: 'soft',
+    swatches: ['#f4f0eb', '#b1780f', '#fffdfa'],
+  },
+  {
+    id: 'sunrise',
+    name: 'Sunrise',
+    blurb: 'Warm paper, coral horizon',
+    pack: 'warm',
+    accent: 'coral',
+    background: 'dawn',
+    cardStyle: 'elevated',
+    corners: 'soft',
+    swatches: ['#f5f2ec', '#c2554f', '#ffffff'],
+  },
+  {
+    id: 'blue-hour',
+    name: 'Blue hour',
+    blurb: 'Cool dusk, luminous sky',
+    pack: 'cool',
+    accent: 'sky',
+    background: 'dusk',
+    cardStyle: 'glass',
+    corners: 'soft',
+    swatches: ['#f2f5fa', '#2f8fc4', '#ffffff'],
+  },
+  {
+    id: 'terracotta',
+    name: 'Terracotta',
+    blurb: 'Sand and clay, low sun',
+    pack: 'sand',
+    accent: 'coral',
+    background: 'sunset',
+    cardStyle: 'flat',
+    corners: 'soft',
+    swatches: ['#f7f1e6', '#c2554f', '#fffdf8'],
   },
   {
     id: 'graphite',
@@ -137,6 +253,21 @@ const PRESETS: Preset[] = [
   },
 ]
 
+/** Neutral palettes offered independently of the named presets. */
+const PACKS: { value: ThemePack; label: string; swatches: [string, string, string] }[] = [
+  { value: 'warm', label: 'Warm', swatches: ['#f5f2ec', '#e6e1d7', '#1b1f2a'] },
+  { value: 'sand', label: 'Sand', swatches: ['#f7f1e6', '#e8dcc8', '#292219'] },
+  { value: 'cool', label: 'Cool', swatches: ['#f2f5fa', '#e0e6ef', '#1a2230'] },
+  { value: 'slate', label: 'Slate', swatches: ['#f1f3f6', '#e0e4ea', '#1a1f27'] },
+  { value: 'ocean', label: 'Ocean', swatches: ['#edf5f7', '#d9e8ec', '#17272b'] },
+  { value: 'forest', label: 'Forest', swatches: ['#f2f6f0', '#dfe7d9', '#1d261d'] },
+  { value: 'mint', label: 'Mint', swatches: ['#eef7f2', '#d9ebe1', '#17271f'] },
+  { value: 'blush', label: 'Blush', swatches: ['#f9f3f5', '#ecdfe5', '#291f24'] },
+  { value: 'plum', label: 'Plum', swatches: ['#f6f1f8', '#e8dcee', '#261d2b'] },
+  { value: 'coffee', label: 'Coffee', swatches: ['#f4f0eb', '#e6ddd3', '#281f19'] },
+  { value: 'mono', label: 'Mono', swatches: ['#f4f4f6', '#e4e4e8', '#1b1b1f'] },
+]
+
 const ACCENTS: { value: AccentColor; label: string; swatch: string }[] = [
   { value: 'indigo', label: 'Indigo', swatch: '#5563c1' },
   { value: 'ocean', label: 'Ocean', swatch: '#2f7fc1' },
@@ -147,6 +278,10 @@ const ACCENTS: { value: AccentColor; label: string; swatch: string }[] = [
   { value: 'rose', label: 'Rose', swatch: '#b8456b' },
   { value: 'violet', label: 'Violet', swatch: '#7a58b8' },
   { value: 'graphite', label: 'Graphite', swatch: '#4b5563' },
+  { value: 'sky', label: 'Sky', swatch: '#2f8fc4' },
+  { value: 'lime', label: 'Lime', swatch: '#6f9a1f' },
+  { value: 'fuchsia', label: 'Fuchsia', swatch: '#a94bb5' },
+  { value: 'copper', label: 'Copper', swatch: '#a9612f' },
 ]
 
 const THEME_OPTIONS: { value: ThemeChoice; label: string }[] = [
@@ -211,6 +346,55 @@ const BACKGROUNDS: { value: BackgroundStyle; label: string; hint: string; classN
   { value: 'dots', label: 'Dots', hint: 'Bold halftone', className: 'bg-preview-dots' },
   { value: 'sunset', label: 'Sunset', hint: 'Warm horizon', className: 'bg-preview-sunset' },
   { value: 'aurora', label: 'Aurora', hint: 'Drifting colour', className: 'bg-preview-aurora' },
+  {
+    value: 'lagoon',
+    label: 'Lagoon',
+    hint: 'Green-blue water',
+    className:
+      'bg-bg bg-[radial-gradient(circle_at_10%_0%,var(--das-soft),transparent_60%),radial-gradient(circle_at_90%_100%,var(--accent-soft),transparent_60%)]',
+  },
+  {
+    value: 'dawn',
+    label: 'Dawn',
+    hint: 'Peach and rose',
+    className:
+      'bg-bg bg-[radial-gradient(circle_at_20%_0%,var(--warning-soft),transparent_58%),radial-gradient(circle_at_90%_60%,var(--die-soft),transparent_60%)]',
+  },
+  {
+    value: 'dusk',
+    label: 'Dusk',
+    hint: 'Violet evening',
+    className:
+      'bg-bg bg-[radial-gradient(circle_at_80%_0%,var(--accent-soft),transparent_58%),radial-gradient(circle_at_10%_80%,var(--die-soft),transparent_62%)]',
+  },
+  {
+    value: 'sakura',
+    label: 'Sakura',
+    hint: 'Soft blossom',
+    className:
+      'bg-bg bg-[radial-gradient(circle_at_15%_0%,var(--die-soft),transparent_58%),radial-gradient(circle_at_85%_90%,var(--warning-soft),transparent_60%)]',
+  },
+  {
+    value: 'nebula',
+    label: 'Nebula',
+    hint: 'Deep space cloud',
+    className:
+      'bg-bg bg-[radial-gradient(circle_at_25%_20%,var(--accent-soft),transparent_55%),radial-gradient(circle_at_80%_70%,var(--die-soft),transparent_58%),radial-gradient(circle_at_50%_100%,var(--der-soft),transparent_58%)]',
+  },
+  {
+    value: 'forest-mist',
+    label: 'Forest mist',
+    hint: 'Green haze',
+    className:
+      'bg-bg bg-[radial-gradient(circle_at_20%_0%,var(--das-soft),transparent_58%),radial-gradient(circle_at_90%_80%,var(--success-soft),transparent_60%)]',
+  },
+  {
+    value: 'linen',
+    label: 'Linen',
+    hint: 'Woven texture',
+    className:
+      'bg-bg bg-[repeating-linear-gradient(0deg,var(--border)_0_1px,transparent_1px_4px),repeating-linear-gradient(90deg,var(--border)_0_1px,transparent_1px_4px)]',
+  },
 ]
 
 const DENSITIES: { value: UiDensity; label: string }[] = [
@@ -471,6 +655,71 @@ function HighlightPicker({
   )
 }
 
+/** Fine-grained palette overrides. Empty values fall back to the theme pack. */
+function CustomColors() {
+  const dispatch = useAppDispatch()
+  const settings = useAppSelector((state) => state.settings)
+  const rows: { key: CustomColorKey; label: string; fallback: string }[] = [
+    { key: 'customBackground', label: 'Background', fallback: '#f5f2ec' },
+    { key: 'customSurface', label: 'Cards', fallback: '#ffffff' },
+    { key: 'customText', label: 'Text', fallback: '#1b1f2a' },
+    { key: 'customBorder', label: 'Borders', fallback: '#e6e1d7' },
+  ]
+  return (
+    <div>
+      <div className="flex items-start justify-between gap-3">
+        <SectionHead
+          icon={Drop}
+          title="Advanced colours"
+          hint="Override individual tokens when a preset is not quite right."
+        />
+        <button
+          type="button"
+          className="btn btn-ghost min-h-8 shrink-0 px-2 text-xs"
+          onClick={() => dispatch(resetCustomColors())}
+        >
+          Auto
+        </button>
+      </div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {rows.map((row) => {
+          const value = settings[row.key]
+          return (
+            <div
+              key={row.key}
+              className="flex items-center gap-2 rounded-control border border-border bg-surface px-2 py-1.5"
+            >
+              <input
+                type="color"
+                aria-label={`${row.label} colour`}
+                value={value || row.fallback}
+                onChange={(event) =>
+                  dispatch(setCustomColor({ key: row.key, value: event.target.value }))
+                }
+                className="size-6 shrink-0 cursor-pointer appearance-none overflow-hidden rounded-full border border-border bg-transparent p-0 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0"
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-xs font-semibold">{row.label}</span>
+                <span className="block truncate text-[10px] text-muted">{value || 'Theme'}</span>
+              </span>
+              {value && (
+                <button
+                  type="button"
+                  aria-label={`Reset ${row.label}`}
+                  className="text-muted hover:text-text"
+                  onClick={() => dispatch(setCustomColor({ key: row.key, value: '' }))}
+                >
+                  <ArrowCounterClockwise size={13} weight="bold" />
+                </button>
+              )}
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 /** Appearance studio: theme mode, named presets and every layout knob. */
 export function AppearanceSection() {
   const dispatch = useAppDispatch()
@@ -521,6 +770,9 @@ export function AppearanceSection() {
             dispatch(setContentFontWeight(DEFAULT_SETTINGS.contentFontWeight))
             dispatch(setTextSize(DEFAULT_SETTINGS.textSize))
             dispatch(setMotion(DEFAULT_SETTINGS.motion))
+            dispatch(setBackgroundIntensity(DEFAULT_SETTINGS.backgroundIntensity))
+            dispatch(setBackgroundAnimated(DEFAULT_SETTINGS.backgroundAnimated))
+            dispatch(resetCustomColors())
           }}
         >
           <ArrowCounterClockwise size={15} weight="bold" />
@@ -632,6 +884,55 @@ export function AppearanceSection() {
           <div className="my-4 h-px bg-border" />
 
           <SectionHead
+            icon={Palette}
+            title="Neutral palette"
+            hint="The paper, cards and text underneath every accent."
+          />
+          <div
+            role="radiogroup"
+            aria-label="Neutral palette"
+            className="grid grid-cols-2 gap-1.5 sm:grid-cols-3"
+          >
+            {PACKS.map((pack) => {
+              const active = settings.themePack === pack.value
+              return (
+                <button
+                  key={pack.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  aria-label={`Palette: ${pack.label}`}
+                  onClick={() => dispatch(setThemePack(pack.value))}
+                  className={[
+                    'flex items-center gap-2 rounded-control border px-2 py-1.5 text-left transition-all',
+                    active
+                      ? 'border-accent/40 bg-accent-soft/50'
+                      : 'border-border bg-surface hover:border-border-strong',
+                  ].join(' ')}
+                >
+                  <span className="flex shrink-0 -space-x-1">
+                    {pack.swatches.map((color) => (
+                      <span
+                        key={color}
+                        className="size-4 rounded-full border-2 border-surface"
+                        style={{ backgroundColor: color }}
+                      />
+                    ))}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-xs font-semibold">
+                    {pack.label}
+                  </span>
+                  {active && (
+                    <Check size={12} weight="bold" className="shrink-0 text-accent-strong" />
+                  )}
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="my-4 h-px bg-border" />
+
+          <SectionHead
             icon={Swatches}
             title="Accent"
             hint="Buttons, links, focus rings and active navigation."
@@ -731,6 +1032,34 @@ export function AppearanceSection() {
                     </button>
                   )
                 })}
+              </div>
+
+              <label className="mt-3 block">
+                <span className="mb-1 flex items-center justify-between text-xs font-semibold">
+                  <span>Intensity</span>
+                  <span className="text-muted">
+                    {Math.round(settings.backgroundIntensity * 100)}%
+                  </span>
+                </span>
+                <input
+                  type="range"
+                  min={20}
+                  max={150}
+                  step={5}
+                  value={Math.round(settings.backgroundIntensity * 100)}
+                  aria-label="Background intensity"
+                  onChange={(event) =>
+                    dispatch(setBackgroundIntensity(Number(event.target.value) / 100))
+                  }
+                  className="w-full accent-[var(--accent)]"
+                />
+              </label>
+              <div className="mt-2">
+                <Toggle
+                  label="Animate background"
+                  checked={settings.backgroundAnimated}
+                  onChange={(checked) => dispatch(setBackgroundAnimated(checked))}
+                />
               </div>
             </div>
 
@@ -851,6 +1180,10 @@ export function AppearanceSection() {
               onChange={(value) => dispatch(setMotion(value))}
             />
           </div>
+
+          <div className="my-4 h-px bg-border" />
+
+          <CustomColors />
 
           <div className="mt-4 rounded-control border border-border bg-surface-2/70 p-3">
             <p className="muted-label mb-2">Live preview</p>

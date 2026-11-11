@@ -234,4 +234,53 @@ describe('normalizeSettings', () => {
     expect(normalizeSettings({ classicDesign: true }).classicDesign).toBe(true)
     expect(normalizeSettings({ classicDesign: 'yes' as never }).classicDesign).toBe(false)
   })
+
+  it('defaults the background treatment and clamps its intensity', () => {
+    expect(normalizeSettings({})).toMatchObject({
+      backgroundIntensity: 1,
+      backgroundAnimated: true,
+    })
+    expect(normalizeSettings({ backgroundIntensity: 2 }).backgroundIntensity).toBe(1.5)
+    expect(normalizeSettings({ backgroundIntensity: 0 }).backgroundIntensity).toBe(0.2)
+    expect(normalizeSettings({ backgroundIntensity: 'loud' as never }).backgroundIntensity).toBe(1)
+    expect(normalizeSettings({ backgroundAnimated: false }).backgroundAnimated).toBe(false)
+    expect(normalizeSettings({ backgroundAnimated: 'no' as never }).backgroundAnimated).toBe(true)
+  })
+
+  it('keeps only valid custom colour overrides and normalises their case', () => {
+    expect(normalizeSettings({ customBackground: '#ABC123' }).customBackground).toBe('#abc123')
+    expect(normalizeSettings({ customSurface: 'white' as never }).customSurface).toBe('')
+    expect(normalizeSettings({ customText: '#fff' as never }).customText).toBe('')
+    expect(normalizeSettings({ customBorder: ' #112233 ' }).customBorder).toBe('#112233')
+  })
+
+  it('defaults global player settings and clamps the subtitle layout', () => {
+    expect(normalizeSettings({})).toMatchObject({
+      playerSpeed: 1,
+      playerQuality: 'auto',
+      playerUseGlobalLayout: true,
+      playerAutoplayNext: false,
+      playerSubtitleLayout: { x: 50, y: 84, fontSize: 18 },
+    })
+    expect(normalizeSettings({ playerSpeed: 1.5 }).playerSpeed).toBe(1.5)
+    expect(normalizeSettings({ playerSpeed: 3 as never }).playerSpeed).toBe(1)
+    expect(normalizeSettings({ playerQuality: ' 720p ' }).playerQuality).toBe('720p')
+    expect(normalizeSettings({ playerQuality: '' as never }).playerQuality).toBe('auto')
+    expect(normalizeSettings({ playerAutoplayNext: true }).playerAutoplayNext).toBe(true)
+    expect(
+      normalizeSettings({
+        playerSubtitleLayout: { x: 120, y: -4, fontSize: 80 },
+      }).playerSubtitleLayout,
+    ).toEqual({ x: 96, y: 4, fontSize: 32 })
+  })
+
+  it('cleans up ignored channels into a unique, trimmed list', () => {
+    expect(normalizeSettings({}).ignoredChannelIds).toEqual([])
+    expect(
+      normalizeSettings({
+        ignoredChannelIds: [' UC1 ', 'UC1', '', 'UC2', 7 as never],
+      }).ignoredChannelIds,
+    ).toEqual(['UC1', 'UC2'])
+    expect(normalizeSettings({ ignoredChannelIds: 'UC1' as never }).ignoredChannelIds).toEqual([])
+  })
 })

@@ -116,8 +116,10 @@
     inset: -20%;
     z-index: -1;
     pointer-events: none;
-    background-color: var(--bg);
-    transition: background-color 400ms ease;
+    opacity: var(--bg-strength, 1);
+    transition:
+      background-color 400ms ease,
+      opacity 300ms ease;
     will-change: transform;
   }
 
@@ -239,6 +241,153 @@
         transparent 60%
       );
     animation: aurora-sway 30s ease-in-out infinite alternate;
+  }
+
+  html[data-bg-style='lagoon'] body::before {
+    background-image:
+      radial-gradient(
+        52rem 34rem at 8% -6%,
+        color-mix(in oklab, var(--das) 34%, transparent),
+        transparent 62%
+      ),
+      radial-gradient(
+        44rem 30rem at 96% 18%,
+        color-mix(in oklab, var(--accent) 26%, transparent),
+        transparent 64%
+      ),
+      radial-gradient(
+        40rem 28rem at 42% 108%,
+        color-mix(in oklab, var(--der) 22%, transparent),
+        transparent 62%
+      );
+    animation: aura-drift 30s ease-in-out infinite alternate;
+  }
+
+  html[data-bg-style='dawn'] body::before {
+    background-image:
+      radial-gradient(
+        60rem 40rem at 18% -8%,
+        color-mix(in oklab, var(--warning) 40%, transparent),
+        transparent 62%
+      ),
+      radial-gradient(
+        48rem 34rem at 88% 6%,
+        color-mix(in oklab, var(--die) 28%, transparent),
+        transparent 64%
+      ),
+      radial-gradient(
+        44rem 32rem at 52% 104%,
+        color-mix(in oklab, var(--accent) 20%, transparent),
+        transparent 66%
+      );
+    animation: sunset-shift 36s ease-in-out infinite alternate;
+  }
+
+  html[data-bg-style='dusk'] body::before {
+    background-image:
+      radial-gradient(
+        56rem 38rem at 84% 0%,
+        color-mix(in oklab, var(--accent) 34%, transparent),
+        transparent 62%
+      ),
+      radial-gradient(
+        46rem 32rem at 8% 22%,
+        color-mix(in oklab, var(--die) 26%, transparent),
+        transparent 64%
+      ),
+      radial-gradient(
+        50rem 34rem at 46% 108%,
+        color-mix(in oklab, var(--der) 22%, transparent),
+        transparent 64%
+      );
+    animation: mesh-drift 40s ease-in-out infinite alternate;
+  }
+
+  html[data-bg-style='sakura'] body::before {
+    background-image:
+      radial-gradient(
+        48rem 32rem at 12% 0%,
+        color-mix(in oklab, var(--die) 30%, transparent),
+        transparent 62%
+      ),
+      radial-gradient(
+        44rem 30rem at 92% 24%,
+        color-mix(in oklab, var(--warning) 20%, transparent),
+        transparent 64%
+      ),
+      radial-gradient(
+        40rem 30rem at 48% 106%,
+        color-mix(in oklab, var(--accent) 18%, transparent),
+        transparent 66%
+      );
+    animation: aurora-sway 34s ease-in-out infinite alternate;
+  }
+
+  html[data-bg-style='nebula'] body::before {
+    background-image:
+      radial-gradient(
+        44rem 30rem at 22% 18%,
+        color-mix(in oklab, var(--accent) 44%, transparent),
+        transparent 58%
+      ),
+      radial-gradient(
+        38rem 26rem at 82% 36%,
+        color-mix(in oklab, var(--die) 34%, transparent),
+        transparent 60%
+      ),
+      radial-gradient(
+        34rem 24rem at 52% 92%,
+        color-mix(in oklab, var(--der) 32%, transparent),
+        transparent 60%
+      );
+    animation: mesh-drift 38s ease-in-out infinite alternate;
+  }
+
+  html[data-bg-style='forest-mist'] body::before {
+    background-image:
+      radial-gradient(
+        52rem 34rem at 16% 6%,
+        color-mix(in oklab, var(--das) 32%, transparent),
+        transparent 62%
+      ),
+      radial-gradient(
+        44rem 30rem at 88% 28%,
+        color-mix(in oklab, var(--success) 22%, transparent),
+        transparent 64%
+      ),
+      radial-gradient(
+        42rem 30rem at 54% 108%,
+        color-mix(in oklab, var(--accent) 16%, transparent),
+        transparent 66%
+      );
+    animation: aura-drift 32s ease-in-out infinite alternate;
+  }
+
+  html[data-bg-style='linen'] body::before {
+    background-image:
+      repeating-linear-gradient(
+        0deg,
+        color-mix(in oklab, var(--text) 4%, transparent) 0 1px,
+        transparent 1px 4px
+      ),
+      repeating-linear-gradient(
+        90deg,
+        color-mix(in oklab, var(--text) 3%, transparent) 0 1px,
+        transparent 1px 4px
+      ),
+      radial-gradient(
+        40rem 30rem at 80% 0%,
+        color-mix(in oklab, var(--accent) 10%, transparent),
+        transparent 70%
+      );
+    opacity: calc(var(--bg-strength, 1) * 0.85);
+  }
+
+  /* The backdrop rests while a video plays, and whenever motion is reduced. */
+  html[data-bg-animated='off'] body::before,
+  html[data-motion='reduced'] body::before,
+  html[data-video-playing='true'] body::before {
+    animation: none !important;
   }
 
   @keyframes aura-drift {

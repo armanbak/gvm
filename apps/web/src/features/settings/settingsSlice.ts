@@ -13,6 +13,8 @@ import {
   type HighlightColor,
   type LemmaForm,
   type MotionChoice,
+  type PlayerSpeed,
+  type PlayerSubtitleLayout,
   type PrefetchLookaheadMinutes,
   type PromptVersion,
   type QueueLimit,
@@ -29,6 +31,11 @@ import {
 } from '@wortschatz/shared/settings'
 
 const STORAGE_KEY = 'wortschatz.settings.v1'
+
+/** The four custom colour overrides the appearance studio can write. */
+export type CustomColorKey = 'customBackground' | 'customSurface' | 'customText' | 'customBorder'
+
+const HEX = /^#[0-9a-f]{6}$/i
 
 /** UI preferences. Persisted locally now, synced with the signed-in user later. */
 type SettingsState = Settings
@@ -92,6 +99,23 @@ const settingsSlice = createSlice({
     },
     setBackground(state, action: PayloadAction<BackgroundStyle>) {
       state.background = action.payload
+    },
+    setBackgroundIntensity(state, action: PayloadAction<number>) {
+      if (!Number.isFinite(action.payload)) return
+      state.backgroundIntensity = Math.min(1.5, Math.max(0.2, action.payload))
+    },
+    setBackgroundAnimated(state, action: PayloadAction<boolean>) {
+      state.backgroundAnimated = action.payload
+    },
+    setCustomColor(state, action: PayloadAction<{ key: CustomColorKey; value: string }>) {
+      const { key, value } = action.payload
+      if (value === '' || HEX.test(value)) state[key] = value.toLowerCase()
+    },
+    resetCustomColors(state) {
+      state.customBackground = ''
+      state.customSurface = ''
+      state.customText = ''
+      state.customBorder = ''
     },
     setCardStyle(state, action: PayloadAction<CardStyle>) {
       state.cardStyle = action.payload
@@ -181,6 +205,34 @@ const settingsSlice = createSlice({
     setSubtitleTap(state, action: PayloadAction<SubtitleTap>) {
       state.subtitleTap = action.payload
     },
+    setPlayerSpeed(state, action: PayloadAction<PlayerSpeed>) {
+      state.playerSpeed = action.payload
+    },
+    setPlayerQuality(state, action: PayloadAction<string>) {
+      state.playerQuality = action.payload.trim().slice(0, 24) || 'auto'
+    },
+    setPlayerUseGlobalLayout(state, action: PayloadAction<boolean>) {
+      state.playerUseGlobalLayout = action.payload
+    },
+    setPlayerSubtitleLayout(state, action: PayloadAction<PlayerSubtitleLayout>) {
+      const layout = action.payload
+      state.playerSubtitleLayout = {
+        x: Math.min(96, Math.max(4, layout.x)),
+        y: Math.min(96, Math.max(4, layout.y)),
+        fontSize: Math.min(32, Math.max(14, layout.fontSize)),
+      }
+    },
+    setPlayerAutoplayNext(state, action: PayloadAction<boolean>) {
+      state.playerAutoplayNext = action.payload
+    },
+    ignoreChannel(state, action: PayloadAction<string>) {
+      const id = action.payload.trim()
+      if (!id || state.ignoredChannelIds.includes(id)) return
+      state.ignoredChannelIds = [...state.ignoredChannelIds, id].slice(-500)
+    },
+    setIgnoredChannels(state, action: PayloadAction<string[]>) {
+      state.ignoredChannelIds = [...new Set(action.payload.map((id) => id.trim()).filter(Boolean))]
+    },
     setPrefetchPersian(state, action: PayloadAction<boolean>) {
       state.prefetchPersian = action.payload
     },
@@ -224,6 +276,10 @@ export const {
   setContentFontWeight,
   setTextSize,
   setBackground,
+  setBackgroundIntensity,
+  setBackgroundAnimated,
+  setCustomColor,
+  resetCustomColors,
   setCardStyle,
   setMotion,
   applyAppearance,
@@ -249,6 +305,13 @@ export const {
   setSubtitleOverlayLines,
   setSubtitleFollow,
   setSubtitleTap,
+  setPlayerSpeed,
+  setPlayerQuality,
+  setPlayerUseGlobalLayout,
+  setPlayerSubtitleLayout,
+  setPlayerAutoplayNext,
+  ignoreChannel,
+  setIgnoredChannels,
   setPrefetchPersian,
   setPrefetchMinLevel,
   setPrefetchLookaheadMinutes,

@@ -43,6 +43,12 @@ function renderPage() {
   return store
 }
 
+/** Settings are split into tabs; AI, player and account controls live behind one. */
+function openTab(name: 'Interface' | 'AI' | 'Player' | 'Account') {
+  const tabs = screen.getByRole('radiogroup', { name: 'Settings section' })
+  fireEvent.click(within(tabs).getByRole('radio', { name }))
+}
+
 /** Bodies can only be read once, so each Request's payload is memoised. */
 const bodyCache = new Map<Request, unknown>()
 
@@ -88,9 +94,14 @@ describe('SettingsPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument()
     expect(screen.getByText('Appearance')).toBeInTheDocument()
-    expect(screen.getByText('AI')).toBeInTheDocument()
-    expect(screen.getByText('Your data')).toBeInTheDocument()
+    expect(screen.queryByText('Your data')).not.toBeInTheDocument()
+
+    openTab('AI')
+    expect(screen.getByRole('heading', { name: 'AI' })).toBeInTheDocument()
     expect(screen.getByLabelText('Default model')).toHaveValue('gemini-3.8-flash')
+
+    openTab('Account')
+    expect(screen.getByText('Your data')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Manage categories and sections' })).toHaveAttribute(
       'href',
       '/categories',
@@ -180,6 +191,7 @@ describe('SettingsPage', () => {
   it('pushes the subtitle-follow preference to the account', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })
+    openTab('Player')
 
     fireEvent.click(screen.getByRole('switch', { name: 'Follow current subtitle line' }))
 
@@ -194,6 +206,7 @@ describe('SettingsPage', () => {
   it('pushes the lemma-form choice to the account', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })
+    openTab('AI')
 
     fireEvent.click(screen.getByRole('radio', { name: 'Everything as base form' }))
 
@@ -208,6 +221,7 @@ describe('SettingsPage', () => {
   it('pushes the empty-fields preference to the account', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })
+    openTab('AI')
 
     fireEvent.click(screen.getByRole('switch', { name: 'Accept empty fields from AI' }))
 
@@ -236,6 +250,7 @@ describe('SettingsPage', () => {
   it('pushes the words-per-request choice to the account', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })
+    openTab('AI')
 
     fireEvent.change(screen.getByLabelText('Words per AI request'), {
       target: { value: '3' },
@@ -268,6 +283,7 @@ describe('SettingsPage', () => {
   it('pushes the auto-fetch batch choice to the account', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })
+    openTab('Player')
 
     fireEvent.change(screen.getByLabelText('Auto-fetch full meanings'), {
       target: { value: '3' },
@@ -284,6 +300,7 @@ describe('SettingsPage', () => {
   it('pushes the temperature and thinking choices to the account', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })
+    openTab('AI')
 
     fireEvent.change(screen.getByLabelText('AI temperature'), {
       target: { value: '0.5' },
@@ -303,6 +320,7 @@ describe('SettingsPage', () => {
   it('pushes the prompt version choice to the account', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })
+    openTab('AI')
 
     fireEvent.click(screen.getByRole('radio', { name: 'Classic' }))
 
@@ -317,6 +335,7 @@ describe('SettingsPage', () => {
   it('pushes the video subtitle choices to the account', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })
+    openTab('Player')
 
     fireEvent.click(screen.getByRole('radio', { name: 'Lines below' }))
     fireEvent.change(screen.getByLabelText('Subtitle lines'), {
@@ -336,6 +355,7 @@ describe('SettingsPage', () => {
   it('pushes the subtitle tap choice to the account', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })
+    openTab('Player')
 
     fireEvent.click(screen.getByRole('radio', { name: 'Persian + queue' }))
 
@@ -350,6 +370,7 @@ describe('SettingsPage', () => {
   it('pushes the Persian prefetch choices to the account', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })
+    openTab('Player')
 
     fireEvent.change(screen.getByLabelText('Prefetch from level'), { target: { value: 'C1' } })
     fireEvent.change(screen.getByLabelText('Keep next minutes ready'), {
@@ -371,6 +392,7 @@ describe('SettingsPage', () => {
   it('pushes the entry length choices to the account', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })
+    openTab('AI')
 
     fireEvent.change(screen.getByLabelText('Example length'), {
       target: { value: 'short' },
@@ -392,6 +414,7 @@ describe('SettingsPage', () => {
   it('hides the length options while the classic prompt is active', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })
+    openTab('AI')
 
     expect(screen.getByLabelText('Examples per meaning')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('radio', { name: 'Classic' }))
@@ -418,6 +441,7 @@ describe('SettingsPage', () => {
   it('hides delete behind the exact profile name', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })
+    openTab('Account')
 
     const button = screen.getByRole('button', { name: /Delete this account/ })
     expect(button).toBeDisabled()
@@ -431,6 +455,7 @@ describe('SettingsPage', () => {
   it('signing out asks for confirmation first', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })
+    openTab('Account')
 
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
     const dialog = await screen.findByRole('alertdialog')

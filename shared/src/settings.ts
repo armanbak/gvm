@@ -7,7 +7,19 @@ import { CEFR_LEVELS, type CefrLevel } from './constants'
 export type ThemeChoice = 'light' | 'dark' | 'system'
 
 /** Neutral palette a theme is built on: warm paper, cool slate, forest, blush or mono. */
-export const THEME_PACKS = ['warm', 'cool', 'forest', 'blush', 'mono'] as const
+export const THEME_PACKS = [
+  'warm',
+  'cool',
+  'forest',
+  'blush',
+  'mono',
+  'sand',
+  'slate',
+  'ocean',
+  'plum',
+  'mint',
+  'coffee',
+] as const
 export type ThemePack = (typeof THEME_PACKS)[number]
 
 /** Accent palette the interactive elements use. `custom` reads `customAccent`. */
@@ -21,6 +33,10 @@ export const ACCENT_COLORS = [
   'rose',
   'violet',
   'graphite',
+  'sky',
+  'lime',
+  'fuchsia',
+  'copper',
   'custom',
 ] as const
 export type AccentColor = (typeof ACCENT_COLORS)[number]
@@ -71,6 +87,13 @@ export const BACKGROUND_STYLES = [
   'dots',
   'sunset',
   'aurora',
+  'lagoon',
+  'dawn',
+  'dusk',
+  'sakura',
+  'nebula',
+  'forest-mist',
+  'linen',
 ] as const
 export type BackgroundStyle = (typeof BACKGROUND_STYLES)[number]
 
@@ -103,6 +126,29 @@ export type SubtitleMode = 'overlay' | 'lines'
  * the AI when the word is not there yet.
  */
 export type SubtitleTap = 'persian' | 'persian_only' | 'queue' | 'library_first'
+
+/** Playback speeds the global player settings can pick from. */
+export const PLAYER_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const
+export type PlayerSpeed = (typeof PLAYER_SPEEDS)[number]
+
+/**
+ * Default subtitle placement, as percentages of the player stage with
+ * `x = 50, y = 50` at the centre. Shared so the settings form and the player
+ * use the exact same shape and clamp rules.
+ */
+export interface PlayerSubtitleLayout {
+  x: number
+  y: number
+  fontSize: number
+}
+
+export const PLAYER_SUBTITLE_FONT_MIN = 14
+export const PLAYER_SUBTITLE_FONT_MAX = 32
+export const DEFAULT_PLAYER_SUBTITLE_LAYOUT: PlayerSubtitleLayout = {
+  x: 50,
+  y: 84,
+  fontSize: 18,
+}
 
 /** How far ahead the background Persian prefetch keeps upcoming words ready. */
 export const PREFETCH_LOOKAHEAD_OPTIONS = [1, 2, 5, 10] as const
@@ -151,6 +197,18 @@ export interface Settings {
   textSize: TextSize
   /** Background treatment behind the content. */
   background: BackgroundStyle
+  /** How strongly the background treatment shows through (0.2-1.5). */
+  backgroundIntensity: number
+  /** Let the background treatment drift slowly. */
+  backgroundAnimated: boolean
+  /** Optional flat colour behind everything ('' keeps the theme pack value). */
+  customBackground: string
+  /** Optional card surface colour ('' keeps the theme pack value). */
+  customSurface: string
+  /** Optional body text colour ('' keeps the theme pack value). */
+  customText: string
+  /** Optional border colour ('' keeps the theme pack value). */
+  customBorder: string
   /** Card surface treatment. */
   cardStyle: CardStyle
   /** Whether interface motion plays. */
@@ -204,6 +262,18 @@ export interface Settings {
   subtitleFollow: boolean
   /** What tapping a subtitle word does. */
   subtitleTap: SubtitleTap
+  /** Default playback speed for every video. */
+  playerSpeed: PlayerSpeed
+  /** Preferred quality; `auto` lets the embed pick. */
+  playerQuality: string
+  /** Use one subtitle position everywhere instead of per-video overrides. */
+  playerUseGlobalLayout: boolean
+  /** Default subtitle placement when no per-video layout exists. */
+  playerSubtitleLayout: PlayerSubtitleLayout
+  /** Start the next queued video automatically. */
+  playerAutoplayNext: boolean
+  /** Channels hidden from Discover, recommendations and related shelves. */
+  ignoredChannelIds: string[]
   /**
    * Warm upcoming subtitle words in the background so an instant Persian tap
    * opens from cache. Only runs for the instant Persian tap modes.
@@ -236,6 +306,12 @@ export const DEFAULT_SETTINGS: Settings = {
   contentFontWeight: 'medium',
   textSize: 'default',
   background: 'aura',
+  backgroundIntensity: 1,
+  backgroundAnimated: true,
+  customBackground: '',
+  customSurface: '',
+  customText: '',
+  customBorder: '',
   cardStyle: 'elevated',
   motion: 'full',
   showPersian: true,
@@ -260,6 +336,12 @@ export const DEFAULT_SETTINGS: Settings = {
   subtitleOverlayLines: 1,
   subtitleFollow: true,
   subtitleTap: 'queue',
+  playerSpeed: 1,
+  playerQuality: 'auto',
+  playerUseGlobalLayout: true,
+  playerSubtitleLayout: DEFAULT_PLAYER_SUBTITLE_LAYOUT,
+  playerAutoplayNext: false,
+  ignoredChannelIds: [],
   prefetchPersian: true,
   prefetchMinLevel: 'B1',
   prefetchLookaheadMinutes: 2,
@@ -271,6 +353,18 @@ export const DEFAULT_SETTINGS: Settings = {
 /** Picks a valid member of a fixed set, falling back to the default. */
 function pick<T extends string>(choices: readonly T[], value: unknown, fallback: T): T {
   return choices.includes(value as T) ? (value as T) : fallback
+}
+
+/** Keeps a custom colour only when it is a plain #rrggbb value. */
+function hexOrEmpty(value: unknown): string {
+  return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value.trim())
+    ? value.trim().toLowerCase()
+    : ''
+}
+
+function clamp(value: unknown, min: number, max: number, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback
+  return Math.min(max, Math.max(min, Math.round(value * 100) / 100))
 }
 
 /** Merges stored settings over the defaults and migrates the legacy
@@ -308,6 +402,19 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
   )
   merged.textSize = pick(TEXT_SIZES, raw.textSize, DEFAULT_SETTINGS.textSize)
   merged.background = pick(BACKGROUND_STYLES, raw.background, DEFAULT_SETTINGS.background)
+  merged.backgroundIntensity = clamp(
+    raw.backgroundIntensity,
+    0.2,
+    1.5,
+    DEFAULT_SETTINGS.backgroundIntensity,
+  )
+  if (typeof raw.backgroundAnimated !== 'boolean') {
+    merged.backgroundAnimated = DEFAULT_SETTINGS.backgroundAnimated
+  }
+  merged.customBackground = hexOrEmpty(raw.customBackground)
+  merged.customSurface = hexOrEmpty(raw.customSurface)
+  merged.customText = hexOrEmpty(raw.customText)
+  merged.customBorder = hexOrEmpty(raw.customBorder)
   merged.cardStyle = pick(CARD_STYLES, raw.cardStyle, DEFAULT_SETTINGS.cardStyle)
   merged.motion = pick(MOTION_CHOICES, raw.motion, DEFAULT_SETTINGS.motion)
   if (
@@ -388,6 +495,41 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
   if (typeof raw.subtitleFollow !== 'boolean') {
     merged.subtitleFollow = DEFAULT_SETTINGS.subtitleFollow
   }
+  if (!(PLAYER_SPEEDS as readonly unknown[]).includes(raw.playerSpeed)) {
+    merged.playerSpeed = DEFAULT_SETTINGS.playerSpeed
+  }
+  merged.playerQuality =
+    typeof raw.playerQuality === 'string' && raw.playerQuality.trim()
+      ? raw.playerQuality.trim().slice(0, 24)
+      : DEFAULT_SETTINGS.playerQuality
+  if (typeof raw.playerUseGlobalLayout !== 'boolean') {
+    merged.playerUseGlobalLayout = DEFAULT_SETTINGS.playerUseGlobalLayout
+  }
+  const layout = raw.playerSubtitleLayout
+  const fallbackLayout = DEFAULT_SETTINGS.playerSubtitleLayout
+  merged.playerSubtitleLayout = {
+    x: clamp(layout?.x, 4, 96, fallbackLayout.x),
+    y: clamp(layout?.y, 4, 96, fallbackLayout.y),
+    fontSize: clamp(
+      layout?.fontSize,
+      PLAYER_SUBTITLE_FONT_MIN,
+      PLAYER_SUBTITLE_FONT_MAX,
+      fallbackLayout.fontSize,
+    ),
+  }
+  if (typeof raw.playerAutoplayNext !== 'boolean') {
+    merged.playerAutoplayNext = DEFAULT_SETTINGS.playerAutoplayNext
+  }
+  merged.ignoredChannelIds = Array.isArray(raw.ignoredChannelIds)
+    ? [
+        ...new Set(
+          raw.ignoredChannelIds
+            .filter((id): id is string => typeof id === 'string')
+            .map((id) => id.trim())
+            .filter(Boolean),
+        ),
+      ].slice(0, 500)
+    : DEFAULT_SETTINGS.ignoredChannelIds
   if (typeof raw.prefetchPersian !== 'boolean') {
     merged.prefetchPersian = DEFAULT_SETTINGS.prefetchPersian
   }

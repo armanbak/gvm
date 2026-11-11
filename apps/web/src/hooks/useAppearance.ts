@@ -19,6 +19,42 @@ function contrastOn(hex: string): string {
   return luminance > 0.55 ? '#14161c' : '#ffffff'
 }
 
+interface CustomColors {
+  background: string
+  surface: string
+  text: string
+  border: string
+}
+
+/**
+ * Writes the optional custom palette as inline variables. Empty values remove
+ * the override so the theme pack takes over again. Derived shades are mixed in
+ * CSS, which keeps a single custom colour coherent across hover and raised
+ * surfaces without a second calculation in JavaScript.
+ */
+function applyCustomColors(root: HTMLElement, colors: CustomColors): void {
+  const bg = colors.background || 'var(--bg)'
+  const set = (property: string, value: string) => {
+    if (value) root.style.setProperty(property, value)
+    else root.style.removeProperty(property)
+  }
+  set('--bg', colors.background)
+  set(
+    '--bg-deep',
+    colors.background ? `color-mix(in oklab, ${colors.background} 88%, #000 12%)` : '',
+  )
+  set('--surface', colors.surface)
+  set('--surface-2', colors.surface ? `color-mix(in oklab, ${colors.surface} 94%, ${bg} 6%)` : '')
+  set('--surface-raised', colors.surface)
+  set('--text', colors.text)
+  set('--text-muted', colors.text ? `color-mix(in oklab, ${colors.text} 62%, ${bg} 38%)` : '')
+  set('--border', colors.border)
+  set(
+    '--border-strong',
+    colors.border ? `color-mix(in oklab, ${colors.border} 80%, ${bg} 20%)` : '',
+  )
+}
+
 /**
  * Reflects the appearance settings on <html>. One effect owns every dataset
  * attribute the CSS reads, so a preset change is a single atomic repaint and
@@ -41,6 +77,12 @@ export function useAppearance(): 'light' | 'dark' {
     contentFontWeight,
     textSize,
     background,
+    backgroundIntensity,
+    backgroundAnimated,
+    customBackground,
+    customSurface,
+    customText,
+    customBorder,
     cardStyle,
     motion,
   } = useAppSelector((state) => state.settings)
@@ -75,6 +117,21 @@ export function useAppearance(): 'light' | 'dark' {
       }
       root.style.removeProperty('--accent-custom')
       root.style.removeProperty('--on-accent')
+      for (const property of [
+        '--bg-strength',
+        '--bg',
+        '--bg-deep',
+        '--surface',
+        '--surface-2',
+        '--surface-raised',
+        '--text',
+        '--text-muted',
+        '--border',
+        '--border-strong',
+      ]) {
+        root.style.removeProperty(property)
+      }
+      delete root.dataset.bgAnimated
     } else {
       delete root.dataset.design
       root.dataset.themePack = themePack
@@ -88,8 +145,16 @@ export function useAppearance(): 'light' | 'dark' {
       root.dataset.contentWeight = contentFontWeight
       root.dataset.textSize = textSize
       root.dataset.bgStyle = background
+      root.dataset.bgAnimated = backgroundAnimated ? 'on' : 'off'
       root.dataset.cardStyle = cardStyle
       root.dataset.motion = motion
+      root.style.setProperty('--bg-strength', String(backgroundIntensity))
+      applyCustomColors(root, {
+        background: customBackground,
+        surface: customSurface,
+        text: customText,
+        border: customBorder,
+      })
       root.style.setProperty('--accent-custom', customAccent)
       if (accent === 'custom') {
         root.style.setProperty('--on-accent', contrastOn(customAccent))
@@ -117,6 +182,12 @@ export function useAppearance(): 'light' | 'dark' {
     contentFontWeight,
     textSize,
     background,
+    backgroundIntensity,
+    backgroundAnimated,
+    customBackground,
+    customSurface,
+    customText,
+    customBorder,
     cardStyle,
     motion,
   ])
