@@ -770,6 +770,12 @@ describe('WatchPage', () => {
     expect(store.getState().settings.subtitleTap).toBe('library_first')
     expect(within(dialog).getByLabelText('Playback speed')).toHaveValue('1.5')
 
+    // On-video history is opt-in: one line until the reader asks for more.
+    const overlayLines = within(dialog).getByLabelText('Lines on video')
+    expect(overlayLines).toHaveValue('1')
+    fireEvent.change(overlayLines, { target: { value: '3' } })
+    expect(store.getState().settings.subtitleOverlayLines).toBe(3)
+
     // Overlay placement is per video; size changes apply immediately.
     expect(
       within(dialog).getByText(/Use Move in the player bar to reposition it/),

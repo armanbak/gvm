@@ -208,6 +208,7 @@ export default function WatchPage() {
   const dispatch = useAppDispatch()
   const subtitleMode = useAppSelector((state) => state.settings.subtitleMode)
   const subtitleLines = useAppSelector((state) => state.settings.subtitleLines)
+  const subtitleOverlayLines = useAppSelector((state) => state.settings.subtitleOverlayLines)
   const subtitleTap = useAppSelector((state) => state.settings.subtitleTap)
   const queueLimit = useAppSelector((state) => state.settings.queueLimit)
   const defaultModel = useAppSelector((state) => state.settings.defaultModel)
@@ -1350,6 +1351,7 @@ export default function WatchPage() {
                                 time={time}
                                 mode="overlay"
                                 lines={subtitleLines}
+                                overlayLines={subtitleOverlayLines}
                                 layout={subtitleLayout}
                                 onLayoutChange={handleSubtitleLayoutChange}
                                 moveMode={subtitleMoveMode}
@@ -1772,6 +1774,7 @@ export default function WatchPage() {
                                 time={time}
                                 mode="overlay"
                                 lines={subtitleLines}
+                                overlayLines={subtitleOverlayLines}
                                 layout={subtitleLayout}
                                 onLayoutChange={handleSubtitleLayoutChange}
                                 moveMode={subtitleMoveMode}

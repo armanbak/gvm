@@ -20,6 +20,7 @@ import {
   setSubtitleFollow,
   setSubtitleLines,
   setSubtitleMode,
+  setSubtitleOverlayLines,
   setSubtitleTap,
 } from '../settings/settingsSlice'
 import { clearQueue, clearVideoQueue, queueForVideo } from './queueSlice'
@@ -396,7 +397,18 @@ export function WatchPlayerBar({
                 <p className="muted-label">Subtitle display</p>
                 {settings.subtitleMode === 'overlay' && (
                   <div>
-                    <div className="flex items-center justify-between gap-2">
+                    <SelectField
+                      label="Lines on video"
+                      value={String(settings.subtitleOverlayLines)}
+                      options={LINES_OPTIONS}
+                      onChange={(value) =>
+                        dispatch(setSubtitleOverlayLines(Number(value) as 1 | 2 | 3 | 4 | 5))
+                      }
+                    />
+                    <p className="mt-1 text-xs text-muted">
+                      Earlier lines stay visible so there is more time to tap a word.
+                    </p>
+                    <div className="mt-3 flex items-center justify-between gap-2">
                       <label htmlFor="player-subtitle-size" className="muted-label">
                         Subtitle size
                       </label>
@@ -442,14 +454,16 @@ export function WatchPlayerBar({
                     </div>
                   </div>
                 )}
-                <SelectField
-                  label="Subtitle lines"
-                  value={String(settings.subtitleLines)}
-                  options={LINES_OPTIONS}
-                  onChange={(value) =>
-                    dispatch(setSubtitleLines(Number(value) as 1 | 2 | 3 | 4 | 5))
-                  }
-                />
+                {settings.subtitleMode === 'lines' && (
+                  <SelectField
+                    label="Subtitle lines"
+                    value={String(settings.subtitleLines)}
+                    options={LINES_OPTIONS}
+                    onChange={(value) =>
+                      dispatch(setSubtitleLines(Number(value) as 1 | 2 | 3 | 4 | 5))
+                    }
+                  />
+                )}
                 <Toggle
                   label="Follow the current line"
                   checked={settings.subtitleFollow}

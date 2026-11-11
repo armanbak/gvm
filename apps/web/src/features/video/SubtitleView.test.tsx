@@ -28,6 +28,7 @@ function setup(
   onLayoutChange?: (layout: SubtitleLayout, commit?: boolean) => void,
   moveMode = false,
   onMoveModeChange?: (active: boolean) => void,
+  overlayLines = 1,
 ) {
   const onLookup = vi.fn()
   const onQueue = vi.fn()
@@ -41,6 +42,7 @@ function setup(
         time={time}
         mode={mode}
         lines={2}
+        overlayLines={overlayLines}
         layout={layout}
         onLayoutChange={onLayoutChange}
         moveMode={moveMode}
@@ -183,6 +185,7 @@ describe('SubtitleView', () => {
     setup('overlay', 2)
 
     expect(screen.getByRole('button', { name: 'Queue Hallo' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Queue fange' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Queue Nacht' })).toBeNull()
     const overlay = document.querySelector('[data-subtitle-x="50"]') as HTMLElement
     expect(overlay).not.toBeNull()
@@ -196,6 +199,26 @@ describe('SubtitleView', () => {
     expect(grip).toHaveAttribute('data-visible', 'false')
     expect(grip).toHaveAttribute('tabindex', '-1')
     expect(grip).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('keeps earlier cues visible and tappable in the overlay', () => {
+    const { onQueue } = setup('overlay', 8, undefined, undefined, false, undefined, 3)
+
+    const overlay = document.querySelector('[data-subtitle-x="50"]') as HTMLElement
+    expect(overlay.querySelectorAll('[data-active-cue="true"]')).toHaveLength(1)
+    expect(overlay.querySelector('[data-active-cue="true"]')).toHaveTextContent('Gute Nacht')
+    expect(screen.getByRole('button', { name: 'Queue Hallo' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Queue fange' })).toBeInTheDocument()
+
+    // An older line still queues against its own cue start and context.
+    fireEvent.click(screen.getByRole('button', { name: 'Queue Hallo' }))
+    expect(onQueue).toHaveBeenCalledWith(
+      'Hallo',
+      'Hallo Welt Ich fange morgen an Gute Nacht',
+      null,
+      1,
+      'Hallo Welt',
+    )
   })
 
   it('reveals the subtitle grip only during a move session', () => {

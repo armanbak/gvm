@@ -62,6 +62,7 @@ describe('settings shape', () => {
       'subtitleFollow',
       'subtitleLines',
       'subtitleMode',
+      'subtitleOverlayLines',
       'subtitleTap',
       'temperature',
       'textSize',

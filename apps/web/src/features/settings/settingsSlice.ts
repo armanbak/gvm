@@ -169,6 +169,9 @@ const settingsSlice = createSlice({
     setSubtitleLines(state, action: PayloadAction<1 | 2 | 3 | 4 | 5>) {
       state.subtitleLines = action.payload
     },
+    setSubtitleOverlayLines(state, action: PayloadAction<1 | 2 | 3 | 4 | 5>) {
+      state.subtitleOverlayLines = action.payload
+    },
     setSubtitleFollow(state, action: PayloadAction<boolean>) {
       state.subtitleFollow = action.payload
     },
@@ -239,6 +242,7 @@ export const {
   setExplanationSentences,
   setSubtitleMode,
   setSubtitleLines,
+  setSubtitleOverlayLines,
   setSubtitleFollow,
   setSubtitleTap,
   setPrefetchPersian,

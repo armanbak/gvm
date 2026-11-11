@@ -25,6 +25,11 @@ interface SubtitleViewProps {
   mode: 'overlay' | 'lines'
   /** Lines shown below the video in lines mode. */
   lines: number
+  /**
+   * Cues kept visible on the video overlay (1-5), including the active cue.
+   * Earlier cues stay tappable after they were spoken.
+   */
+  overlayLines?: number
   /** Per-video placement and text size for the overlaid cue. */
   layout?: SubtitleLayout
   /** Called continuously while dragging and once more (`commit`) on release. */
@@ -65,6 +70,7 @@ export function SubtitleView({
   time,
   mode,
   lines,
+  overlayLines = 1,
   layout = DEFAULT_SUBTITLE_LAYOUT,
   onLayoutChange,
   moveMode = false,
@@ -199,8 +205,10 @@ export function SubtitleView({
   }
 
   if (mode === 'overlay') {
-    const cue = active === -1 ? null : cues[active]
-    if (!cue) return null
+    if (active === -1) return null
+    // Keep earlier cues on screen for a few lines so a quickly spoken word can
+    // still be tapped after it left the active cue. The active cue is last.
+    const visible = cueWindow(cues, time, Math.max(1, overlayLines))
     const gripVisible = dragging || moveMode
     return (
       <div
@@ -239,25 +247,38 @@ export function SubtitleView({
           >
             <ArrowsOutCardinal size={14} weight="bold" />
           </button>
-          <p
-            className="max-w-[min(100%,56rem)] rounded-lg bg-black/75 px-3 py-1.5 text-center font-medium leading-snug text-balance text-white shadow-[0_8px_30px_rgba(0,0,0,0.55)] ring-1 ring-white/10"
-            style={{ fontSize: `${layout.fontSize}px` }}
-          >
-            <SubtitleText
-              text={cue.text}
-              sentence={cueContext(cues, active)}
-              nextCue={cues[active + 1]?.text}
-              tap={tap}
-              onLookup={onLookup}
-              onQueue={(surface, tappedSentence, separable, tappedCue) =>
-                onQueue(surface, tappedSentence, separable, cue.start, tappedCue)
-              }
-              onExplainPersian={onExplainPersian}
-              openBubbleKey={openBubbleKey}
-              onBubbleKeyChange={onBubbleKeyChange}
-              videoKey={videoKey}
-            />
-          </p>
+          <div className="max-w-[min(100%,56rem)] space-y-0.5 rounded-lg bg-black/75 px-3 py-1.5 text-center shadow-[0_8px_30px_rgba(0,0,0,0.55)] ring-1 ring-white/10">
+            {visible.map((index) => {
+              const cue = cues[index]!
+              const current = index === active
+              return (
+                <p
+                  key={`${cue.start}-${index}`}
+                  data-active-cue={current ? 'true' : undefined}
+                  className={[
+                    'font-medium leading-snug text-balance',
+                    current ? 'text-white' : 'text-white/55',
+                  ].join(' ')}
+                  style={{ fontSize: `${layout.fontSize}px` }}
+                >
+                  <SubtitleText
+                    text={cue.text}
+                    sentence={cueContext(cues, index)}
+                    nextCue={cues[index + 1]?.text}
+                    tap={tap}
+                    onLookup={onLookup}
+                    onQueue={(surface, tappedSentence, separable, tappedCue) =>
+                      onQueue(surface, tappedSentence, separable, cue.start, tappedCue)
+                    }
+                    onExplainPersian={onExplainPersian}
+                    openBubbleKey={openBubbleKey}
+                    onBubbleKeyChange={onBubbleKeyChange}
+                    videoKey={videoKey}
+                  />
+                </p>
+              )
+            })}
+          </div>
         </div>
       </div>
     )

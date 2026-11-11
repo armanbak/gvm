@@ -190,6 +190,11 @@ export interface Settings {
   subtitleMode: SubtitleMode
   /** Subtitle lines shown below the video in lines mode (1-5). */
   subtitleLines: 1 | 2 | 3 | 4 | 5
+  /**
+   * Subtitle lines kept visible on the video overlay (1-5), including the
+   * active cue. Earlier lines stay tappable after they were spoken.
+   */
+  subtitleOverlayLines: 1 | 2 | 3 | 4 | 5
   /** Keep the subtitle list pinned to the line being spoken. */
   subtitleFollow: boolean
   /** What tapping a subtitle word does. */
@@ -246,6 +251,7 @@ export const DEFAULT_SETTINGS: Settings = {
   explanationSentences: 2,
   subtitleMode: 'overlay',
   subtitleLines: 3,
+  subtitleOverlayLines: 1,
   subtitleFollow: true,
   subtitleTap: 'queue',
   prefetchPersian: true,
@@ -392,6 +398,15 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
     raw.subtitleLines !== 5
   ) {
     merged.subtitleLines = DEFAULT_SETTINGS.subtitleLines
+  }
+  if (
+    raw.subtitleOverlayLines !== 1 &&
+    raw.subtitleOverlayLines !== 2 &&
+    raw.subtitleOverlayLines !== 3 &&
+    raw.subtitleOverlayLines !== 4 &&
+    raw.subtitleOverlayLines !== 5
+  ) {
+    merged.subtitleOverlayLines = DEFAULT_SETTINGS.subtitleOverlayLines
   }
   if (
     raw.queueLimit !== 20 &&
