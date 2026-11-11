@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   ArrowLeft,
@@ -53,23 +62,17 @@ import {
   useSaveWatchProgressMutation,
 } from '../api/apiSlice'
 import { beginInteractiveAi, endInteractiveAi } from './aiActivity'
-import { PlaylistPanel } from './PlaylistPanel'
 import { QueuePanel } from './QueuePanel'
 import { emptyPersianResult, persianErrorMessage, type PersianResult } from './persian'
 import { readPersianCache, writePersianCache } from './persianCache'
 import { SubtitleView } from './SubtitleView'
 import { TranscriptPanel } from './TranscriptPanel'
-import {
-  DEFAULT_SUBTITLE_LAYOUT,
-  readSubtitleLayout,
-  writeSubtitleLayout,
-  type SubtitleLayout,
-} from './subtitleLayout'
+import { readSubtitleLayout, writeSubtitleLayout, type SubtitleLayout } from './subtitleLayout'
 import { UploadPlayer } from './UploadPlayer'
 import { VideoFullscreen } from './VideoFullscreen'
 import { usePersianPrefetch } from './usePersianPrefetch'
 import { useVideoSection } from './useVideoSection'
-import { VideoLibrary } from './VideoLibrary'
+import { readPlayerSession, writePlayerSession } from './playerSession'
 import {
   dequeue,
   enqueue,
@@ -82,14 +85,51 @@ import {
 import { WatchPlayerBar } from './WatchPlayerBar'
 import { FollowButton, formatSeconds, relativeDate } from './watch/cards'
 import { SaveVideoDialog, type SaveVideoInput } from './watch/SaveVideoDialog'
-import { WatchChannelView } from './watch/WatchChannelView'
-import { WatchChannelsView } from './watch/WatchChannelsView'
-import { WatchHistoryView } from './watch/WatchHistoryView'
-import { WatchHomeView } from './watch/WatchHomeView'
-import { WatchPlaylistsView } from './watch/WatchPlaylistsView'
+import {
+  setIgnoredChannels,
+  setPlayerAutoplayNext,
+  setPlayerSubtitleLayout,
+} from '../settings/settingsSlice'
 import { WatchSearchBar } from './watch/WatchSearchBar'
-import { WatchSearchView } from './watch/WatchSearchView'
 import { YouTubePlayer } from './YouTubePlayer'
+
+/*
+ * Watch has seven sub-views. Loading them as separate chunks keeps the first
+ * visit to the page small; each view is warmed by the spinner fallback below.
+ */
+const WatchHomeView = lazy(() =>
+  import('./watch/WatchHomeView').then((module) => ({ default: module.WatchHomeView })),
+)
+const WatchChannelsView = lazy(() =>
+  import('./watch/WatchChannelsView').then((module) => ({ default: module.WatchChannelsView })),
+)
+const WatchChannelView = lazy(() =>
+  import('./watch/WatchChannelView').then((module) => ({ default: module.WatchChannelView })),
+)
+const WatchHistoryView = lazy(() =>
+  import('./watch/WatchHistoryView').then((module) => ({ default: module.WatchHistoryView })),
+)
+const WatchPlaylistsView = lazy(() =>
+  import('./watch/WatchPlaylistsView').then((module) => ({ default: module.WatchPlaylistsView })),
+)
+const WatchSearchView = lazy(() =>
+  import('./watch/WatchSearchView').then((module) => ({ default: module.WatchSearchView })),
+)
+const VideoLibrary = lazy(() =>
+  import('./VideoLibrary').then((module) => ({ default: module.VideoLibrary })),
+)
+const PlaylistPanel = lazy(() =>
+  import('./PlaylistPanel').then((module) => ({ default: module.PlaylistPanel })),
+)
+
+function WatchViewFallback() {
+  return (
+    <div className="mt-6 space-y-3" aria-label="Loading Watch section">
+      <div className="h-8 w-48 animate-pulse rounded-full bg-surface-2" />
+      <div className="h-64 animate-pulse rounded-3xl border border-border bg-surface-2" />
+    </div>
+  )
+}
 
 type Source =
   | { kind: 'none' }
@@ -212,6 +252,11 @@ export default function WatchPage() {
   const subtitleTap = useAppSelector((state) => state.settings.subtitleTap)
   const queueLimit = useAppSelector((state) => state.settings.queueLimit)
   const defaultModel = useAppSelector((state) => state.settings.defaultModel)
+  const playerSpeed = useAppSelector((state) => state.settings.playerSpeed)
+  const playerQuality = useAppSelector((state) => state.settings.playerQuality)
+  const playerUseGlobalLayout = useAppSelector((state) => state.settings.playerUseGlobalLayout)
+  const playerSubtitleLayout = useAppSelector((state) => state.settings.playerSubtitleLayout)
+  const playerAutoplayNext = useAppSelector((state) => state.settings.playerAutoplayNext)
   const queue = useAppSelector((state) => state.videoQueue)
 
   const [searchParams, setSearchParams] = useSearchParams()
@@ -225,10 +270,12 @@ export default function WatchPage() {
   const [queueFull, setQueueFull] = useState(false)
   const [generatePersianOnly] = useGeneratePersianOnlyMutation()
   const [fetchWords] = useLazyListWordsQuery()
-  const [playbackRate, setPlaybackRate] = useState(1)
-  const [quality, setQuality] = useState('auto')
+  const [playbackRate, setPlaybackRate] = useState(
+    () => readPlayerSession().playbackRate ?? playerSpeed,
+  )
+  const [quality, setQuality] = useState(() => readPlayerSession().quality ?? playerQuality)
   const [qualities, setQualities] = useState<string[]>([])
-  const [subtitleLayout, setSubtitleLayout] = useState<SubtitleLayout>(DEFAULT_SUBTITLE_LAYOUT)
+  const [subtitleLayout, setSubtitleLayout] = useState<SubtitleLayout>(() => playerSubtitleLayout)
   const [playerPlaying, setPlayerPlaying] = useState(false)
   const [playerDuration, setPlayerDuration] = useState(0)
   /** Temporary on-video subtitle edit mode; the grip appears only then. */
@@ -251,7 +298,7 @@ export default function WatchPage() {
   const [seekSignal, setSeekSignal] = useState<{ time: number; nonce: number } | null>(null)
   const [togglePlaybackSignal, setTogglePlaybackSignal] = useState<{ nonce: number } | null>(null)
   const [resumeAt, setResumeAt] = useState(0)
-  const [autoplay, setAutoplay] = useState(false)
+  const [autoplay, setAutoplay] = useState(playerAutoplayNext)
   const [focusMode, setFocusMode] = useState(false)
   const [showTranscript, setShowTranscript] = useState(false)
   const [saveOpen, setSaveOpen] = useState(false)
@@ -296,7 +343,7 @@ export default function WatchPage() {
     data: savedPlaylists,
     isLoading: playlistsLoading,
     isError: playlistsError,
-  } = useListPlaylistsQuery()
+  } = useListPlaylistsQuery(undefined, { skip: view === 'home' || view === 'history' })
 
   const followedIds = useMemo(
     () => new Set(channelsQuery.data?.channels.map((channel) => channel.channelId) ?? []),
@@ -305,6 +352,28 @@ export default function WatchPage() {
   const savedPlaylistIds = useMemo(
     () => new Set(savedPlaylists?.playlists.map((playlist) => playlist.playlistId) ?? []),
     [savedPlaylists],
+  )
+  const ignoredChannelIds = useAppSelector((state) => state.settings.ignoredChannelIds)
+  const ignoredIds = useMemo(() => new Set(ignoredChannelIds), [ignoredChannelIds])
+  const visibleRelated = useMemo(
+    () =>
+      (relatedQuery.data?.videos ?? []).filter(
+        (video) => !video.channelId || !ignoredIds.has(video.channelId),
+      ),
+    [relatedQuery.data, ignoredIds],
+  )
+  const handleIgnoreChannel = useCallback(
+    (channelId: string) => {
+      if (ignoredChannelIds.includes(channelId)) return
+      dispatch(setIgnoredChannels([...ignoredChannelIds, channelId]))
+    },
+    [dispatch, ignoredChannelIds],
+  )
+  const handleRestoreChannel = useCallback(
+    (channelId: string) => {
+      dispatch(setIgnoredChannels(ignoredChannelIds.filter((id) => id !== channelId)))
+    },
+    [dispatch, ignoredChannelIds],
   )
   const followingStarter =
     homeQuery.data !== undefined &&
@@ -556,23 +625,53 @@ export default function WatchPage() {
     [youtubeId],
   )
 
-  // Quality levels belong to one video; speed is a session preference and stays.
-  // Subtitle placement and size are also per video: restore what this clip had
-  // last time. Dragging updates the view continuously and commits on release.
+  // Quality levels belong to one video; the preferred value is a session
+  // preference seeded from settings.
   useEffect(() => {
-    setQuality('auto')
+    setQuality(readPlayerSession().quality ?? playerQuality)
     setQualities([])
-    setSubtitleLayout(readSubtitleLayout(videoKey))
     setSubtitleMoveMode(false)
-  }, [videoKey])
+  }, [videoKey, playerQuality])
+
+  // Subtitle placement follows the global default unless the user chose to
+  // keep per-video overrides. Committing a drag updates whichever one is live.
+  useEffect(() => {
+    setSubtitleLayout(
+      playerUseGlobalLayout
+        ? playerSubtitleLayout
+        : readSubtitleLayout(videoKey, playerSubtitleLayout),
+    )
+  }, [videoKey, playerUseGlobalLayout, playerSubtitleLayout])
 
   const handleSubtitleLayoutChange = useCallback(
     (next: SubtitleLayout, commit = true) => {
       setSubtitleLayout(next)
-      if (commit) writeSubtitleLayout(videoKey, next)
+      if (!commit) return
+      if (playerUseGlobalLayout) dispatch(setPlayerSubtitleLayout(next))
+      else writeSubtitleLayout(videoKey, next)
     },
-    [videoKey],
+    [dispatch, playerUseGlobalLayout, videoKey],
   )
+
+  const handlePlaybackRateChange = useCallback((rate: number) => {
+    setPlaybackRate(rate)
+    writePlayerSession({ playbackRate: rate })
+  }, [])
+
+  const handleQualityChange = useCallback((next: string) => {
+    setQuality(next)
+    writePlayerSession({ quality: next })
+  }, [])
+
+  // The animated backdrop rests while a video plays.
+  useEffect(() => {
+    const root = document.documentElement
+    if (playerPlaying) root.dataset.videoPlaying = 'true'
+    else delete root.dataset.videoPlaying
+    return () => {
+      delete root.dataset.videoPlaying
+    }
+  }, [playerPlaying])
 
   const handleDurationChange = useCallback((seconds: number) => {
     setPlayerDuration(Number.isFinite(seconds) && seconds > 0 ? seconds : 0)
@@ -636,9 +735,9 @@ export default function WatchPage() {
     if (!youtubeId) return
     historySaverRef.current(youtubeId)
     if (!autoplay) return
-    const next = relatedQuery.data?.videos.find((video) => video.videoId !== youtubeId)
+    const next = visibleRelated.find((video) => video.videoId !== youtubeId)
     if (next) playYoutube(next, 0)
-  }, [autoplay, relatedQuery.data, youtubeId, playYoutube])
+  }, [autoplay, visibleRelated, youtubeId, playYoutube])
 
   /* ------------------------------------------------------------------ sources */
 
@@ -1108,120 +1207,127 @@ export default function WatchPage() {
         </div>
       )}
 
-      {view === 'home' && (
-        <WatchHomeView
-          home={homeQuery.data}
-          loading={homeQuery.isLoading}
-          error={homeQuery.isError}
-          followedIds={followedIds}
-          followingStarter={followingStarter}
-          followingStarterBusy={followStarterState.isLoading}
-          refreshing={homeQuery.isFetching}
-          onPlay={playYoutube}
-          onOpenChannel={openChannel}
-          onOpenChannels={() => setWatchView('channels')}
-          onOpenSearch={openSearch}
-          onOpenHistory={() => setWatchView('history')}
-          onFollowStarter={followStarterPack}
-          onRefresh={() => void homeQuery.refetch()}
-          onRemoveHistory={removeHistory}
-        />
-      )}
+      <Suspense fallback={<WatchViewFallback />}>
+        {view === 'home' && (
+          <WatchHomeView
+            home={homeQuery.data}
+            loading={homeQuery.isLoading}
+            error={homeQuery.isError}
+            followedIds={followedIds}
+            ignoredIds={ignoredIds}
+            followingStarter={followingStarter}
+            followingStarterBusy={followStarterState.isLoading}
+            refreshing={homeQuery.isFetching}
+            onPlay={playYoutube}
+            onOpenChannel={openChannel}
+            onOpenChannels={() => setWatchView('channels')}
+            onOpenSearch={openSearch}
+            onOpenHistory={() => setWatchView('history')}
+            onFollowStarter={followStarterPack}
+            onRefresh={() => void homeQuery.refetch()}
+            onRemoveHistory={removeHistory}
+            onIgnoreChannel={handleIgnoreChannel}
+          />
+        )}
 
-      {view === 'history' && (
-        <WatchHistoryView onPlay={playYoutube} onOpenSearch={() => openSearch()} />
-      )}
+        {view === 'history' && (
+          <WatchHistoryView onPlay={playYoutube} onOpenSearch={() => openSearch()} />
+        )}
 
-      {view === 'search' && (
-        <WatchSearchView
-          query={searchQuery}
-          followedIds={followedIds}
-          savedPlaylistIds={savedPlaylistIds}
-          onSearch={openSearch}
-          onPlay={playYoutube}
-          onOpenChannel={openChannel}
-          onOpenPlaylist={openPlaylist}
-          onOpenChannels={() => setWatchView('channels')}
-          onSavePlaylist={quickSavePlaylist}
-        />
-      )}
+        {view === 'search' && (
+          <WatchSearchView
+            query={searchQuery}
+            followedIds={followedIds}
+            savedPlaylistIds={savedPlaylistIds}
+            onSearch={openSearch}
+            onPlay={playYoutube}
+            onOpenChannel={openChannel}
+            onOpenPlaylist={openPlaylist}
+            onOpenChannels={() => setWatchView('channels')}
+            onSavePlaylist={quickSavePlaylist}
+          />
+        )}
 
-      {view === 'channels' && (
-        <WatchChannelsView
-          channels={channelsQuery.data?.channels ?? []}
-          loading={channelsQuery.isLoading}
-          error={channelsQuery.isError}
-          followedIds={followedIds}
-          followingStarterBusy={followStarterState.isLoading}
-          onOpenChannel={openChannel}
-          onFollowStarter={followStarterPack}
-          onDiscover={() => setWatchView('home')}
-        />
-      )}
+        {view === 'channels' && (
+          <WatchChannelsView
+            channels={channelsQuery.data?.channels ?? []}
+            loading={channelsQuery.isLoading}
+            error={channelsQuery.isError}
+            followedIds={followedIds}
+            ignoredIds={ignoredIds}
+            followingStarterBusy={followStarterState.isLoading}
+            onOpenChannel={openChannel}
+            onFollowStarter={followStarterPack}
+            onDiscover={() => setWatchView('home')}
+            onIgnoreChannel={handleIgnoreChannel}
+            onRestoreChannel={handleRestoreChannel}
+          />
+        )}
 
-      {view === 'channel' && (
-        <WatchChannelView
-          key={idParam}
-          channelId={idParam}
-          following={followedIds.has(idParam)}
-          savedPlaylistIds={savedPlaylistIds}
-          onBack={() => setWatchView('channels')}
-          onPlay={playYoutube}
-          onOpenPlaylist={openPlaylist}
-          onSavePlaylist={quickSavePlaylist}
-        />
-      )}
+        {view === 'channel' && (
+          <WatchChannelView
+            key={idParam}
+            channelId={idParam}
+            following={followedIds.has(idParam)}
+            savedPlaylistIds={savedPlaylistIds}
+            onBack={() => setWatchView('channels')}
+            onPlay={playYoutube}
+            onOpenPlaylist={openPlaylist}
+            onSavePlaylist={quickSavePlaylist}
+          />
+        )}
 
-      {view === 'playlists' && (
-        <WatchPlaylistsView
-          playlists={savedPlaylists?.playlists ?? []}
-          loading={playlistsLoading}
-          error={playlistsError}
-          onOpenPlaylist={openPlaylist}
-        />
-      )}
+        {view === 'playlists' && (
+          <WatchPlaylistsView
+            playlists={savedPlaylists?.playlists ?? []}
+            loading={playlistsLoading}
+            error={playlistsError}
+            onOpenPlaylist={openPlaylist}
+          />
+        )}
 
-      {view === 'playlist' && (
-        <div className="mt-4">
-          <button
-            type="button"
-            className="mb-2 inline-flex items-center gap-1.5 text-sm font-semibold text-muted hover:text-text"
-            onClick={() => setWatchView('playlists')}
-          >
-            <ArrowLeft size={16} weight="bold" />
-            All playlists
-          </button>
-          {idParam ? (
-            <PlaylistPanel key={idParam} playlistId={idParam} onPlay={playPlaylistVideo} />
-          ) : (
-            <EmptyState icon={List} title="No playlist selected">
-              Go back to saved playlists, or paste a YouTube playlist link there.
-            </EmptyState>
-          )}
-        </div>
-      )}
-
-      {view === 'library' && (
-        <div className="mt-4">
-          <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-            <div>
-              <h2 className="text-xl font-bold tracking-tight">My videos</h2>
-              <p className="mt-0.5 text-sm text-muted">
-                Saved videos and groups. Learned words file into the group you choose.
-              </p>
-            </div>
+        {view === 'playlist' && (
+          <div className="mt-4">
             <button
               type="button"
-              className="btn btn-outline min-h-9 px-3 text-sm"
-              onClick={() => openSearch()}
+              className="mb-2 inline-flex items-center gap-1.5 text-sm font-semibold text-muted hover:text-text"
+              onClick={() => setWatchView('playlists')}
             >
-              <MagnifyingGlass size={16} weight="bold" />
-              Find a video
+              <ArrowLeft size={16} weight="bold" />
+              All playlists
             </button>
+            {idParam ? (
+              <PlaylistPanel key={idParam} playlistId={idParam} onPlay={playPlaylistVideo} />
+            ) : (
+              <EmptyState icon={List} title="No playlist selected">
+                Go back to saved playlists, or paste a YouTube playlist link there.
+              </EmptyState>
+            )}
           </div>
-          <VideoLibrary onPlay={playLibraryVideo} />
-        </div>
-      )}
+        )}
+
+        {view === 'library' && (
+          <div className="mt-4">
+            <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <h2 className="text-xl font-bold tracking-tight">My videos</h2>
+                <p className="mt-0.5 text-sm text-muted">
+                  Saved videos and groups. Learned words file into the group you choose.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-outline min-h-9 px-3 text-sm"
+                onClick={() => openSearch()}
+              >
+                <MagnifyingGlass size={16} weight="bold" />
+                Find a video
+              </button>
+            </div>
+            <VideoLibrary onPlay={playLibraryVideo} />
+          </div>
+        )}
+      </Suspense>
 
       {view === 'player' && (
         <section className="mt-4" aria-label="Player">
@@ -1375,10 +1481,10 @@ export default function WatchPage() {
                         supported={supported}
                         onToggleFullscreen={toggle}
                         playbackRate={playbackRate}
-                        onPlaybackRateChange={setPlaybackRate}
+                        onPlaybackRateChange={handlePlaybackRateChange}
                         quality={quality}
                         qualities={qualities}
-                        onQualityChange={setQuality}
+                        onQualityChange={handleQualityChange}
                         subtitleLayout={subtitleLayout}
                         onSubtitleLayoutChange={handleSubtitleLayoutChange}
                         subtitleMoveMode={subtitleMoveMode}
@@ -1658,7 +1764,11 @@ export default function WatchPage() {
                         type="button"
                         role="switch"
                         aria-checked={autoplay}
-                        onClick={() => setAutoplay((value) => !value)}
+                        onClick={() => {
+                          const next = !autoplay
+                          setAutoplay(next)
+                          dispatch(setPlayerAutoplayNext(next))
+                        }}
                         className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted"
                       >
                         <span
@@ -1691,13 +1801,13 @@ export default function WatchPage() {
                         ))}
                       </div>
                     )}
-                    {!relatedQuery.isFetching && (relatedQuery.data?.videos.length ?? 0) === 0 && (
+                    {!relatedQuery.isFetching && visibleRelated.length === 0 && (
                       <p className="rounded-2xl border border-dashed border-border bg-surface-2/60 p-4 text-sm text-muted">
                         No related videos came back. Search for another channel or topic.
                       </p>
                     )}
                     <div className="space-y-3">
-                      {relatedQuery.data?.videos.slice(0, 12).map((video) => (
+                      {visibleRelated.slice(0, 12).map((video) => (
                         <button
                           key={video.videoId}
                           type="button"
@@ -1798,10 +1908,10 @@ export default function WatchPage() {
                         supported={supported}
                         onToggleFullscreen={toggle}
                         playbackRate={playbackRate}
-                        onPlaybackRateChange={setPlaybackRate}
+                        onPlaybackRateChange={handlePlaybackRateChange}
                         quality={quality}
                         qualities={qualities}
-                        onQualityChange={setQuality}
+                        onQualityChange={handleQualityChange}
                         subtitleLayout={subtitleLayout}
                         onSubtitleLayoutChange={handleSubtitleLayoutChange}
                         subtitleMoveMode={subtitleMoveMode}

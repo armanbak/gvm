@@ -105,7 +105,7 @@ youtubeRoutes.get('/home', requireUser, async (c) => {
     listFollowedChannels(db, userId),
   ])
   const feedPages = await Promise.all(
-    followed.slice(0, 24).map(async (channel) => {
+    followed.slice(0, 16).map(async (channel) => {
       const key = `rss:${channel.channelId}`
       const cached = await getCachedJson<YoutubeVideoSummary[]>(db, key, FEED_TTL_MS)
       if (cached) return cached
@@ -241,11 +241,7 @@ youtubeRoutes.get('/resolve-channel', requireUser, async (c) => {
     )
     const normalized = handle.toLowerCase()
     const exact = channels.find(
-      (channel) =>
-        channel.handle
-          .replace(/^\/?@/, '')
-          .trim()
-          .toLowerCase() === normalized,
+      (channel) => channel.handle.replace(/^\/?@/, '').trim().toLowerCase() === normalized,
     )
     // A pasted @handle must resolve to that exact channel. Plain names may
     // fall back to YouTube's best match, just like typing them into search.
@@ -269,7 +265,11 @@ youtubeRoutes.post('/channels', requireUser, async (c) => {
   // saved channel looks complete. If that request fails we still keep the
   // metadata the client already has.
   const needsFetch =
-    !input.title || !input.avatarUrl || !input.description || !input.bannerUrl || !input.subscriberText
+    !input.title ||
+    !input.avatarUrl ||
+    !input.description ||
+    !input.bannerUrl ||
+    !input.subscriberText
   if (!known && needsFetch) {
     try {
       fetched = await fetchChannelSummary(input.channelId)

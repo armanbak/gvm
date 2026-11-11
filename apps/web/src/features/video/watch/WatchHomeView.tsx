@@ -29,6 +29,7 @@ interface WatchHomeViewProps {
   loading: boolean
   error: boolean
   followedIds: Set<string>
+  ignoredIds: Set<string>
   followingStarter: boolean
   followingStarterBusy: boolean
   refreshing: boolean
@@ -40,6 +41,7 @@ interface WatchHomeViewProps {
   onFollowStarter: () => void
   onRefresh: () => void
   onRemoveHistory: (item: WatchHistoryItem) => void
+  onIgnoreChannel: (channelId: string) => void
 }
 
 /**
@@ -52,6 +54,7 @@ export function WatchHomeView({
   loading,
   error,
   followedIds,
+  ignoredIds,
   followingStarter,
   followingStarterBusy,
   refreshing,
@@ -63,10 +66,16 @@ export function WatchHomeView({
   onFollowStarter,
   onRefresh,
   onRemoveHistory,
+  onIgnoreChannel,
 }: WatchHomeViewProps) {
   const history = home?.history ?? []
   const feed = home?.feed ?? []
-  const discover = home?.discover ?? []
+  const discover = (home?.discover ?? [])
+    .map((shelf) => ({
+      ...shelf,
+      channels: shelf.channels.filter((channel) => !ignoredIds.has(channel.channelId)),
+    }))
+    .filter((shelf) => shelf.channels.length > 0)
   const followed = home?.followed ?? []
   const followingCount = home?.followingCount ?? 0
   const starterTotal = home?.starterTotal ?? STARTER_CHANNELS.length
@@ -77,7 +86,7 @@ export function WatchHomeView({
   const collage = (
     discover.flatMap((shelf) => shelf.channels).length > 0
       ? discover.flatMap((shelf) => shelf.channels)
-      : STARTER_CHANNELS
+      : STARTER_CHANNELS.filter((channel) => !ignoredIds.has(channel.channelId))
   ).slice(0, 5)
 
   return (
@@ -405,6 +414,7 @@ export function WatchHomeView({
                   channel={channel}
                   following={followedIds.has(channel.channelId)}
                   onOpen={onOpenChannel}
+                  onIgnore={() => onIgnoreChannel(channel.channelId)}
                   compact
                   className="h-full"
                 />

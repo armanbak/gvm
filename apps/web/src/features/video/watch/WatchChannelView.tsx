@@ -6,6 +6,7 @@ import type {
   YoutubeVideoSummary,
 } from '@wortschatz/shared'
 import { useGetYoutubeChannelQuery, useLazyGetYoutubeChannelQuery } from '../../api/apiSlice'
+import { ClampedText } from '../../../components/ui/ClampedText'
 import {
   FollowButton,
   PlaylistCard,
@@ -182,9 +183,12 @@ export function WatchChannelView({
             />
           </div>
           {channel.description && (
-            <p className="mt-4 line-clamp-3 max-w-3xl whitespace-pre-line text-sm leading-relaxed text-muted">
-              {channel.description}
-            </p>
+            <ClampedText
+              text={channel.description}
+              lines={3}
+              preserveLines
+              className="mt-4 max-w-3xl text-sm leading-relaxed text-muted"
+            />
           )}
         </div>
       </section>
@@ -296,9 +300,18 @@ export function WatchChannelView({
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
           <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
             <h3 className="text-lg font-bold">About this channel</h3>
-            <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-muted">
-              {channel.description || 'This public channel has no description.'}
-            </p>
+            {channel.description ? (
+              <ClampedText
+                text={channel.description}
+                lines={6}
+                preserveLines
+                className="mt-2 text-sm leading-relaxed text-muted"
+              />
+            ) : (
+              <p className="mt-2 text-sm leading-relaxed text-muted">
+                This public channel has no description.
+              </p>
+            )}
           </section>
           <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
             <h3 className="text-lg font-bold">Details</h3>

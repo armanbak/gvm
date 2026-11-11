@@ -433,7 +433,10 @@ export function WatchPlayerBar({
                     />
                     <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                       <p className="max-w-[16rem] text-xs text-muted">
-                        Use Move in the player bar to reposition it. Remembered for this video.
+                        Use Move in the player bar to reposition it.{' '}
+                        {settings.playerUseGlobalLayout
+                          ? 'This position applies to every video.'
+                          : 'Remembered for this video.'}
                       </p>
                       <button
                         type="button"

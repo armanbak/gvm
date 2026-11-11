@@ -1,5 +1,15 @@
 import { useState, type ReactNode } from 'react'
-import { BookmarkSimple, Check, Clock, List, Play, Plus, Trash, Users } from '@phosphor-icons/react'
+import {
+  BookmarkSimple,
+  Check,
+  Clock,
+  EyeSlash,
+  List,
+  Play,
+  Plus,
+  Trash,
+  Users,
+} from '@phosphor-icons/react'
 import type {
   FollowChannelRequest,
   WatchHistoryItem,
@@ -306,6 +316,8 @@ interface ChannelCardProps {
   onOpen: (channelId: string) => void
   compact?: boolean
   className?: string
+  /** Hides the channel from recommendations without unfollowing it. */
+  onIgnore?: () => void
 }
 
 /** Channel tile with the real banner/avatar, usable in Discover and search. */
@@ -315,11 +327,23 @@ export function ChannelCard({
   onOpen,
   compact = false,
   className = '',
+  onIgnore,
 }: ChannelCardProps) {
   return (
     <article
-      className={`group overflow-hidden rounded-2xl border border-border bg-surface shadow-sm transition-colors hover:border-accent/40 ${className}`}
+      className={`group relative overflow-hidden rounded-2xl border border-border bg-surface shadow-sm transition-colors hover:border-accent/40 ${className}`}
     >
+      {onIgnore && (
+        <button
+          type="button"
+          className="absolute right-2 top-2 z-10 flex size-8 items-center justify-center rounded-full bg-black/45 text-white opacity-0 backdrop-blur transition hover:bg-black/70 focus-visible:opacity-100 group-hover:opacity-100 max-sm:opacity-100"
+          aria-label={`Hide ${channel.title} from recommendations`}
+          title="Not interested"
+          onClick={onIgnore}
+        >
+          <EyeSlash size={15} weight="bold" />
+        </button>
+      )}
       <button
         type="button"
         onClick={() => onOpen(channel.channelId)}

@@ -45,8 +45,11 @@ function normalizeLayout(raw: unknown): SubtitleLayout | null {
  * Subtitle placement and size are remembered per video: one clip may have text
  * burned in at the bottom while another needs the overlay moved out of the way.
  */
-export function readSubtitleLayout(videoKey: string | null | undefined): SubtitleLayout {
-  if (!videoKey || typeof localStorage === 'undefined') return { ...DEFAULT_SUBTITLE_LAYOUT }
+export function readSubtitleLayout(
+  videoKey: string | null | undefined,
+  fallback: SubtitleLayout = DEFAULT_SUBTITLE_LAYOUT,
+): SubtitleLayout {
+  if (!videoKey || typeof localStorage === 'undefined') return { ...fallback }
   try {
     const raw = localStorage.getItem(storageKey(videoKey))
     if (raw) {
@@ -64,13 +67,13 @@ export function readSubtitleLayout(videoKey: string | null | undefined): Subtitl
         /* raw preset string */
       }
       if (preset in LEGACY_Y) {
-        return { ...DEFAULT_SUBTITLE_LAYOUT, y: LEGACY_Y[preset]! }
+        return { ...fallback, y: LEGACY_Y[preset]! }
       }
     }
   } catch {
     /* corrupt or unavailable storage: fall back to the default placement */
   }
-  return { ...DEFAULT_SUBTITLE_LAYOUT }
+  return { ...fallback }
 }
 
 export function writeSubtitleLayout(
@@ -82,5 +85,22 @@ export function writeSubtitleLayout(
     localStorage.setItem(storageKey(videoKey), JSON.stringify(layout))
   } catch {
     /* private mode: the layout still applies for this session */
+  }
+}
+
+/** Forgets every per-video position so the global layout applies everywhere. */
+export function clearSubtitleLayouts(): void {
+  if (typeof localStorage === 'undefined') return
+  try {
+    const keys: string[] = []
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index)
+      if (key && (key.startsWith(STORAGE_PREFIX) || key.startsWith(LEGACY_PREFIX))) {
+        keys.push(key)
+      }
+    }
+    for (const key of keys) localStorage.removeItem(key)
+  } catch {
+    /* private mode: nothing to clear */
   }
 }

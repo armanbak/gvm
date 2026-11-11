@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Compass, Link as LinkIcon, Plus, Sparkle, Users, X } from '@phosphor-icons/react'
+import { Compass, Link as LinkIcon, Plus, Sparkle, Users, X, EyeSlash } from '@phosphor-icons/react'
 import {
   STARTER_CHANNELS,
   YOUTUBE_CATEGORIES,
@@ -8,6 +8,7 @@ import {
   type YoutubeChannelSummary,
 } from '@wortschatz/shared'
 import { useFollowChannelMutation, useLazyResolveYoutubeChannelQuery } from '../../api/apiSlice'
+import { ClampedText } from '../../../components/ui/ClampedText'
 import { ChannelCard, WatchEmpty } from './cards'
 
 interface WatchChannelsViewProps {
@@ -15,10 +16,13 @@ interface WatchChannelsViewProps {
   loading: boolean
   error: boolean
   followedIds: Set<string>
+  ignoredIds: Set<string>
   followingStarterBusy: boolean
   onOpenChannel: (channelId: string) => void
   onFollowStarter: () => void
   onDiscover: () => void
+  onIgnoreChannel: (channelId: string) => void
+  onRestoreChannel: (channelId: string) => void
 }
 
 /** The channels you follow, ready to open or unfollow. */
@@ -27,10 +31,13 @@ export function WatchChannelsView({
   loading,
   error,
   followedIds,
+  ignoredIds,
   followingStarterBusy,
   onOpenChannel,
   onFollowStarter,
   onDiscover,
+  onIgnoreChannel,
+  onRestoreChannel,
 }: WatchChannelsViewProps) {
   const [channelLink, setChannelLink] = useState('')
   const [status, setStatus] = useState<string | null>(null)
@@ -40,7 +47,10 @@ export function WatchChannelsView({
   const [followChannel, followState] = useFollowChannelMutation()
   const busy = resolveState.isFetching || followState.isLoading
 
-  const suggested = STARTER_CHANNELS.filter((channel) => !followedIds.has(channel.channelId))
+  const suggested = STARTER_CHANNELS.filter(
+    (channel) => !followedIds.has(channel.channelId) && !ignoredIds.has(channel.channelId),
+  )
+  const hidden = STARTER_CHANNELS.filter((channel) => ignoredIds.has(channel.channelId))
   const filteredSuggested =
     category === 'all' ? suggested : suggested.filter((channel) => channel.category === category)
 
@@ -197,9 +207,11 @@ export function WatchChannelsView({
                   {[resolved.handle, resolved.subscriberText].filter(Boolean).join(' · ')}
                 </p>
                 {resolved.description && (
-                  <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted">
-                    {resolved.description}
-                  </p>
+                  <ClampedText
+                    text={resolved.description}
+                    lines={2}
+                    className="mt-1 text-xs leading-relaxed text-muted"
+                  />
                 )}
               </div>
               <button
@@ -274,6 +286,7 @@ export function WatchChannelsView({
                   channel={channel}
                   following={false}
                   onOpen={onOpenChannel}
+                  onIgnore={() => onIgnoreChannel(channel.channelId)}
                   compact
                 />
               ))}
@@ -283,6 +296,31 @@ export function WatchChannelsView({
               You already follow every suggested channel in this topic.
             </p>
           )}
+        </section>
+      )}
+
+      {hidden.length > 0 && (
+        <section aria-label="Hidden recommendations" className="space-y-3">
+          <div>
+            <h3 className="text-lg font-bold tracking-tight">Hidden recommendations</h3>
+            <p className="mt-0.5 text-sm text-muted">
+              These channels no longer appear in Discover, suggestions or related videos.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {hidden.map((channel) => (
+              <button
+                key={channel.channelId}
+                type="button"
+                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-muted transition hover:border-accent/40 hover:text-text"
+                onClick={() => onRestoreChannel(channel.channelId)}
+              >
+                <EyeSlash size={13} weight="bold" />
+                {channel.title}
+                <span className="text-accent-strong">Restore</span>
+              </button>
+            ))}
+          </div>
         </section>
       )}
 

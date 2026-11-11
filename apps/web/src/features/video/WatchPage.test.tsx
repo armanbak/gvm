@@ -195,13 +195,13 @@ describe('WatchPage', () => {
     expect(await screen.findByRole('heading', { name: 'Deutsch lernen' })).toBeInTheDocument()
   }
 
-  it('opens on the home hub and reaches an empty player in one tap', () => {
+  it('opens on the home hub and reaches an empty player in one tap', async () => {
     renderPage()
 
     expect(screen.getByRole('heading', { name: 'Watch' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
     expect(
-      screen.getByRole('heading', { name: 'Watch, understand, and keep the words.' }),
+      await screen.findByRole('heading', { name: 'Watch, understand, and keep the words.' }),
     ).toBeInTheDocument()
     expect(screen.queryByText('Open a video')).toBeNull()
 
@@ -232,6 +232,27 @@ describe('WatchPage', () => {
 
     expect(await screen.findByText('The starter pack is now in your channels.')).toBeInTheDocument()
     await waitFor(() => expect(followCalls).toBe(1))
+  })
+
+  it('hides an ignored discovery channel from the home shelves', async () => {
+    fetchMock.mockImplementation((input) => {
+      const url = requestUrl(input)
+      if (url.includes('/api/youtube/home')) return Promise.resolve(jsonResponse(STARTER_HOME))
+      return defaultFetch(input)
+    })
+    const store = renderPage()
+
+    expect(await screen.findByRole('heading', { name: 'Science' })).toBeInTheDocument()
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: `Hide ${KURZGESAGT.title} from recommendations`,
+      }),
+    )
+
+    expect(store.getState().settings.ignoredChannelIds).toContain(KURZGESAGT.channelId)
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: 'Science' })).toBeNull()
+    })
   })
 
   it('deep-links into search and opens a result in the player', async () => {
@@ -658,9 +679,7 @@ describe('WatchPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Save to library' }))
 
     expect(
-      await screen.findByText(
-        '“Hallo” is already in your library, so it was not added again.',
-      ),
+      await screen.findByText('“Hallo” is already in your library, so it was not added again.'),
     ).toBeInTheDocument()
     expect(created).toBe(0)
   })
@@ -776,7 +795,8 @@ describe('WatchPage', () => {
     fireEvent.change(overlayLines, { target: { value: '3' } })
     expect(store.getState().settings.subtitleOverlayLines).toBe(3)
 
-    // Overlay placement is per video; size changes apply immediately.
+    // Placement settings apply to every video by default, so a size change
+    // lands in the synced global layout rather than per-video storage.
     expect(
       within(dialog).getByText(/Use Move in the player bar to reposition it/),
     ).toBeInTheDocument()
@@ -787,9 +807,7 @@ describe('WatchPage', () => {
     expect(subtitleSize).toHaveValue('26')
     expect(within(dialog).getByText('26px')).toBeInTheDocument()
     expect(document.querySelector('[data-subtitle-font-size="26"]')).not.toBeNull()
-    expect(
-      localStorage.getItem(`wortschatz.subtitleLayout.v1:${encodeURIComponent(`yt:${VIDEO_ID}`)}`),
-    ).toContain('"fontSize":26')
+    expect(store.getState().settings.playerSubtitleLayout.fontSize).toBe(26)
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close player settings' }))
 
     // On touch screens the grip is hidden until the reader starts moving.
