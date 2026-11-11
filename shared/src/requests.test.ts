@@ -33,6 +33,7 @@ describe('settings shape', () => {
       'autoFetchBatchSize',
       'background',
       'cardStyle',
+      'classicDesign',
       'contentFontFamily',
       'contentFontWeight',
       'corners',

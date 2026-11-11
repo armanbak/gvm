@@ -28,6 +28,7 @@ function contrastOn(hex: string): string {
 export function useAppearance(): 'light' | 'dark' {
   const {
     theme,
+    classicDesign,
     themePack,
     accent,
     customAccent,
@@ -51,24 +52,50 @@ export function useAppearance(): 'light' | 'dark' {
     }
     applyTheme()
 
-    root.dataset.themePack = themePack
-    root.dataset.accent = accent
-    root.dataset.density = density
-    root.dataset.corners = corners
-    root.dataset.fontScale = fontScale
-    root.dataset.font = fontFamily
-    root.dataset.contentFont = contentFontFamily
-    root.dataset.fontWeight = fontWeight
-    root.dataset.contentWeight = contentFontWeight
-    root.dataset.textSize = textSize
-    root.dataset.bgStyle = background
-    root.dataset.cardStyle = cardStyle
-    root.dataset.motion = motion
-    root.style.setProperty('--accent-custom', customAccent)
-    if (accent === 'custom') {
-      root.style.setProperty('--on-accent', contrastOn(customAccent))
-    } else {
+    if (classicDesign) {
+      // The theme studio is off: drop every attribute it owns so the classic
+      // stylesheet is the only source of truth. Theme and highlight stay live.
+      root.dataset.design = 'classic'
+      for (const key of [
+        'themePack',
+        'accent',
+        'density',
+        'corners',
+        'fontScale',
+        'font',
+        'contentFont',
+        'fontWeight',
+        'contentWeight',
+        'textSize',
+        'bgStyle',
+        'cardStyle',
+        'motion',
+      ]) {
+        delete root.dataset[key]
+      }
+      root.style.removeProperty('--accent-custom')
       root.style.removeProperty('--on-accent')
+    } else {
+      delete root.dataset.design
+      root.dataset.themePack = themePack
+      root.dataset.accent = accent
+      root.dataset.density = density
+      root.dataset.corners = corners
+      root.dataset.fontScale = fontScale
+      root.dataset.font = fontFamily
+      root.dataset.contentFont = contentFontFamily
+      root.dataset.fontWeight = fontWeight
+      root.dataset.contentWeight = contentFontWeight
+      root.dataset.textSize = textSize
+      root.dataset.bgStyle = background
+      root.dataset.cardStyle = cardStyle
+      root.dataset.motion = motion
+      root.style.setProperty('--accent-custom', customAccent)
+      if (accent === 'custom') {
+        root.style.setProperty('--on-accent', contrastOn(customAccent))
+      } else {
+        root.style.removeProperty('--on-accent')
+      }
     }
 
     if (theme !== 'system') return
@@ -77,6 +104,7 @@ export function useAppearance(): 'light' | 'dark' {
     return () => media.removeEventListener('change', applyTheme)
   }, [
     theme,
+    classicDesign,
     themePack,
     accent,
     customAccent,

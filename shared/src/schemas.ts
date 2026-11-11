@@ -238,6 +238,7 @@ export const settingsSchema = z.object({
   theme: themeSchema,
   // Every appearance key is defaulted so old clients, DB rows and backups
   // that only know the original theme keep validating.
+  classicDesign: z.boolean().default(false),
   themePack: z.enum(THEME_PACKS).default('warm'),
   accent: z.enum(ACCENT_COLORS).default('indigo'),
   customAccent: z

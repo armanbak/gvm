@@ -114,6 +114,24 @@ describe('SettingsPage', () => {
     expect((saves[0]?.body as Settings).theme).toBe('system')
   })
 
+  it('turns the theme studio off for the classic design', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Settings' })
+
+    expect(screen.getByText('Theme presets')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('switch', { name: 'Classic design' }))
+
+    await waitFor(() => {
+      expect(screen.queryByText('Theme presets')).not.toBeInTheDocument()
+    })
+    await waitFor(async () => {
+      const saves = (await mutations()).filter((call) => call.method === 'PUT')
+      expect(saves.length).toBeGreaterThan(0)
+    })
+    const saves = (await mutations()).filter((call) => call.method === 'PUT')
+    expect((saves.at(-1)?.body as Settings).classicDesign).toBe(true)
+  })
+
   it('pushes the typeface choice to the account', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })
@@ -128,7 +146,6 @@ describe('SettingsPage', () => {
     const saves = (await mutations()).filter((call) => call.method === 'PUT')
     expect((saves[0]?.body as Settings).fontFamily).toBe('manrope')
   })
-
   it('keeps learning typography separate from the interface', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })

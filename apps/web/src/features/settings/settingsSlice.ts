@@ -52,6 +52,9 @@ const settingsSlice = createSlice({
     setTheme(state, action: PayloadAction<ThemeChoice>) {
       state.theme = action.payload
     },
+    setClassicDesign(state, action: PayloadAction<boolean>) {
+      state.classicDesign = action.payload
+    },
     setThemePack(state, action: PayloadAction<ThemePack>) {
       state.themePack = action.payload
     },
@@ -208,6 +211,7 @@ const settingsSlice = createSlice({
 
 export const {
   setTheme,
+  setClassicDesign,
   setThemePack,
   setAccent,
   setCustomAccent,

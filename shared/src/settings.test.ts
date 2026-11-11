@@ -64,9 +64,9 @@ describe('normalizeSettings', () => {
     expect(normalizeSettings({ prefetchLookaheadMinutes: 5 }).prefetchLookaheadMinutes).toBe(5)
     expect(normalizeSettings({ prefetchPersian: 'yes' as never }).prefetchPersian).toBe(true)
     expect(normalizeSettings({ prefetchMinLevel: 'D1' as never }).prefetchMinLevel).toBe('B1')
-    expect(normalizeSettings({ prefetchLookaheadMinutes: 3 as never }).prefetchLookaheadMinutes).toBe(
-      2,
-    )
+    expect(
+      normalizeSettings({ prefetchLookaheadMinutes: 3 as never }).prefetchLookaheadMinutes,
+    ).toBe(2)
   })
 
   it('clamps the batch size into 1-5', () => {
@@ -135,6 +135,7 @@ describe('normalizeSettings', () => {
 
   it('ships the modern appearance defaults', () => {
     expect(normalizeSettings({})).toMatchObject({
+      classicDesign: false,
       themePack: 'warm',
       accent: 'indigo',
       customAccent: '#5563c1',
@@ -226,5 +227,11 @@ describe('normalizeSettings', () => {
     )
     expect(normalizeSettings({ customAccent: 'red' as never }).customAccent).toBe('#5563c1')
     expect(normalizeSettings({ customAccent: '#fff' as never }).customAccent).toBe('#5563c1')
+  })
+
+  it('keeps the classic-design switch boolean and defaults it off', () => {
+    expect(normalizeSettings({}).classicDesign).toBe(false)
+    expect(normalizeSettings({ classicDesign: true }).classicDesign).toBe(true)
+    expect(normalizeSettings({ classicDesign: 'yes' as never }).classicDesign).toBe(false)
   })
 })

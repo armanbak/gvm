@@ -1,6 +1,7 @@
 @import 'tailwindcss';
 @import './tokens.css';
 @import './components.css';
+@import './classic.css';
 
 @import '@fontsource/inter/500.css';
 @import '@fontsource/inter/600.css';
@@ -167,10 +168,7 @@
 
   html[data-bg-style='paper'] body::before {
     background-image:
-      radial-gradient(
-        color-mix(in oklab, var(--text) 16%, transparent) 0.7px,
-        transparent 0.8px
-      ),
+      radial-gradient(color-mix(in oklab, var(--text) 16%, transparent) 0.7px, transparent 0.8px),
       linear-gradient(
         90deg,
         color-mix(in oklab, var(--accent) 4%, transparent) 1px,
@@ -184,10 +182,7 @@
 
   html[data-bg-style='grid'] body::before {
     background-image:
-      linear-gradient(
-        color-mix(in oklab, var(--accent) 13%, transparent) 1px,
-        transparent 1px
-      ),
+      linear-gradient(color-mix(in oklab, var(--accent) 13%, transparent) 1px, transparent 1px),
       linear-gradient(
         90deg,
         color-mix(in oklab, var(--accent) 13%, transparent) 1px,

@@ -4,13 +4,14 @@ import { Provider } from 'react-redux'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { scopeReducer } from '../../features/scope/scopeSlice'
+import { settingsReducer } from '../../features/settings/settingsSlice'
 import { prefetchPage } from '../../pagePreload'
 import { BottomNav } from './BottomNav'
 
 vi.mock('../../pagePreload', () => ({ prefetchPage: vi.fn() }))
 
 function renderNav() {
-  const store = configureStore({ reducer: { scope: scopeReducer } })
+  const store = configureStore({ reducer: { scope: scopeReducer, settings: settingsReducer } })
   render(
     <Provider store={store}>
       <MemoryRouter initialEntries={['/library']}>

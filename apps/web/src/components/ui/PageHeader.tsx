@@ -11,7 +11,7 @@ interface PageHeaderProps {
 /** Consistent page title block: 28px heading, optional muted line, trailing actions. */
 export function PageHeader({ title, description, actions, actionsFull }: PageHeaderProps) {
   return (
-    <header className="mb-5 flex flex-wrap items-start justify-between gap-3">
+    <header className="page-header mb-5 flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
         <span
           aria-hidden="true"

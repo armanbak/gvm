@@ -18,13 +18,14 @@ export function Toggle({ label, checked, onChange }: ToggleProps) {
       <span
         aria-hidden="true"
         className={[
-          'relative h-6 w-11 shrink-0 rounded-full transition-colors duration-200',
+          'toggle-track relative h-6 w-11 shrink-0 rounded-full transition-colors duration-200',
           checked ? 'bg-accent shadow-[0_0_0_3px_var(--accent-glow)]' : 'bg-border',
         ].join(' ')}
+        data-checked={checked}
       >
         <span
           className={[
-            'absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-all duration-200',
+            'toggle-knob absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-all duration-200',
             checked ? 'left-[22px]' : 'left-0.5',
           ].join(' ')}
         />

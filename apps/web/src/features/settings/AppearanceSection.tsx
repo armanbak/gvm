@@ -38,6 +38,7 @@ import {
   setAccent,
   setBackground,
   setCardStyle,
+  setClassicDesign,
   setContentFontFamily,
   setContentFontWeight,
   setCorners,
@@ -146,6 +147,12 @@ const ACCENTS: { value: AccentColor; label: string; swatch: string }[] = [
   { value: 'rose', label: 'Rose', swatch: '#b8456b' },
   { value: 'violet', label: 'Violet', swatch: '#7a58b8' },
   { value: 'graphite', label: 'Graphite', swatch: '#4b5563' },
+]
+
+const THEME_OPTIONS: { value: ThemeChoice; label: string }[] = [
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+  { value: 'system', label: 'System' },
 ]
 
 const THEME_MODES: {
@@ -358,10 +365,117 @@ function FontPicker({
   )
 }
 
+/** Light / dark / system picker, shared by both design modes. */
+function ThemeModePicker({
+  value,
+  onChange,
+}: {
+  value: ThemeChoice
+  onChange: (theme: ThemeChoice) => void
+}) {
+  return (
+    <div role="radiogroup" aria-label="Theme" className="grid grid-cols-3 gap-2">
+      {THEME_MODES.map((mode) => {
+        const active = value === mode.value
+        return (
+          <button
+            key={mode.value}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            aria-label={mode.label}
+            onClick={() => onChange(mode.value)}
+            className={[
+              'group relative overflow-hidden rounded-control border text-left transition-all',
+              active
+                ? 'border-accent/40 bg-accent-soft/60 shadow-[0_0_0_3px_var(--accent-glow)]'
+                : 'border-border bg-surface hover:-translate-y-0.5 hover:border-border-strong hover:shadow-card',
+            ].join(' ')}
+          >
+            <span
+              aria-hidden="true"
+              className="flex h-14 flex-col justify-end p-1.5 sm:h-16 sm:p-2"
+              style={{ background: mode.bar }}
+            >
+              <span
+                className="flex h-8 w-full items-end gap-1 rounded-[6px] border border-black/5 p-1.5"
+                style={{ background: mode.window }}
+              >
+                <span className="h-1.5 w-5 rounded-full bg-current opacity-20" />
+                <span className="h-1.5 w-3 rounded-full bg-current opacity-10" />
+              </span>
+            </span>
+            <span className="flex min-w-0 items-center gap-1.5 px-2 py-1.5">
+              <mode.icon size={14} weight="bold" className="shrink-0" />
+              <span className="min-w-0 truncate text-xs font-semibold sm:text-sm">
+                {mode.label}
+              </span>
+            </span>
+            {active && (
+              <span className="absolute right-1.5 top-1.5 flex size-5 items-center justify-center rounded-full bg-surface text-accent-strong shadow-card">
+                <Check size={12} weight="bold" />
+              </span>
+            )}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** Reader-highlight swatches, kept available in classic mode too. */
+function HighlightPicker({
+  value,
+  onChange,
+}: {
+  value: HighlightColor
+  onChange: (color: HighlightColor) => void
+}) {
+  return (
+    <div>
+      <SectionHead
+        icon={Palette}
+        title="Highlight colour"
+        hint="Used for saved passages in the reader."
+      />
+      <div role="radiogroup" aria-label="Highlight color" className="flex flex-wrap gap-1.5">
+        {HIGHLIGHT_COLORS.map((option) => {
+          const active = value === option.value
+          return (
+            <button
+              key={option.value}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              aria-label={option.label}
+              title={option.label}
+              onClick={() => onChange(option.value)}
+              className={[
+                'flex size-9 items-center justify-center rounded-full border-2 transition-all',
+                active
+                  ? 'scale-110 border-text'
+                  : 'border-transparent hover:scale-110 hover:border-border',
+              ].join(' ')}
+            >
+              <span
+                className="flex size-7 items-center justify-center rounded-full"
+                style={{ backgroundColor: option.swatch }}
+              >
+                {active && <Check size={14} weight="bold" className="text-white" />}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 /** Appearance studio: theme mode, named presets and every layout knob. */
 export function AppearanceSection() {
   const dispatch = useAppDispatch()
   const settings = useAppSelector((state) => state.settings)
+  const classicDesign = settings.classicDesign
 
   const activePreset = PRESETS.find(
     (preset) =>
@@ -386,6 +500,7 @@ export function AppearanceSection() {
         <button
           type="button"
           className="btn btn-outline min-h-9 px-3 text-sm"
+          hidden={classicDesign}
           onClick={() => {
             dispatch(setTheme(DEFAULT_SETTINGS.theme))
             dispatch(
@@ -413,373 +528,360 @@ export function AppearanceSection() {
         </button>
       </div>
 
-      <div role="radiogroup" aria-label="Theme" className="grid grid-cols-3 gap-2">
-        {THEME_MODES.map((mode) => {
-          const active = settings.theme === mode.value
-          return (
-            <button
-              key={mode.value}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              aria-label={mode.label}
-              onClick={() => dispatch(setTheme(mode.value))}
-              className={[
-                'group relative overflow-hidden rounded-control border text-left transition-all',
-                active
-                  ? 'border-accent/40 bg-accent-soft/60 shadow-[0_0_0_3px_var(--accent-glow)]'
-                  : 'border-border bg-surface hover:-translate-y-0.5 hover:border-border-strong hover:shadow-card',
-              ].join(' ')}
-            >
-              <span
-                aria-hidden="true"
-                className="flex h-14 flex-col justify-end p-1.5 sm:h-16 sm:p-2"
-                style={{ background: mode.bar }}
-              >
-                <span
-                  className="flex h-8 w-full items-end gap-1 rounded-[6px] border border-black/5 p-1.5"
-                  style={{ background: mode.window }}
-                >
-                  <span className="h-1.5 w-5 rounded-full bg-current opacity-20" />
-                  <span className="h-1.5 w-3 rounded-full bg-current opacity-10" />
-                </span>
-              </span>
-              <span className="flex min-w-0 items-center gap-1.5 px-2 py-1.5">
-                <mode.icon size={14} weight="bold" className="shrink-0" />
-                <span className="min-w-0 truncate text-xs font-semibold sm:text-sm">
-                  {mode.label}
-                </span>
-              </span>
-              {active && (
-                <span className="absolute right-1.5 top-1.5 flex size-5 items-center justify-center rounded-full bg-surface text-accent-strong shadow-card">
-                  <Check size={12} weight="bold" />
-                </span>
-              )}
-            </button>
-          )
-        })}
-      </div>
-
-      <div className="my-4 h-px bg-border" />
-
-      <SectionHead
-        icon={Sparkle}
-        title="Theme presets"
-        hint="A complete look in one tap — you can still tweak it below."
+      <Toggle
+        label="Classic design"
+        checked={classicDesign}
+        onChange={(checked) => dispatch(setClassicDesign(checked))}
       />
-      <div className="grid grid-cols-2 gap-2">
-        {PRESETS.map((preset) => {
-          const active = activePreset?.id === preset.id
-          return (
-            <button
-              key={preset.id}
-              type="button"
-              aria-pressed={active}
-              onClick={() =>
-                dispatch(
-                  applyAppearance({
-                    themePack: preset.pack,
-                    accent: preset.accent,
-                    customAccent: settings.customAccent,
-                    background: preset.background,
-                    cardStyle: preset.cardStyle,
-                    corners: preset.corners,
-                  }),
-                )
-              }
-              className={[
-                'group relative flex items-center gap-2.5 rounded-control border p-2 text-left transition-all',
-                active
-                  ? 'border-accent/40 bg-accent-soft/50'
-                  : 'border-border bg-surface hover:-translate-y-0.5 hover:border-border-strong hover:shadow-card',
-              ].join(' ')}
-            >
-              <span className="flex shrink-0 -space-x-1.5">
-                {preset.swatches.map((color) => (
-                  <span
-                    key={color}
-                    className="size-5 rounded-full border-2 border-surface"
-                    style={{ backgroundColor: color }}
-                  />
-                ))}
-              </span>
-              <span className="min-w-0">
-                <span className="block truncate text-sm font-semibold">{preset.name}</span>
-                <span className="hidden truncate text-xs text-muted sm:block">{preset.blurb}</span>
-              </span>
-              {active && (
-                <Check
-                  size={14}
-                  weight="bold"
-                  className="ml-auto shrink-0 text-accent-strong"
-                />
-              )}
-            </button>
-          )
-        })}
+      <p className="mt-2 text-sm text-muted">
+        Turns off the theme studio and restores the original layout, colours and controls. Theme and
+        highlight colour keep working.
+      </p>
+
+      <div className="mt-4">
+        {classicDesign ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="text-md">Theme</span>
+            <SegmentedControl
+              name="theme"
+              label="Theme"
+              options={THEME_OPTIONS}
+              value={settings.theme}
+              onChange={(theme) => dispatch(setTheme(theme))}
+            />
+          </div>
+        ) : (
+          <>
+            <SectionHead icon={Sun} title="Theme" hint="Light, dark or follow your device." />
+            <ThemeModePicker
+              value={settings.theme}
+              onChange={(theme) => dispatch(setTheme(theme))}
+            />
+          </>
+        )}
       </div>
 
       <div className="my-4 h-px bg-border" />
 
-      <SectionHead icon={Swatches} title="Accent" hint="Buttons, links, focus rings and active navigation." />
-      <div role="radiogroup" aria-label="Accent color" className="flex flex-wrap items-center gap-2">
-        {ACCENTS.map((accent) => {
-          const active = settings.accent === accent.value
-          return (
-            <button
-              key={accent.value}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              aria-label={`Accent: ${accent.label}`}
-              title={accent.label}
-              onClick={() => dispatch(setAccent(accent.value))}
-              className={[
-                'flex size-9 items-center justify-center rounded-full border-2 transition-all',
-                active
-                  ? 'scale-110 border-text'
-                  : 'border-transparent hover:scale-110 hover:border-border-strong',
-              ].join(' ')}
-            >
-              <span
-                className="flex size-7 items-center justify-center rounded-full shadow-inner"
-                style={{ backgroundColor: accent.swatch }}
-              >
-                {active && <Check size={14} weight="bold" className="text-white" />}
-              </span>
-            </button>
-          )
-        })}
-
-        <label
-          className={[
-            'relative flex h-9 cursor-pointer items-center gap-2 rounded-full border px-2.5 text-xs font-semibold transition-colors',
-            settings.accent === 'custom'
-              ? 'border-accent/50 bg-accent-soft text-accent-strong'
-              : 'border-border bg-surface text-muted hover:text-text',
-          ].join(' ')}
-          title="Custom accent"
-        >
-          <input
-            type="color"
-            aria-label="Custom accent color"
-            value={settings.customAccent}
-            onChange={(event) => {
-              dispatch(setCustomAccent(event.target.value))
-              dispatch(setAccent('custom'))
-            }}
-            className="size-5 cursor-pointer appearance-none overflow-hidden rounded-full border border-border bg-transparent p-0 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0"
+      {classicDesign ? (
+        <HighlightPicker
+          value={settings.highlightColor}
+          onChange={(color) => dispatch(setHighlightColor(color))}
+        />
+      ) : (
+        <>
+          <SectionHead
+            icon={Sparkle}
+            title="Theme presets"
+            hint="A complete look in one tap — you can still tweak it below."
           />
-          Custom
-        </label>
-      </div>
-
-      <div className="my-4 h-px bg-border" />
-
-      <div className="grid gap-4 md:grid-cols-2">
-        <div>
-          <SectionHead icon={Drop} title="Background" hint="What sits behind your content." />
-          <div role="radiogroup" aria-label="Background style" className="grid grid-cols-2 gap-2">
-            {BACKGROUNDS.map((style) => {
-              const active = settings.background === style.value
+          <div className="grid grid-cols-2 gap-2">
+            {PRESETS.map((preset) => {
+              const active = activePreset?.id === preset.id
               return (
                 <button
-                  key={style.value}
+                  key={preset.id}
                   type="button"
-                  role="radio"
-                  aria-checked={active}
-                  aria-label={style.label}
-                  onClick={() => dispatch(setBackground(style.value))}
+                  aria-pressed={active}
+                  onClick={() =>
+                    dispatch(
+                      applyAppearance({
+                        themePack: preset.pack,
+                        accent: preset.accent,
+                        customAccent: settings.customAccent,
+                        background: preset.background,
+                        cardStyle: preset.cardStyle,
+                        corners: preset.corners,
+                      }),
+                    )
+                  }
                   className={[
-                    'rounded-control border p-1.5 text-left transition-all',
+                    'group relative flex items-center gap-2.5 rounded-control border p-2 text-left transition-all',
                     active
                       ? 'border-accent/40 bg-accent-soft/50'
-                      : 'border-border bg-surface hover:border-border-strong',
+                      : 'border-border bg-surface hover:-translate-y-0.5 hover:border-border-strong hover:shadow-card',
                   ].join(' ')}
                 >
-                  <span
-                    aria-hidden="true"
-                    className={`block h-9 rounded-[7px] border border-border/60 ${style.className}`}
-                  />
-                  <span className="mt-1.5 flex items-center justify-between px-0.5">
-                    <span className="text-xs font-semibold">{style.label}</span>
-                    {active && <Check size={12} weight="bold" className="text-accent-strong" />}
+                  <span className="flex shrink-0 -space-x-1.5">
+                    {preset.swatches.map((color) => (
+                      <span
+                        key={color}
+                        className="size-5 rounded-full border-2 border-surface"
+                        style={{ backgroundColor: color }}
+                      />
+                    ))}
                   </span>
-                  <span className="block px-0.5 text-[11px] text-muted">{style.hint}</span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-semibold">{preset.name}</span>
+                    <span className="hidden truncate text-xs text-muted sm:block">
+                      {preset.blurb}
+                    </span>
+                  </span>
+                  {active && (
+                    <Check
+                      size={14}
+                      weight="bold"
+                      className="ml-auto shrink-0 text-accent-strong"
+                    />
+                  )}
                 </button>
               )
             })}
           </div>
-        </div>
 
-        <div>
-          <SectionHead icon={PaintBrush} title="Cards" hint="Surface depth for every panel." />
-          <SegmentedControl
-            name="card-style"
-            label="Card style"
-            options={CARD_STYLES}
-            value={settings.cardStyle}
-            onChange={(value) => dispatch(setCardStyle(value))}
+          <div className="my-4 h-px bg-border" />
+
+          <SectionHead
+            icon={Swatches}
+            title="Accent"
+            hint="Buttons, links, focus rings and active navigation."
           />
-          <div className="mt-4">
-            <SectionHead icon={CornersOut} title="Corners" hint="From crisp to pill-soft." />
+          <div
+            role="radiogroup"
+            aria-label="Accent color"
+            className="flex flex-wrap items-center gap-2"
+          >
+            {ACCENTS.map((accent) => {
+              const active = settings.accent === accent.value
+              return (
+                <button
+                  key={accent.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  aria-label={`Accent: ${accent.label}`}
+                  title={accent.label}
+                  onClick={() => dispatch(setAccent(accent.value))}
+                  className={[
+                    'flex size-9 items-center justify-center rounded-full border-2 transition-all',
+                    active
+                      ? 'scale-110 border-text'
+                      : 'border-transparent hover:scale-110 hover:border-border-strong',
+                  ].join(' ')}
+                >
+                  <span
+                    className="flex size-7 items-center justify-center rounded-full shadow-inner"
+                    style={{ backgroundColor: accent.swatch }}
+                  >
+                    {active && <Check size={14} weight="bold" className="text-white" />}
+                  </span>
+                </button>
+              )
+            })}
+
+            <label
+              className={[
+                'relative flex h-9 cursor-pointer items-center gap-2 rounded-full border px-2.5 text-xs font-semibold transition-colors',
+                settings.accent === 'custom'
+                  ? 'border-accent/50 bg-accent-soft text-accent-strong'
+                  : 'border-border bg-surface text-muted hover:text-text',
+              ].join(' ')}
+              title="Custom accent"
+            >
+              <input
+                type="color"
+                aria-label="Custom accent color"
+                value={settings.customAccent}
+                onChange={(event) => {
+                  dispatch(setCustomAccent(event.target.value))
+                  dispatch(setAccent('custom'))
+                }}
+                className="size-5 cursor-pointer appearance-none overflow-hidden rounded-full border border-border bg-transparent p-0 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0"
+              />
+              Custom
+            </label>
+          </div>
+
+          <div className="my-4 h-px bg-border" />
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <div>
+              <SectionHead icon={Drop} title="Background" hint="What sits behind your content." />
+              <div
+                role="radiogroup"
+                aria-label="Background style"
+                className="grid grid-cols-2 gap-2"
+              >
+                {BACKGROUNDS.map((style) => {
+                  const active = settings.background === style.value
+                  return (
+                    <button
+                      key={style.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      aria-label={style.label}
+                      onClick={() => dispatch(setBackground(style.value))}
+                      className={[
+                        'rounded-control border p-1.5 text-left transition-all',
+                        active
+                          ? 'border-accent/40 bg-accent-soft/50'
+                          : 'border-border bg-surface hover:border-border-strong',
+                      ].join(' ')}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`block h-9 rounded-[7px] border border-border/60 ${style.className}`}
+                      />
+                      <span className="mt-1.5 flex items-center justify-between px-0.5">
+                        <span className="text-xs font-semibold">{style.label}</span>
+                        {active && <Check size={12} weight="bold" className="text-accent-strong" />}
+                      </span>
+                      <span className="block px-0.5 text-[11px] text-muted">{style.hint}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div>
+              <SectionHead icon={PaintBrush} title="Cards" hint="Surface depth for every panel." />
+              <SegmentedControl
+                name="card-style"
+                label="Card style"
+                options={CARD_STYLES}
+                value={settings.cardStyle}
+                onChange={(value) => dispatch(setCardStyle(value))}
+              />
+              <div className="mt-4">
+                <SectionHead icon={CornersOut} title="Corners" hint="From crisp to pill-soft." />
+                <SegmentedControl
+                  name="corners"
+                  label="Corners"
+                  options={CORNERS}
+                  value={settings.corners}
+                  onChange={(value) => dispatch(setCorners(value))}
+                />
+              </div>
+            </div>
+
+            <div>
+              <SectionHead icon={GridFour} title="Density" hint="How much air controls get." />
+              <SegmentedControl
+                name="density"
+                label="Density"
+                options={DENSITIES}
+                value={settings.density}
+                onChange={(value) => dispatch(setDensity(value))}
+              />
+            </div>
+
+            <div>
+              <SectionHead
+                icon={TextT}
+                title="Text size"
+                hint="Scale type without changing spacing."
+              />
+              <SegmentedControl
+                name="text-size"
+                label="Text size"
+                options={TEXT_SIZES}
+                value={settings.textSize}
+                onChange={(value) => dispatch(setTextSize(value))}
+              />
+            </div>
+          </div>
+
+          <div className="my-4 h-px bg-border" />
+
+          <SectionHead
+            icon={TextAa}
+            title="Typography"
+            hint="Give the interface and your learning content their own voices."
+          />
+          <div className="grid gap-5 md:grid-cols-2">
+            <div>
+              <p className="muted-label mb-2">Interface font</p>
+              <FontPicker
+                label="Interface font"
+                value={settings.fontFamily}
+                onChange={(font) => dispatch(setFontFamily(font))}
+              />
+              <p className="muted-label mb-2 mt-3">Interface weight</p>
+              <SegmentedControl
+                name="interface-weight"
+                label="Interface weight"
+                options={WEIGHTS}
+                value={settings.fontWeight}
+                onChange={(value) => dispatch(setFontWeight(value))}
+              />
+            </div>
+            <div>
+              <p className="muted-label mb-2">Learning font</p>
+              <FontPicker
+                label="Learning font"
+                value={settings.contentFontFamily}
+                onChange={(font) => dispatch(setContentFontFamily(font))}
+              />
+              <p className="muted-label mb-2 mt-3">Learning weight</p>
+              <SegmentedControl
+                name="learning-weight"
+                label="Learning weight"
+                options={WEIGHTS}
+                value={settings.contentFontWeight}
+                onChange={(value) => dispatch(setContentFontWeight(value))}
+              />
+            </div>
+          </div>
+
+          <div className="mt-5">
+            <SectionHead
+              icon={GridFour}
+              title="Layout scale"
+              hint="Scale spacing and chrome together."
+            />
             <SegmentedControl
-              name="corners"
-              label="Corners"
-              options={CORNERS}
-              value={settings.corners}
-              onChange={(value) => dispatch(setCorners(value))}
+              name="font-scale"
+              label="Layout scale"
+              options={SCALES}
+              value={settings.fontScale}
+              onChange={(value) => dispatch(setFontScale(value))}
             />
           </div>
-        </div>
 
-        <div>
-          <SectionHead icon={GridFour} title="Density" hint="How much air controls get." />
-          <SegmentedControl
-            name="density"
-            label="Density"
-            options={DENSITIES}
-            value={settings.density}
-            onChange={(value) => dispatch(setDensity(value))}
-          />
-        </div>
+          <div className="my-4 h-px bg-border" />
 
-        <div>
-          <SectionHead icon={TextT} title="Text size" hint="Scale type without changing spacing." />
-          <SegmentedControl
-            name="text-size"
-            label="Text size"
-            options={TEXT_SIZES}
-            value={settings.textSize}
-            onChange={(value) => dispatch(setTextSize(value))}
-          />
-        </div>
-      </div>
+          <div className="settings-row">
+            <SectionHead icon={Sparkle} title="Motion" hint="Animations and transition speed." />
+            <SegmentedControl
+              name="motion"
+              label="Motion"
+              options={MOTIONS}
+              value={settings.motion}
+              onChange={(value) => dispatch(setMotion(value))}
+            />
+          </div>
 
-      <div className="my-4 h-px bg-border" />
-
-      <SectionHead
-        icon={TextAa}
-        title="Typography"
-        hint="Give the interface and your learning content their own voices."
-      />
-      <div className="grid gap-5 md:grid-cols-2">
-        <div>
-          <p className="muted-label mb-2">Interface font</p>
-          <FontPicker
-            label="Interface font"
-            value={settings.fontFamily}
-            onChange={(font) => dispatch(setFontFamily(font))}
-          />
-          <p className="muted-label mb-2 mt-3">Interface weight</p>
-          <SegmentedControl
-            name="interface-weight"
-            label="Interface weight"
-            options={WEIGHTS}
-            value={settings.fontWeight}
-            onChange={(value) => dispatch(setFontWeight(value))}
-          />
-        </div>
-        <div>
-          <p className="muted-label mb-2">Learning font</p>
-          <FontPicker
-            label="Learning font"
-            value={settings.contentFontFamily}
-            onChange={(font) => dispatch(setContentFontFamily(font))}
-          />
-          <p className="muted-label mb-2 mt-3">Learning weight</p>
-          <SegmentedControl
-            name="learning-weight"
-            label="Learning weight"
-            options={WEIGHTS}
-            value={settings.contentFontWeight}
-            onChange={(value) => dispatch(setContentFontWeight(value))}
-          />
-        </div>
-      </div>
-
-      <div className="mt-5">
-        <SectionHead icon={GridFour} title="Layout scale" hint="Scale spacing and chrome together." />
-        <SegmentedControl
-          name="font-scale"
-          label="Layout scale"
-          options={SCALES}
-          value={settings.fontScale}
-          onChange={(value) => dispatch(setFontScale(value))}
-        />
-      </div>
-
-      <div className="my-4 h-px bg-border" />
-
-      <div className="settings-row">
-        <SectionHead icon={Sparkle} title="Motion" hint="Animations and transition speed." />
-        <SegmentedControl
-          name="motion"
-          label="Motion"
-          options={MOTIONS}
-          value={settings.motion}
-          onChange={(value) => dispatch(setMotion(value))}
-        />
-      </div>
-
-      <div className="mt-4 rounded-control border border-border bg-surface-2/70 p-3">
-        <p className="muted-label mb-2">Live preview</p>
-        <div className="card-interactive card">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-lg font-bold tracking-tight">
-                die <span className="text-accent-strong">Bibliothek</span>
-              </p>
-              <p className="fa mt-0.5">کتابخانه</p>
-              <p className="mt-1 text-sm text-muted">a place to borrow books and study</p>
+          <div className="mt-4 rounded-control border border-border bg-surface-2/70 p-3">
+            <p className="muted-label mb-2">Live preview</p>
+            <div className="card-interactive card">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-lg font-bold tracking-tight">
+                    die <span className="text-accent-strong">Bibliothek</span>
+                  </p>
+                  <p className="fa mt-0.5">کتابخانه</p>
+                  <p className="mt-1 text-sm text-muted">a place to borrow books and study</p>
+                </div>
+                <span className="chip bg-das-soft text-das-strong">das</span>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <span className="btn btn-primary min-h-8 px-3 text-sm">Practise</span>
+                <span className="btn btn-outline min-h-8 px-3 text-sm">Details</span>
+                <span className="chip bg-accent-soft text-accent-strong">B1</span>
+                <span className="chip bg-warning-soft text-warning-strong">starred</span>
+              </div>
             </div>
-            <span className="chip bg-das-soft text-das-strong">das</span>
           </div>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <span className="btn btn-primary min-h-8 px-3 text-sm">Practise</span>
-            <span className="btn btn-outline min-h-8 px-3 text-sm">Details</span>
-            <span className="chip bg-accent-soft text-accent-strong">B1</span>
-            <span className="chip bg-warning-soft text-warning-strong">starred</span>
-          </div>
-        </div>
-      </div>
 
-      <div className="mt-4 border-t border-border pt-4">
-        <SectionHead
-          icon={Palette}
-          title="Highlight colour"
-          hint="Used for saved passages in the reader."
-        />
-        <div role="radiogroup" aria-label="Highlight color" className="flex flex-wrap gap-1.5">
-          {HIGHLIGHT_COLORS.map((option) => {
-            const active = settings.highlightColor === option.value
-            return (
-              <button
-                key={option.value}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                aria-label={option.label}
-                title={option.label}
-                onClick={() => dispatch(setHighlightColor(option.value))}
-                className={[
-                  'flex size-9 items-center justify-center rounded-full border-2 transition-all',
-                  active
-                    ? 'scale-110 border-text'
-                    : 'border-transparent hover:scale-110 hover:border-border',
-                ].join(' ')}
-              >
-                <span
-                  className="flex size-7 items-center justify-center rounded-full"
-                  style={{ backgroundColor: option.swatch }}
-                >
-                  {active && <Check size={14} weight="bold" className="text-white" />}
-                </span>
-              </button>
-            )
-          })}
-        </div>
-      </div>
+          <div className="mt-4 border-t border-border pt-4">
+            <HighlightPicker
+              value={settings.highlightColor}
+              onChange={(color) => dispatch(setHighlightColor(color))}
+            />
+          </div>
+        </>
+      )}
 
       <div className="mt-4 space-y-3 border-t border-border pt-4">
         <Toggle

@@ -13,6 +13,7 @@ import { NAV_ITEMS } from './navItems'
  */
 export function BottomNav() {
   const scope = useAppSelector((state) => state.scope)
+  const classicDesign = useAppSelector((state) => state.settings.classicDesign)
   return (
     <nav className="bottom-nav md:hidden" aria-label="Main">
       <ul className="mx-auto flex h-full max-w-[560px] items-stretch justify-between px-1">
@@ -42,12 +43,16 @@ export function BottomNav() {
                     {isActive && (
                       <motion.span
                         layoutId="bottom-nav-pill"
-                        className="bottom-nav-pill"
+                        className={
+                          classicDesign
+                            ? 'absolute inset-x-2 inset-y-1 -z-10 rounded-control bg-accent-soft'
+                            : 'bottom-nav-pill'
+                        }
                         transition={{ type: 'spring', stiffness: 420, damping: 34 }}
                       />
                     )}
                     <item.icon
-                      size={23}
+                      size={classicDesign ? 24 : 23}
                       weight={isActive ? 'fill' : 'regular'}
                       className="bottom-nav-icon transition-transform duration-150 group-active:scale-90"
                     />

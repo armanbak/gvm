@@ -122,6 +122,11 @@ export type QueueLimit = (typeof QUEUE_LIMIT_OPTIONS)[number]
 
 export interface Settings {
   theme: ThemeChoice
+  /**
+   * Turn the theme studio off and render the original, pre-theme design.
+   * Only `theme` and `highlightColor` keep working in this mode.
+   */
+  classicDesign: boolean
   /** Neutral palette behind the whole app. */
   themePack: ThemePack
   /** Accent palette used by buttons, links and active navigation. */
@@ -218,6 +223,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
+  classicDesign: false,
   themePack: 'warm',
   accent: 'indigo',
   customAccent: '#5563c1',
@@ -276,6 +282,9 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
   // Drop the short-lived audio-only playback flag from old browsers/DB rows.
   delete (merged as unknown as Record<string, unknown>)['playbackMode']
   merged.theme = pick(['light', 'dark', 'system'] as const, raw.theme, DEFAULT_SETTINGS.theme)
+  if (typeof raw.classicDesign !== 'boolean') {
+    merged.classicDesign = DEFAULT_SETTINGS.classicDesign
+  }
   merged.themePack = pick(THEME_PACKS, raw.themePack, DEFAULT_SETTINGS.themePack)
   merged.accent = pick(ACCENT_COLORS, raw.accent, DEFAULT_SETTINGS.accent)
   const customAccent = typeof raw.customAccent === 'string' ? raw.customAccent.trim() : ''
@@ -385,9 +394,7 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
   if (!(CEFR_LEVELS as readonly unknown[]).includes(raw.prefetchMinLevel)) {
     merged.prefetchMinLevel = DEFAULT_SETTINGS.prefetchMinLevel
   }
-  if (
-    !(PREFETCH_LOOKAHEAD_OPTIONS as readonly unknown[]).includes(raw.prefetchLookaheadMinutes)
-  ) {
+  if (!(PREFETCH_LOOKAHEAD_OPTIONS as readonly unknown[]).includes(raw.prefetchLookaheadMinutes)) {
     merged.prefetchLookaheadMinutes = DEFAULT_SETTINGS.prefetchLookaheadMinutes
   }
   if (
