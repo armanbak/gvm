@@ -1,4 +1,3 @@
-import { motion } from 'framer-motion'
 import { NavLink } from 'react-router-dom'
 import { useAppSelector } from '../../app/hooks'
 import { libraryPathForScope } from '../../features/scope/scopeSlice'
@@ -41,14 +40,12 @@ export function BottomNav() {
                 {({ isActive }) => (
                   <>
                     {isActive && (
-                      <motion.span
-                        layoutId="bottom-nav-pill"
+                      <span
                         className={
                           classicDesign
-                            ? 'absolute inset-x-2 inset-y-1 -z-10 rounded-control bg-accent-soft'
-                            : 'bottom-nav-pill'
+                            ? 'nav-pill-enter absolute inset-x-2 inset-y-1 -z-10 rounded-control bg-accent-soft'
+                            : 'bottom-nav-pill nav-pill-enter'
                         }
-                        transition={{ type: 'spring', stiffness: 420, damping: 34 }}
                       />
                     )}
                     <item.icon

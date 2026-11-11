@@ -314,7 +314,7 @@ html[data-design='classic'] .icon-btn:active {
 
 html[data-design='classic'] .field {
   min-height: 44px;
-  padding: 10px 14px;
+  padding-block: 10px;
   border-radius: var(--radius-control);
   border-color: var(--border);
   font-size: 15px;
