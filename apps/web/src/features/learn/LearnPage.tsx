@@ -80,20 +80,29 @@ export default function LearnPage({ embedded = false }: { embedded?: boolean }) 
   const [note, setNote] = useState<string | null>(null)
 
   const source = pages.words
+  const { loadAll } = pages
   const builtForKey = useRef<string | null>(null)
   const deckKey = `${scopeKey}|${filterKey}`
   // A grading refetch must not reshuffle or reset the session: rebuild only
   // when the practised place or the filters change (or restarts), never on
-  // new data alone.
+  // new data alone. Drain every page first — the deck used to stop at the
+  // first 200 words, so a big section never practised everything in it.
   useEffect(() => {
     if (!listData || listStatus !== 'fulfilled') return
     if (builtForKey.current === deckKey) return
     builtForKey.current = deckKey
-    setDeck(shuffle(listData.words))
-    setIndex(0)
-    setFlipped(false)
-    setGraded(false)
-  }, [deckKey, listData, listStatus])
+    let cancelled = false
+    void loadAll().then((result) => {
+      if (cancelled || result.cancelled) return
+      setDeck(shuffle(result.words))
+      setIndex(0)
+      setFlipped(false)
+      setGraded(false)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [deckKey, listData, listStatus, loadAll])
 
   const current = deck[index]
   const finished = deck.length > 0 && index >= deck.length
@@ -142,7 +151,7 @@ export default function LearnPage({ embedded = false }: { embedded?: boolean }) 
   }
 
   function restart(): void {
-    setDeck(shuffle(listData?.words ?? source))
+    setDeck(shuffle(source.length > 0 ? source : (listData?.words ?? [])))
     setIndex(0)
     setFlipped(false)
     setGraded(false)

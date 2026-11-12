@@ -15,9 +15,8 @@ import { SelectField } from '../../components/ui/FormField'
 import { Spinner } from '../../components/ui/Spinner'
 import { detailsFor, type AiFailureDetails } from '../account/apiError'
 import { useCreateWordMutation, useGenerateWordsMutation } from '../api/apiSlice'
-import { GrammarTab } from '../grammar/GrammarTab'
-import { SavedGrammarTab } from '../grammar/SavedGrammarTab'
 import { AdjTab } from './AdjTab'
+import { CompareTab } from './CompareTab'
 import { DirectionToggle } from './DirectionToggle'
 import { FaDeTab } from './FaDeTab'
 import { LabResultCard } from './LabResultCard'
@@ -42,14 +41,13 @@ const TRY_THESE = ['laufen', 'Antwort', 'schön', 'Besprechung']
 
 type Status = 'idle' | 'loading' | 'ready' | 'empty' | 'error'
 
-type LabTab = 'morph' | 'fade' | 'adjective' | 'grammar' | 'saved'
+type LabTab = 'morph' | 'fade' | 'adjective' | 'compare'
 
 const TABS: { value: LabTab; label: string }[] = [
   { value: 'morph', label: 'Verb ⇄ Noun' },
   { value: 'fade', label: 'Fa → De' },
   { value: 'adjective', label: '⇄ Adjective' },
-  { value: 'grammar', label: 'Grammatik' },
-  { value: 'saved', label: 'Gespeichert' },
+  { value: 'compare', label: 'Vergleich' },
 ]
 
 function tabOf(param: string | null): LabTab {
@@ -58,7 +56,7 @@ function tabOf(param: string | null): LabTab {
 
 /**
  * Word Lab: morph German words between verbs and nouns, derive adjectives,
- * start from Persian, or ask the grammar tutor — the tab lives in the URL,
+ * compare confusable words, or start from Persian — the tab lives in the URL,
  * like Learn.
  */
 export default function LabPage() {
@@ -84,7 +82,6 @@ export default function LabPage() {
   const still = useReducedMotion() ?? false
   const [fadeReplay, setFadeReplay] = useState<string | null>(null)
   const [adjReplay, setAdjReplay] = useState<string | null>(null)
-  const [replayTopic, setReplayTopic] = useState<string | null>(null)
 
   const busy = status === 'loading'
 
@@ -184,16 +181,11 @@ export default function LabPage() {
     setNotice(null)
   }
 
-  function replayGrammar(topic: string): void {
-    setReplayTopic(topic)
-    setParams({ tab: 'grammar' })
-  }
-
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader
         title="Word Lab"
-        description="Morph German words, derive adjectives, start from Persian — or ask the tutor to explain a grammar."
+        description="Morph German words, derive adjectives, compare words that are easy to confuse, or start from Persian."
       />
 
       <Tabs.Root
@@ -374,15 +366,8 @@ export default function LabPage() {
           />
         </Tabs.Content>
 
-        <Tabs.Content value="grammar" className="mt-4 focus:outline-none">
-          <GrammarTab
-            replayTopic={replayTopic}
-            onReplayConsumed={() => setReplayTopic(null)}
-          />
-        </Tabs.Content>
-
-        <Tabs.Content value="saved" className="mt-4 focus:outline-none">
-          <SavedGrammarTab onReplay={replayGrammar} />
+        <Tabs.Content value="compare" className="mt-4 focus:outline-none">
+          <CompareTab />
         </Tabs.Content>
       </Tabs.Root>
 

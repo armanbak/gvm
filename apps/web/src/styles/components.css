@@ -500,6 +500,18 @@
     -webkit-backdrop-filter: blur(var(--chrome-blur)) saturate(1.35);
   }
 
+  /*
+   * A moving backdrop plus a blurred chrome means the compositor re-blurs the
+   * whole nav every frame. When the learner turns animation on, keep the same
+   * look with an opaque surface: cheap to paint and visually almost identical.
+   */
+  html[data-bg-animated='on'] .app-sidebar,
+  html[data-bg-animated='on'] .bottom-nav {
+    background: var(--surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
   .nav-item {
     position: relative;
     isolation: isolate;
@@ -642,35 +654,8 @@
     color-scheme: dark;
   }
 
-  /* The move handle is an editing affordance, not permanent chrome. Touch
-     devices only see it during the temporary move mode; a mouse reveals it on
-     hover. */
-  .subtitle-drag-grip {
-    opacity: 0;
-    visibility: hidden;
-    pointer-events: none;
-    transition:
-      opacity 150ms ease,
-      visibility 150ms ease,
-      transform 90ms ease;
-  }
-
-  .subtitle-drag-grip[data-visible='true'] {
-    opacity: 1;
-    visibility: visible;
-    pointer-events: auto;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    /* A mouse can discover the grip on hover; touch screens must ask for it
-       through Move first. */
-    .group:hover > .subtitle-drag-grip,
-    .group:focus-within > .subtitle-drag-grip {
-      opacity: 1;
-      visibility: visible;
-      pointer-events: auto;
-    }
-  }
+  /* The move and resize grips are rendered only while the temporary Move
+     session is active, so they never sit permanently over the picture. */
 
   /* Seek control: a slim rail with a soft glowing thumb, sized for thumbs. */
   .player-seek {
@@ -754,6 +739,25 @@
   .player-seek:disabled {
     cursor: not-allowed;
     opacity: 0.4;
+  }
+
+  /* The player wrapper is a dialog so pseudo-fullscreen can use the top layer
+     on iOS. Outside fullscreen it must lay out exactly like the old div. */
+  .video-frame {
+    display: block;
+    color: inherit;
+    width: 100%;
+    height: auto;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    padding: 0;
+    background: transparent;
+  }
+
+  .video-frame::backdrop {
+    background: #000;
   }
 
   /* Native and pseudo fullscreen share one layout: the player stage fills the

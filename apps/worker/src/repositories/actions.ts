@@ -2,11 +2,19 @@ import type { WordAction, WordActionResult } from '@wortschatz/shared'
 import { planBulkSmartDelete, planBulkSmartDeleteInCategory } from '@wortschatz/shared'
 import { badRequest, notFound } from '../lib/http'
 import type { Db } from './db'
-import { copyWordsToSections, moveWords, setWordFlags, unlinkWords, unlinkWordsFromSections } from './links'
+import {
+  copyWordsToSections,
+  moveWords,
+  setWordFlags,
+  unlinkWords,
+  unlinkWordsFromAllCategories,
+  unlinkWordsFromCategories,
+  unlinkWordsFromSections,
+} from './links'
 import { getSection, ownedSectionIds, sectionIdsByCategory } from './sections'
 import { getCategory } from './categories'
 import { deleteWords } from './wordWrite'
-import { ownedWordIds, wordSectionMap } from './words'
+import { ownedWordIds, wordCategoryMap, wordSectionMap } from './words'
 
 const nothingHappened: WordActionResult = { affected: 0, deleted: 0, unlinked: 0 }
 
@@ -44,6 +52,14 @@ export async function applyWordAction(
         leave = await sectionIdsByCategory(db, userId, action.currentCategoryId)
       }
       const affected = await moveWords(db, userId, wordIds, action.targetSectionId!, leave)
+      // A direct category membership is also a link into the viewed scope:
+      // moving to a section replaces it, so the word cannot stay filed twice.
+      if (action.currentCategoryId)
+        await unlinkWordsFromCategories(db, userId, wordIds, [action.currentCategoryId])
+      else if (!action.currentSectionId)
+        // Whole-library move keeps the target as the only home, so direct
+        // category memberships go with every other section link.
+        await unlinkWordsFromAllCategories(db, userId, wordIds)
       return { ...nothingHappened, affected }
     }
     case 'copy': {
@@ -100,13 +116,23 @@ export async function applyWordAction(
           action.currentCategoryId,
         )
         const links = await wordSectionMap(db, userId, wordIds)
+        const categoryLinks = await wordCategoryMap(db, userId, wordIds)
         const plan = planBulkSmartDeleteInCategory(
-          wordIds.map((wordId) => ({ wordId, sectionIds: links.get(wordId) ?? [] })),
+          wordIds.map((wordId) => ({
+            wordId,
+            sectionIds: links.get(wordId) ?? [],
+            categoryIds: categoryLinks.get(wordId) ?? [],
+          })),
           categorySectionIds,
+          action.currentCategoryId,
         )
+        if (plan.unlinkWordIds.length) {
+          await unlinkWordsFromSections(db, userId, plan.unlinkWordIds, categorySectionIds)
+          await unlinkWordsFromCategories(db, userId, plan.unlinkWordIds, [
+            action.currentCategoryId,
+          ])
+        }
         const unlinked = plan.unlinkWordIds.length
-          ? await unlinkWordsFromSections(db, userId, plan.unlinkWordIds, categorySectionIds)
-          : 0
         const deleted = await deleteWords(db, userId, plan.deleteWordIds)
         return { affected: unlinked + deleted, deleted, unlinked }
       }

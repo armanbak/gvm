@@ -86,6 +86,22 @@ describe('section operation plans', () => {
       ),
     ).toEqual({ unlinkWordIds: ['w1'], deleteWordIds: ['w2'] })
   })
+
+  it('counts direct category links when deciding a category smart delete', () => {
+    expect(planSmartDeleteInCategory([], ['a1'], 'c1', ['c1'])).toBe('delete')
+    expect(planSmartDeleteInCategory([], ['a1'], 'c1', ['c1', 'c2'])).toBe('unlink')
+    expect(planSmartDeleteInCategory(['b1'], ['a1'], 'c1', ['c1'])).toBe('unlink')
+    expect(
+      planBulkSmartDeleteInCategory(
+        [
+          { wordId: 'w1', sectionIds: [], categoryIds: ['c1'] },
+          { wordId: 'w2', sectionIds: [], categoryIds: ['c1', 'c2'] },
+        ],
+        ['a1'],
+        'c1',
+      ),
+    ).toEqual({ unlinkWordIds: ['w2'], deleteWordIds: ['w1'] })
+  })
 })
 
 describe('main meaning rule', () => {

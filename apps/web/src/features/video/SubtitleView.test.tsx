@@ -193,12 +193,10 @@ describe('SubtitleView', () => {
     expect(overlay.style.top).toBe('84%')
     expect(overlay).toHaveAttribute('data-subtitle-font-size', '18')
     expect(overlay).toHaveAttribute('data-subtitle-move-mode', 'false')
-    // Touch screens only show the grip during a deliberate move session, and
-    // a hidden grip must not sit in the tab order or the accessibility tree.
-    const grip = document.querySelector('.subtitle-drag-grip') as HTMLElement
-    expect(grip).toHaveAttribute('data-visible', 'false')
-    expect(grip).toHaveAttribute('tabindex', '-1')
-    expect(grip).toHaveAttribute('aria-hidden', 'true')
+    // The grips are editing affordances: outside a move session they are not
+    // rendered at all, so they cannot float over the picture.
+    expect(screen.queryByRole('button', { name: 'Drag subtitles' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Resize subtitles' })).toBeNull()
   })
 
   it('keeps earlier cues visible and tappable in the overlay', () => {
@@ -221,14 +219,13 @@ describe('SubtitleView', () => {
     )
   })
 
-  it('reveals the subtitle grip only during a move session', () => {
+  it('reveals both subtitle grips only during a move session', () => {
     const onMoveModeChange = vi.fn()
     setup('overlay', 2, undefined, undefined, true, onMoveModeChange)
 
     const grip = screen.getByRole('button', { name: 'Drag subtitles' })
-    expect(grip).toHaveAttribute('data-visible', 'true')
-    expect(grip).toHaveAttribute('tabindex', '0')
-    expect(grip).not.toHaveAttribute('aria-hidden')
+    expect(grip).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Resize subtitles' })).toBeInTheDocument()
     expect(document.querySelector('[data-subtitle-move-mode="true"]')).not.toBeNull()
   })
 
@@ -246,7 +243,7 @@ describe('SubtitleView', () => {
     writeSubtitleLayout('yt:one', { x: 27.5, y: 31.25, fontSize: 24 })
     writeSubtitleLayout('yt:one', { x: 60, y: 40, fontSize: 26 })
 
-    expect(readSubtitleLayout('yt:one')).toEqual({ x: 60, y: 40, fontSize: 26 })
+    expect(readSubtitleLayout('yt:one')).toEqual({ x: 60, y: 40, fontSize: 26, width: 80 })
     expect(readSubtitleLayout('yt:two')).toEqual(DEFAULT_SUBTITLE_LAYOUT)
 
     // The old top/middle/bottom presets migrate to the matching height.

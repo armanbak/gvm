@@ -1,4 +1,4 @@
-import { asc, eq, inArray, max } from 'drizzle-orm'
+import { and, asc, eq, inArray, max } from 'drizzle-orm'
 import type { Category } from '@wortschatz/shared'
 import { nowIso, ulid } from '../lib/ids'
 import { runBatch, type Db } from './db'
@@ -29,6 +29,16 @@ export async function getCategory(db: Db, userId: string, id: string): Promise<C
   const rows = await db.select().from(t.categories).where(eq(t.categories.id, id)).limit(1)
   const row = rows[0]
   return row && row.userId === userId ? toCategory(row) : null
+}
+
+/** Categories referenced by an id list, scoped to the user (bulk validation). */
+export async function ownedCategoryIds(db: Db, userId: string, ids: string[]): Promise<string[]> {
+  if (!ids.length) return []
+  const rows = await db
+    .select({ id: t.categories.id })
+    .from(t.categories)
+    .where(and(eq(t.categories.userId, userId), inArray(t.categories.id, ids)))
+  return rows.map((row) => row.id)
 }
 
 async function nextSortOrder(db: Db, userId: string): Promise<number> {
@@ -102,8 +112,11 @@ export async function deleteCategory(db: Db, userId: string, id: string): Promis
   if (sectionIds.length) {
     await runBatch(db, [
       db.delete(t.sectionWords).where(inArray(t.sectionWords.sectionId, sectionIds)),
+      db.delete(t.categoryWords).where(eq(t.categoryWords.categoryId, id)),
       db.delete(t.sections).where(eq(t.sections.categoryId, id)),
     ])
+  } else {
+    await db.delete(t.categoryWords).where(eq(t.categoryWords.categoryId, id))
   }
   await db.delete(t.categories).where(eq(t.categories.id, id))
   return true

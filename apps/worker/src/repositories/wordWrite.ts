@@ -33,6 +33,7 @@ export async function createWordStatements(
   word: Word,
   sectionIds: string[],
   nextOrder?: Map<string, number>,
+  categoryIds: string[] = [],
 ): Promise<PendingCreate> {
   const now = nowIso()
   const wordId = ulid()
@@ -95,6 +96,16 @@ export async function createWordStatements(
         updatedAt: now,
       }),
     ),
+    ...categoryIds.map((categoryId) =>
+      db.insert(t.categoryWords).values({
+        categoryId,
+        wordId,
+        userId,
+        sortOrder: 0,
+        createdAt: now,
+        updatedAt: now,
+      }),
+    ),
     db.insert(t.wordsFts).values({ wordId, ...fts }),
   ]
   if (nextOrder) {
@@ -110,8 +121,9 @@ export async function createWord(
   userId: string,
   word: Word,
   sectionIds: string[],
+  categoryIds: string[] = [],
 ): Promise<StoredWord> {
-  const pending = await createWordStatements(db, userId, word, sectionIds)
+  const pending = await createWordStatements(db, userId, word, sectionIds, undefined, categoryIds)
   await runBatch(db, pending.statements)
   const stored = await getWord(db, userId, pending.wordId)
   if (!stored) throw new Error('The word could not be read back after insertion.')

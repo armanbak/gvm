@@ -350,6 +350,10 @@ export function SubtitleText({
   }
 
   function tapWord(word: string, event: ReactMouseEvent<HTMLButtonElement>): void {
+    // The player treats a click on the picture as play/pause. Tapping a word
+    // while a bubble is already open must only replace the bubble; without
+    // this the click also reached the stage and resumed the video.
+    event.stopPropagation()
     const anchor = anchorFrom(event.currentTarget)
     const selection = recombined(word)
     const surface = word.toLocaleLowerCase('de')
@@ -433,6 +437,7 @@ export function SubtitleText({
             ? (event) => {
                 // Touch has no hover, and a quick mouse click can beat the
                 // hover timer: start the lookup before the click lands.
+                event.stopPropagation()
                 if (event.button === 0) prefetchWord(token.word)
               }
             : undefined

@@ -1,23 +1,34 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import {
   BookOpen,
   Books,
   ClockCounterClockwise,
+  MagnifyingGlass,
   Plus,
   Trash,
+  X,
 } from '@phosphor-icons/react'
-import type { CatalogBook, ShelfBook } from '@wortschatz/shared'
+import {
+  CEFR_LEVELS,
+  gutenbergBookKey,
+  type BookCatalogHit,
+  type CatalogBook,
+  type ShelfBook,
+} from '@wortschatz/shared'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { PageHeader } from '../../components/ui/PageHeader'
+import { SelectField, TextField } from '../../components/ui/FormField'
 import { Spinner } from '../../components/ui/Spinner'
 import {
   useAddGutenbergBookMutation,
   useGetBookCatalogQuery,
+  useLazySearchBookCatalogQuery,
   useListBooksQuery,
   useRemoveBookMutation,
 } from '../api/apiSlice'
 import { AddBookPanel } from './AddBookPanel'
+import { PracticeReader } from './PracticeReader'
 import { formatCount, progressPercent } from './readingUtils'
 
 interface ShelfPageProps {
@@ -99,6 +110,17 @@ function ShelfCard({
   )
 }
 
+type CatalogueEntry = {
+  gutenbergId: number
+  title: string
+  author: string
+  level: CatalogBook['level']
+  levelEstimated?: boolean
+  description: string
+  coverUrl: string
+  tags: string[]
+}
+
 function CatalogueCard({
   book,
   onAdd,
@@ -106,7 +128,7 @@ function CatalogueCard({
   shelf,
   onOpen,
 }: {
-  book: CatalogBook
+  book: CatalogueEntry
   onAdd: () => void
   adding: boolean
   shelf: ShelfBook | undefined
@@ -131,7 +153,13 @@ function CatalogueCard({
         <p className="mt-0.5 text-sm text-muted">{book.author}</p>
         <p className="mt-1 line-clamp-2 text-sm text-muted">{book.description}</p>
         <div className="mt-2 flex flex-wrap gap-1">
-          <span className="chip bg-accent-soft text-accent-strong">{book.level}</span>
+          <span
+            className="chip bg-accent-soft text-accent-strong"
+            title={book.levelEstimated ? 'Estimated from the catalogue metadata' : undefined}
+          >
+            {book.level}
+            {book.levelEstimated ? ' · geschätzt' : ''}
+          </span>
           {book.tags.map((tag) => (
             <span key={tag} className="chip border border-border text-muted">
               {tag}
@@ -159,6 +187,7 @@ function CatalogueCard({
 export function ShelfPage({ onOpen }: ShelfPageProps) {
   const shelf = useListBooksQuery(undefined, { refetchOnMountOrArgChange: true })
   const catalogue = useGetBookCatalogQuery()
+  const [searchCatalog] = useLazySearchBookCatalogQuery()
   const [removeBook] = useRemoveBookMutation()
   const [addGutenberg, addState] = useAddGutenbergBookMutation()
   const [addingKey, setAddingKey] = useState<string | null>(null)
@@ -167,14 +196,46 @@ export function ShelfPage({ onOpen }: ShelfPageProps) {
   const [removing, setRemoving] = useState(false)
   const [removeError, setRemoveError] = useState<string | null>(null)
   const [addOpen, setAddOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [level, setLevel] = useState('')
+  const [hits, setHits] = useState<BookCatalogHit[] | null>(null)
+  const [searching, setSearching] = useState(false)
+  const [searchError, setSearchError] = useState<string | null>(null)
+
+  const LEVEL_OPTIONS = [
+    { value: '', label: 'Alle Niveaus' },
+    ...CEFR_LEVELS.map((value) => ({ value, label: value })),
+  ]
+
+  async function search(event: FormEvent): Promise<void> {
+    event.preventDefault()
+    if (searching) return
+    setSearching(true)
+    setSearchError(null)
+    try {
+      const result = await searchCatalog({ q: query, level: level || undefined }).unwrap()
+      setHits(result.books)
+    } catch {
+      setSearchError('Die Buchsuche ist gerade nicht erreichbar. Versuch es später noch einmal.')
+    } finally {
+      setSearching(false)
+    }
+  }
+
+  function clearSearch(): void {
+    setQuery('')
+    setLevel('')
+    setHits(null)
+    setSearchError(null)
+  }
 
   const shelfByKey = useMemo(
     () => new Map((shelf.data?.books ?? []).map((book) => [book.bookKey, book])),
     [shelf.data],
   )
 
-  async function addCatalog(book: CatalogBook): Promise<void> {
-    setAddingKey(book.bookKey)
+  async function addCatalog(book: { gutenbergId: number }): Promise<void> {
+    setAddingKey(`gutenberg-${book.gutenbergId}`)
     setAddError(null)
     try {
       const answer = await addGutenberg({ ref: String(book.gutenbergId) }).unwrap()
@@ -236,6 +297,10 @@ export function ShelfPage({ onOpen }: ShelfPageProps) {
           />
         </div>
       )}
+
+      <div className="mb-4">
+        <PracticeReader />
+      </div>
 
       {continueReading && (
         <button
@@ -310,12 +375,51 @@ export function ShelfPage({ onOpen }: ShelfPageProps) {
           <span className="muted-label">Projekt Gutenberg · gemeinfrei</span>
         </div>
 
-        {catalogue.isLoading && (
+        <form onSubmit={(event) => void search(event)} className="card mb-3 space-y-3">
+          <div className="grid gap-3 sm:grid-cols-[1fr_10rem_auto]">
+            <TextField
+              label="Buch suchen"
+              value={query}
+              onChange={setQuery}
+              placeholder="Titel, Autor oder Stichwort"
+            />
+            <SelectField
+              label="Niveau"
+              value={level}
+              options={LEVEL_OPTIONS}
+              onChange={setLevel}
+            />
+            <div className="flex items-end gap-2">
+              <button type="submit" className="btn btn-primary flex-1" disabled={searching}>
+                {searching ? <Spinner size={16} /> : <MagnifyingGlass size={17} weight="bold" />}
+                Suchen
+              </button>
+              {hits !== null && (
+                <button type="button" className="btn btn-outline" onClick={clearSearch}>
+                  <X size={16} />
+                  Zurücksetzen
+                </button>
+              )}
+            </div>
+          </div>
+          <p className="text-xs text-muted">
+            Durchsucht die deutschen Bücher von Project Gutenberg. Levele sind bei nicht
+            kuratierten Büchern geschätzt.
+          </p>
+        </form>
+
+        {searchError && (
+          <p role="alert" className="field-error mb-2">
+            {searchError}
+          </p>
+        )}
+
+        {hits === null && catalogue.isLoading && (
           <div className="flex justify-center py-10" role="status" aria-label="Katalog wird geladen">
             <Spinner size={26} />
           </div>
         )}
-        {catalogue.isError && (
+        {hits === null && catalogue.isError && (
           <div className="card">
             <p className="text-danger">Der Katalog konnte nicht geladen werden.</p>
             <button type="button" className="btn btn-outline mt-3" onClick={() => catalogue.refetch()}>
@@ -328,20 +432,45 @@ export function ShelfPage({ onOpen }: ShelfPageProps) {
             {addError}
           </p>
         )}
+        {searching && (
+          <div className="flex justify-center py-10" role="status" aria-label="Bücher werden gesucht">
+            <Spinner size={26} />
+          </div>
+        )}
+        {hits !== null && !searching && hits.length === 0 && (
+          <EmptyState icon={Books} title="Kein Buch gefunden">
+            Versuch es mit einem anderen Titel oder lasse das Niveau offen.
+          </EmptyState>
+        )}
         <ul className="grid gap-2 md:grid-cols-2">
-          {(catalogue.data?.books ?? []).map((book) => {
-            const onShelf = shelfByKey.get(book.bookKey)
-            return (
-              <CatalogueCard
-                key={book.bookKey}
-                book={book}
-                shelf={onShelf}
-                adding={addState.isLoading && addingKey === book.bookKey}
-                onAdd={() => void addCatalog(book)}
-                onOpen={() => onOpen(book.bookKey, onShelf?.progress?.chapterIndex ?? 0)}
-              />
-            )
-          })}
+          {hits !== null
+            ? hits.map((book) => {
+                const bookKey = gutenbergBookKey(book.gutenbergId)
+                const onShelf = shelfByKey.get(bookKey)
+                return (
+                  <CatalogueCard
+                    key={bookKey}
+                    book={book}
+                    shelf={onShelf}
+                    adding={addState.isLoading && addingKey === bookKey}
+                    onAdd={() => void addCatalog(book)}
+                    onOpen={() => onOpen(bookKey, onShelf?.progress?.chapterIndex ?? 0)}
+                  />
+                )
+              })
+            : (catalogue.data?.books ?? []).map((book) => {
+                const onShelf = shelfByKey.get(book.bookKey)
+                return (
+                  <CatalogueCard
+                    key={book.bookKey}
+                    book={book}
+                    shelf={onShelf}
+                    adding={addState.isLoading && addingKey === book.bookKey}
+                    onAdd={() => void addCatalog(book)}
+                    onOpen={() => onOpen(book.bookKey, onShelf?.progress?.chapterIndex ?? 0)}
+                  />
+                )
+              })}
         </ul>
       </section>
 

@@ -1,7 +1,11 @@
 import {
+  aiCompareSchema,
   aiExamGuideSchema,
   aiExamPackSchema,
+  aiExtractResponseSchema,
   aiGrammarResponseSchema,
+  aiReadingResponseSchema,
+  aiWritingPromptSchema,
   aiInvalidWordSchema,
   aiResponseSchemaFor,
   aiReviewResponseSchema,
@@ -23,11 +27,15 @@ import {
   taskBlock,
   translationResponseSchema,
   type AiErrorInfo,
+  type AiCompareResponse,
   type AiExamGuide,
   type AiExamInvalid,
   type AiExamPack,
+  type AiExtractResponse,
   type AiGrammarInvalid,
   type AiGrammarResponse,
+  type AiReadingResponse,
+  type AiWritingPrompt,
   type AiInvalidWord,
   type AiResponse,
   type AiReviewInvalid,
@@ -52,6 +60,14 @@ const EXAM_GUIDE_TIMEOUT_MS = 120_000
 const EXAM_QUESTIONS_TIMEOUT_MS = 90_000
 /** One reader passage: short input, short answer. */
 const TRANSLATION_TIMEOUT_MS = 30_000
+/** A generated reading passage is short; switch to the fallback model sooner. */
+const READING_TIMEOUT_MS = 25_000
+/**
+ * If the user's model is overloaded or too slow, one retry on this stable model
+ * beats leaving the page with "nothing came back". It is never used for the
+ * instant Persian bubble, which already runs on the lite model.
+ */
+const FALLBACK_MODEL_ID = 'gemini-3.5-flash'
 /** Instant Persian bubble: tiny JSON answer, so fail fast and let the UI retry. */
 const PERSIAN_ONLY_TIMEOUT_MS = 6_000
 /** Background batch prefetch: larger answer, but still bounded. */
@@ -88,6 +104,10 @@ export type GeminiResult =
   | { ok: true; data: AiExamPack; invalid: AiExamInvalid[]; slot: AiSlot }
   | { ok: true; data: PersianOnlyResponse; invalid: []; slot: AiSlot }
   | { ok: true; data: PersianBatchResponse; invalid: []; slot: AiSlot }
+  | { ok: true; data: AiCompareResponse; invalid: []; slot: AiSlot }
+  | { ok: true; data: AiExtractResponse; invalid: []; slot: AiSlot }
+  | { ok: true; data: AiReadingResponse; invalid: []; slot: AiSlot }
+  | { ok: true; data: AiWritingPrompt; invalid: []; slot: AiSlot }
   | { ok: false; error: AiErrorInfo; slot?: AiSlot }
 
 export interface GeminiOptions {
@@ -146,13 +166,48 @@ function isFailoverError(error: AiErrorInfo): boolean {
 
 /** Sends one task to Gemini and returns either a validated answer or a message. */
 export async function runGemini(options: GeminiOptions): Promise<GeminiResult> {
+  const requestedModel = resolvedModel(options)
+  const result = await runGeminiOnModel(options)
+  if (result.ok || !shouldFallBackToStableModel(options, requestedModel, result.error)) {
+    return result
+  }
+  // The chosen model is overloaded, unreachable or too slow. One explicit
+  // retry on a stable model is better than showing an empty page; when that
+  // also fails, report the original error so the reason stays truthful.
+  const fallback = await runGeminiOnModel({ ...options, model: FALLBACK_MODEL_ID })
+  return fallback.ok ? fallback : result
+}
+
+/** The model a run will actually use: instant Persian pins the lite model. */
+function resolvedModel(options: GeminiOptions): string {
+  const isInstantPersian = options.task === 'persian_only' || options.task === 'persian_batch'
+  return isInstantPersian ? PERSIAN_ONLY_MODEL : (options.model ?? DEFAULT_MODEL_ID)
+}
+
+/**
+ * A model-wide outage or timeout is worth one retry on another model. Quota,
+ * invalid input and malformed answers are not: a different model cannot fix
+ * those, and the message must stay specific.
+ */
+function shouldFallBackToStableModel(
+  options: GeminiOptions,
+  requestedModel: string,
+  error: AiErrorInfo,
+): boolean {
+  if (options.task === 'persian_only' || options.task === 'persian_batch') return false
+  if (requestedModel === FALLBACK_MODEL_ID) return false
+  if (!isModelId(FALLBACK_MODEL_ID)) return false
+  return error.kind === 'server' || error.kind === 'timeout' || error.kind === 'network'
+}
+
+/** Runs one task against one model; the fallback wrapper above owns retries. */
+async function runGeminiOnModel(options: GeminiOptions): Promise<GeminiResult> {
   const keys = splitKeys(options.keys)
   if (keys.length === 0) return { ok: false, error: mapGeminiError({ noKeys: true }) }
 
   // The instant bubble and background prefetch ignore the user's full-entry
   // model: lite is the difference between a snappy tap and a visible wait.
-  const isInstantPersian = options.task === 'persian_only' || options.task === 'persian_batch'
-  const model = isInstantPersian ? PERSIAN_ONLY_MODEL : (options.model ?? DEFAULT_MODEL_ID)
+  const model = resolvedModel(options)
   if (!isModelId(model)) {
     return { ok: false, error: { kind: 'client', status: 400, message: 'Unknown AI model.' } }
   }
@@ -358,18 +413,34 @@ async function attemptGemini(
   | { ok: true; data: AiExamPack; invalid: AiExamInvalid[] }
   | { ok: true; data: PersianOnlyResponse; invalid: [] }
   | { ok: true; data: PersianBatchResponse; invalid: [] }
+  | { ok: true; data: AiCompareResponse; invalid: [] }
+  | { ok: true; data: AiExtractResponse; invalid: [] }
+  | { ok: true; data: AiReadingResponse; invalid: [] }
+  | { ok: true; data: AiWritingPrompt; invalid: [] }
   | { ok: false; error: AiErrorInfo; aborted?: boolean }
 > {
   const isReview = options.task === 'review_text'
   const isGrammar = options.task === 'explain_grammar'
   const isTranslation = options.task === 'translate_text'
+  const isCompare = options.task === 'compare_words'
+  const isExtract = options.task === 'extract_words'
+  const isReading = options.task === 'reading_text'
+  const isWritingPrompt = options.task === 'writing_prompt'
   const isExamGuide = options.task === 'exam_guide'
   const isExamQuestions = options.task === 'exam_questions'
   const isExam = isExamGuide || isExamQuestions
   const isPersianOnly = options.task === 'persian_only'
   const isPersianBatch = options.task === 'persian_batch'
   const isInstantPersian = isPersianOnly || isPersianBatch
-  const isStructured = isReview || isGrammar || isTranslation || isExam
+  const isStructured =
+    isReview ||
+    isGrammar ||
+    isTranslation ||
+    isCompare ||
+    isExtract ||
+    isReading ||
+    isWritingPrompt ||
+    isExam
   // Word tasks run cool and think a little: exact Persian choices need
   // determinism plus room for nuance. Review and grammar keep the model
   // defaults so examiner/tutor behaviour never shifts under a setting.
@@ -396,13 +467,15 @@ async function attemptGemini(
         ? EXAM_QUESTIONS_TIMEOUT_MS
         : isTranslation
           ? TRANSLATION_TIMEOUT_MS
-          : isStructured
-            ? REVIEW_TIMEOUT_MS
-            : isPersianOnly
-              ? PERSIAN_ONLY_TIMEOUT_MS
-              : isPersianBatch
-                ? PERSIAN_BATCH_TIMEOUT_MS
-                : TIMEOUT_MS,
+          : isReading
+            ? READING_TIMEOUT_MS
+            : isStructured
+              ? REVIEW_TIMEOUT_MS
+              : isPersianOnly
+                ? PERSIAN_ONLY_TIMEOUT_MS
+                : isPersianBatch
+                  ? PERSIAN_BATCH_TIMEOUT_MS
+                  : TIMEOUT_MS,
   )
   const fetchImpl = options.fetchImpl ?? fetch
   const release = (): void => {
@@ -430,7 +503,15 @@ async function attemptGemini(
               ? geminiSchemaFrom(aiGrammarResponseSchema)
               : isTranslation
                 ? geminiSchemaFrom(translationResponseSchema)
-                : isExamGuide
+                : isCompare
+                  ? geminiSchemaFrom(aiCompareSchema)
+                  : isExtract
+                    ? geminiSchemaFrom(aiExtractResponseSchema)
+                    : isReading
+                      ? geminiSchemaFrom(aiReadingResponseSchema)
+                      : isWritingPrompt
+                        ? geminiSchemaFrom(aiWritingPromptSchema)
+                        : isExamGuide
                   ? geminiSchemaFrom(aiExamGuideSchema)
                   : isExamQuestions
                     ? geminiSchemaFrom(aiExamPackSchema)
@@ -440,6 +521,9 @@ async function attemptGemini(
                         ? geminiSchemaFrom(persianBatchResponseSchema)
                         : geminiResponseSchema(),
           ...(isWordTask ? { temperature, thinkingConfig: { thinkingLevel } } : {}),
+          // Reading practice is a short original text, not a reasoning task.
+          // Low thinking keeps the answer well inside the page's patience.
+          ...(isReading ? { thinkingConfig: { thinkingLevel: 'low' } } : {}),
           ...(isPersianOnly
             ? { maxOutputTokens: PERSIAN_ONLY_MAX_OUTPUT_TOKENS }
             : isPersianBatch
@@ -493,7 +577,15 @@ async function attemptGemini(
                 ? 'The AI answer was cut off. Try again or ask for fewer themes/questions.'
                 : isTranslation
                   ? 'The AI answer was cut off. Select a shorter passage.'
-                  : 'The AI answer was cut off. Retry with fewer words per request.',
+                  : isCompare
+                    ? 'The AI answer was cut off. Compare fewer words.'
+                    : isExtract
+                      ? 'The AI answer was cut off. Try a smaller or sharper photo.'
+                      : isReading
+                        ? 'The AI answer was cut off. Try again or ask for a shorter text.'
+                        : isWritingPrompt
+                          ? 'The AI answer was cut off. Try again.'
+                          : 'The AI answer was cut off. Retry with fewer words per request.',
         },
       }
     }
@@ -521,6 +613,30 @@ async function attemptGemini(
     // A translation only has to be Persian prose; a missing note is fine.
     const salvaged = salvageTranslation(json)
     if (salvaged) return { ok: true, data: salvaged, invalid: [] }
+    return { ok: false, error: mapGeminiError({ malformed: true }) }
+  }
+
+  if (isCompare) {
+    const parsed = aiCompareSchema.safeParse(json)
+    if (parsed.success) return { ok: true, data: parsed.data, invalid: [] }
+    return { ok: false, error: mapGeminiError({ malformed: true }) }
+  }
+
+  if (isExtract) {
+    const parsed = aiExtractResponseSchema.safeParse(json)
+    if (parsed.success) return { ok: true, data: parsed.data, invalid: [] }
+    return { ok: false, error: mapGeminiError({ malformed: true }) }
+  }
+
+  if (isReading) {
+    const parsed = aiReadingResponseSchema.safeParse(json)
+    if (parsed.success) return { ok: true, data: parsed.data, invalid: [] }
+    return { ok: false, error: mapGeminiError({ malformed: true }) }
+  }
+
+  if (isWritingPrompt) {
+    const parsed = aiWritingPromptSchema.safeParse(json)
+    if (parsed.success) return { ok: true, data: parsed.data, invalid: [] }
     return { ok: false, error: mapGeminiError({ malformed: true }) }
   }
 
@@ -571,7 +687,7 @@ function buildContents(
   task: AiTask,
   params: TaskParams,
 ): { role: string; parts: Record<string, unknown>[] }[] {
-  const image = task === 'review_text' ? params.image : undefined
+  const image = task === 'review_text' || task === 'extract_words' ? params.image : undefined
   const text = taskBlock(task, {
     ...params,
     hasImage: params.hasImage ?? image !== undefined,

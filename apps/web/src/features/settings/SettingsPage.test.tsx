@@ -452,6 +452,34 @@ describe('SettingsPage', () => {
     expect(button).toBeEnabled()
   })
 
+  it('pushes the duplicates visibility toggle to the account', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Settings' })
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Show duplicates button' }))
+
+    await waitFor(async () => {
+      const saves = (await mutations()).filter((call) => call.method === 'PUT')
+      expect(saves).toHaveLength(1)
+    })
+    const saves = (await mutations()).filter((call) => call.method === 'PUT')
+    expect((saves[0]?.body as Settings).showDuplicates).toBe(false)
+  })
+
+  it('pushes the profile-switcher visibility toggle to the account', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Settings' })
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Profile switcher in quick menu' }))
+
+    await waitFor(async () => {
+      const saves = (await mutations()).filter((call) => call.method === 'PUT')
+      expect(saves).toHaveLength(1)
+    })
+    const saves = (await mutations()).filter((call) => call.method === 'PUT')
+    expect((saves[0]?.body as Settings).showQuickAccounts).toBe(false)
+  })
+
   it('signing out asks for confirmation first', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })

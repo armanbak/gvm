@@ -162,6 +162,66 @@ export async function unlinkWordsFromSections(
   return linked.length
 }
 
+/** Drops direct category links, counting only words that had one. */
+export async function unlinkWordsFromCategories(
+  db: Db,
+  userId: string,
+  wordIds: string[],
+  categoryIds: string[],
+): Promise<number> {
+  if (!wordIds.length || !categoryIds.length) return 0
+  const linked = new Set<string>()
+  for (let i = 0; i < wordIds.length; i += 50) {
+    const wordChunk = wordIds.slice(i, i + 50)
+    for (let j = 0; j < categoryIds.length; j += 50) {
+      const categoryChunk = categoryIds.slice(j, j + 50)
+      const rows = await db
+        .select({ wordId: t.categoryWords.wordId })
+        .from(t.categoryWords)
+        .where(
+          and(
+            eq(t.categoryWords.userId, userId),
+            inArray(t.categoryWords.wordId, wordChunk),
+            inArray(t.categoryWords.categoryId, categoryChunk),
+          ),
+        )
+      for (const row of rows) linked.add(row.wordId)
+      await db
+        .delete(t.categoryWords)
+        .where(
+          and(
+            eq(t.categoryWords.userId, userId),
+            inArray(t.categoryWords.wordId, wordChunk),
+            inArray(t.categoryWords.categoryId, categoryChunk),
+          ),
+        )
+    }
+  }
+  return linked.size
+}
+
+/** Drops every direct category link a set of words has (whole-library move). */
+export async function unlinkWordsFromAllCategories(
+  db: Db,
+  userId: string,
+  wordIds: string[],
+): Promise<number> {
+  if (!wordIds.length) return 0
+  let unlinked = 0
+  for (let i = 0; i < wordIds.length; i += 50) {
+    const wordChunk = wordIds.slice(i, i + 50)
+    const rows = await db
+      .select({ wordId: t.categoryWords.wordId })
+      .from(t.categoryWords)
+      .where(and(eq(t.categoryWords.userId, userId), inArray(t.categoryWords.wordId, wordChunk)))
+    unlinked += new Set(rows.map((row) => row.wordId)).size
+    await db
+      .delete(t.categoryWords)
+      .where(and(eq(t.categoryWords.userId, userId), inArray(t.categoryWords.wordId, wordChunk)))
+  }
+  return unlinked
+}
+
 /** Bulk importance / known-status toggle used by the select-mode action bar. */
 export async function setWordFlags(
   db: Db,

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Trash } from '@phosphor-icons/react'
 import type { Word, WordType } from '@wortschatz/shared'
+import { useAppSelector } from '../../app/hooks'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { PageHeader } from '../../components/ui/PageHeader'
 import {
@@ -42,6 +43,11 @@ export function WordEditorForm({ wordId, from, embedded = false, onLeave, onDele
   const [createWord, createState] = useCreateWordMutation()
   const [updateWord, updateState] = useUpdateWordMutation()
   const [deleteWord, deleteState] = useDeleteWordMutation()
+  // A new word follows the place being browsed, so adding from a category
+  // never silently drops it into All words only.
+  const scope = useAppSelector((state) => state.scope)
+  const targetSectionIds = scope?.scope === 'section' && scope.id ? [scope.id] : []
+  const targetCategoryIds = scope?.scope === 'category' && scope.id ? [scope.id] : []
 
   const [draft, setDraft] = useState<Word | null>(null)
   const [saved, setSaved] = useState<Word | null>(null)
@@ -76,7 +82,12 @@ export function WordEditorForm({ wordId, from, embedded = false, onLeave, onDele
     setAttempted(true)
     if (Object.keys(found).length > 0) return
     try {
-      if (isNew) await createWord({ word: draft, sectionIds: [] }).unwrap()
+      if (isNew)
+        await createWord({
+          word: draft,
+          sectionIds: targetSectionIds,
+          categoryIds: targetCategoryIds,
+        }).unwrap()
       else if (wordId) await updateWord({ id: wordId, word: draft }).unwrap()
       onLeave(true)
     } catch {

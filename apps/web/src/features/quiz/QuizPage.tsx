@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight, List, Play, WarningCircle } from '@phosphor-icons/react'
 import { buildArticleQuestions, buildVerbPrepQuestions, verbPrepSources } from '@wortschatz/shared'
 import { useAppSelector } from '../../app/hooks'
@@ -37,6 +37,12 @@ export default function QuizPage({ embedded = false }: { embedded?: boolean }) {
     return {}
   }, [selection, sections, categories])
   const pages = useWordPages(scope, 200)
+  const { loadAll } = pages
+  // A section can hold thousands of words: quiz on all of them, not just the
+  // first page the list query happens to return.
+  useEffect(() => {
+    void loadAll()
+  }, [loadAll])
   const words = pages.words
   const scopeLabel = describeScope(categories, sections, selection)
 
@@ -126,16 +132,18 @@ export default function QuizPage({ embedded = false }: { embedded?: boolean }) {
               <button
                 key={option}
                 type="button"
-                disabled={available === 0}
+                disabled={available === 0 || pages.isLoadingAll}
                 onClick={() => start(option)}
                 className="card text-left transition-colors hover:border-muted disabled:opacity-50"
               >
                 <p className="text-lg font-bold">{MODE_COPY[option].title}</p>
                 <p className="mt-1 text-base text-muted">{MODE_COPY[option].blurb}</p>
                 <p className="muted-label mt-3">
-                  {available === 0
-                    ? 'No words ready for this one yet'
-                    : `${available} ${available === 1 ? 'entry' : 'entries'} available`}
+                  {pages.isLoadingAll
+                    ? 'Loading every word…'
+                    : available === 0
+                      ? 'No words ready for this one yet'
+                      : `${available} ${available === 1 ? 'entry' : 'entries'} available`}
                 </p>
               </button>
             )

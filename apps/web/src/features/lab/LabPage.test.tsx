@@ -202,7 +202,7 @@ function switchTab(name: string): void {
 }
 
 describe('LabPage tabs', () => {
-  it('starts on morph and switches to grammar and saved tabs', async () => {
+  it('starts on morph and keeps only the working lab tabs', async () => {
     renderPage()
 
     expect(await screen.findByRole('tab', { name: 'Verb ⇄ Noun' })).toHaveAttribute(
@@ -210,26 +210,21 @@ describe('LabPage tabs', () => {
       'true',
     )
     expect(screen.getByLabelText('German word')).toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'Grammatik' })).toBeNull()
+    expect(screen.queryByRole('tab', { name: 'Gespeichert' })).toBeNull()
 
-    switchTab('Grammatik')
-    expect(
-      await screen.findByPlaceholderText('Passiv im Präsens, Konjunktiv II …'),
-    ).toBeInTheDocument()
-
-    switchTab('Gespeichert')
-    expect(await screen.findByText('Noch nichts gespeichert')).toBeInTheDocument()
+    switchTab('Fa → De')
+    expect(await screen.findByPlaceholderText('دوست داشتن …')).toBeInTheDocument()
   })
 
-  it('opens the grammar tab from the URL', async () => {
+  it('falls back to morph when a removed tab is in the URL', async () => {
     renderPage('/lab?tab=grammar')
 
-    expect(await screen.findByRole('tab', { name: 'Grammatik' })).toHaveAttribute(
+    expect(await screen.findByRole('tab', { name: 'Verb ⇄ Noun' })).toHaveAttribute(
       'aria-selected',
       'true',
     )
-    expect(
-      await screen.findByPlaceholderText('Passiv im Präsens, Konjunktiv II …'),
-    ).toBeInTheDocument()
+    expect(screen.getByLabelText('German word')).toBeInTheDocument()
   })
 
   it('opens the adjective tab from the URL', async () => {
@@ -271,17 +266,13 @@ describe('LabPage tabs', () => {
     expect(screen.getByLabelText('Recent transforms')).toBeInTheDocument()
   })
 
-  it('shows recent transforms on morph but hides them on grammar tabs', async () => {
+  it('hides recent transforms on the Vergleich tab', async () => {
     seedHistory()
     renderPage()
     expect(await screen.findByLabelText('Recent transforms')).toBeInTheDocument()
 
-    switchTab('Grammatik')
-    await screen.findByPlaceholderText('Passiv im Präsens, Konjunktiv II …')
-    expect(screen.queryByLabelText('Recent transforms')).not.toBeInTheDocument()
-
-    switchTab('Gespeichert')
-    await screen.findByText('Noch nichts gespeichert')
+    switchTab('Vergleich')
+    expect(await screen.findByPlaceholderText(/sprechen, reden, sagen/)).toBeInTheDocument()
     expect(screen.queryByLabelText('Recent transforms')).not.toBeInTheDocument()
   })
 })

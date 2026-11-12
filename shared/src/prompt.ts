@@ -5,6 +5,14 @@
  * paste the identical text into any other model.
  */
 import type { AiImage } from './aiReview'
+import { COMPARE_SYSTEM_PROMPT, compareTaskBlock } from './aiCompare'
+import {
+  EXTRACT_SYSTEM_PROMPT,
+  extractTaskBlock,
+  type ExtractMarking,
+} from './aiExtract'
+import { READING_SYSTEM_PROMPT, readingTaskBlock } from './aiReadingPractice'
+import { WRITING_SYSTEM_PROMPT, writingTaskBlock } from './aiWriting'
 import type { ExampleLength, LemmaForm, PromptVersion, ThinkingLevel } from './settings'
 
 /**
@@ -545,6 +553,10 @@ export type AiTask =
   | 'translate_text'
   | 'exam_guide'
   | 'exam_questions'
+  | 'compare_words'
+  | 'extract_words'
+  | 'reading_text'
+  | 'writing_prompt'
 
 export interface TaskParams {
   words?: string[]
@@ -579,6 +591,10 @@ export interface TaskParams {
   questionCount?: number
   /** Whether a photo of the text travels with this request. */
   hasImage?: boolean
+  /** Which kind of mark the extraction should read. */
+  marking?: ExtractMarking
+  /** Highlighter colour, when one was chosen. */
+  markingColor?: string | null
   /** The photo itself; only the worker sends it, as an inline data part. */
   image?: AiImage
   /**
@@ -738,7 +754,11 @@ export function taskBlock(task: AiTask, params: TaskParams = {}): string {
     task === 'explain_grammar' ||
     task === 'translate_text' ||
     task === 'exam_guide' ||
-    task === 'exam_questions'
+    task === 'exam_questions' ||
+    task === 'compare_words' ||
+    task === 'extract_words' ||
+    task === 'reading_text' ||
+    task === 'writing_prompt'
   )
     return text
   const lemmaForm = params.lemmaForm ?? (params.verbsToInfinitive ? 'infinitive' : undefined)
@@ -842,6 +862,14 @@ function baseTaskBlock(task: AiTask, params: TaskParams): string {
       const focus = params.module ? ` Focus on ${params.module} tasks.` : ''
       return `TASK: Write ${count} original practice questions for the ${params.provider ?? 'goethe'} exam at level ${params.level ?? 'B1'} about this theme: ${(params.theme ?? '').trim()}. Mix single-choice, gap-fill and short-answer questions. Do not copy real exam questions.${focus}`
     }
+    case 'compare_words':
+      return compareTaskBlock(params.words ?? [])
+    case 'extract_words':
+      return extractTaskBlock(params.marking ?? 'all', params.markingColor ?? null)
+    case 'reading_text':
+      return readingTaskBlock(params.level ?? 'B1', params.theme ?? '')
+    case 'writing_prompt':
+      return writingTaskBlock(params.level ?? 'B1', params.theme ?? '')
   }
 }
 
@@ -852,6 +880,10 @@ export function systemPromptFor(task: AiTask, promptVersion: PromptVersion = 'de
   if (task === 'translate_text') return TRANSLATE_SYSTEM_PROMPT
   if (task === 'exam_guide') return EXAM_GUIDE_SYSTEM_PROMPT
   if (task === 'exam_questions') return EXAM_QUESTIONS_SYSTEM_PROMPT
+  if (task === 'compare_words') return COMPARE_SYSTEM_PROMPT
+  if (task === 'extract_words') return EXTRACT_SYSTEM_PROMPT
+  if (task === 'reading_text') return READING_SYSTEM_PROMPT
+  if (task === 'writing_prompt') return WRITING_SYSTEM_PROMPT
   if (task === 'persian_only') return PERSIAN_ONLY_SYSTEM_PROMPT
   if (task === 'persian_batch') return PERSIAN_BATCH_SYSTEM_PROMPT
   return promptVersion === 'classic' ? CLASSIC_SYSTEM_PROMPT : SYSTEM_PROMPT

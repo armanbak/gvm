@@ -23,6 +23,7 @@ import {
   MAX_REVIEW_TEXT_CHARS,
 } from './aiReview'
 import { MAX_GRAMMAR_TOPIC_CHARS } from './aiGrammar'
+import { EXTRACT_COLORS, EXTRACT_MARKINGS } from './aiExtract'
 import { EXAM_LEVELS, EXAM_MODULES, EXAM_PROVIDERS } from './aiExam'
 import { MAX_TRANSLATION_TEXT_CHARS } from './books'
 
@@ -454,6 +455,10 @@ export const AI_TASKS = [
   'translate_text',
   'exam_guide',
   'exam_questions',
+  'compare_words',
+  'extract_words',
+  'reading_text',
+  'writing_prompt',
 ] as const
 export type AiTaskName = (typeof AI_TASKS)[number]
 
@@ -524,12 +529,26 @@ export const aiRequestSchema = z
     examProvider: z.enum(EXAM_PROVIDERS).optional(),
     /** Exam preparation: CEFR level of the exam. */
     examLevel: z.enum(EXAM_LEVELS).optional(),
+    /**
+     * Reading practice accepts every CEFR level, including A1 and C2, which no
+     * exam level covers. Kept apart from `examLevel` so exam requests stay
+     * constrained to the levels an exam actually offers.
+     */
+    readingLevel: z.enum(CEFR_LEVELS).optional(),
     /** Exam preparation: the theme a question set is generated for. */
     examTheme: z.string().trim().max(120).optional(),
     /** Exam preparation: optional focus module (Lesen, Hören, ...). */
     examModule: z.enum(EXAM_MODULES).optional(),
     /** How many practice questions the model should write (1-12). */
     questionCount: z.number().int().min(1).max(12).optional(),
+    /** Photo extraction: which kind of mark to read. */
+    marking: z.enum(EXTRACT_MARKINGS).optional(),
+    /** Photo extraction: highlighter colour when `marking` is `highlight`. */
+    markingColor: z.enum(EXTRACT_COLORS).optional(),
+    /** Reading practice: optional theme for the generated text. */
+    readingTopic: z.string().trim().max(120).optional(),
+    /** Writing practice: optional theme for the generated exam prompt. */
+    writingTopic: z.string().trim().max(120).optional(),
   })
   .superRefine((value, ctx) => {
     const needs = (ok: boolean, message: string, path: string) => {
@@ -560,6 +579,11 @@ export const aiRequestSchema = z
         'Cues must align one-to-one with words.',
         'cues',
       )
+    }
+    if (value.task === 'compare_words') {
+      const count = (value.words ?? []).length
+      needs(count >= 2, 'Compare at least two words.', 'words')
+      needs(count <= 8, 'Compare at most eight words at a time.', 'words')
     }
     if (
       value.task === 'regenerate' ||
@@ -600,6 +624,19 @@ export const aiRequestSchema = z
       needs(Boolean(value.examProvider), 'Choose an exam provider.', 'examProvider')
       needs(Boolean(value.examLevel), 'Choose an exam level.', 'examLevel')
       needs(Boolean(value.examTheme?.trim()), 'Choose a theme.', 'examTheme')
+    }
+    if (value.task === 'extract_words') {
+      needs(value.image !== undefined, 'A photo is required.', 'image')
+    }
+    if (value.task === 'reading_text') {
+      needs(
+        Boolean(value.readingLevel ?? value.examLevel),
+        'Choose a level.',
+        'readingLevel',
+      )
+    }
+    if (value.task === 'writing_prompt') {
+      needs(Boolean(value.examLevel), 'Choose a level.', 'examLevel')
     }
   })
 export type AiRequest = z.infer<typeof aiRequestSchema>

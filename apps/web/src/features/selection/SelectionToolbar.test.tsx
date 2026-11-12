@@ -111,7 +111,7 @@ describe('SelectionToolbar', () => {
     const toolbar = await screen.findByRole('toolbar', { name: 'Selection' })
     expect(within(toolbar).getByRole('button', { name: 'Copy' })).toBeInTheDocument()
     expect(within(toolbar).getByRole('button', { name: 'Highlight' })).toBeInTheDocument()
-    expect(within(toolbar).getByRole('button', { name: 'Generate meaning' })).toBeInTheDocument()
+    expect(within(toolbar).getByRole('button', { name: 'Translate selection' })).toBeInTheDocument()
     // Icons only: the toolbar carries no visible label text.
     expect(toolbar.textContent?.trim()).toBe('')
 
@@ -175,12 +175,34 @@ describe('SelectionToolbar', () => {
   it('opens the AI dialog with the selection already in it', async () => {
     renderToolbar()
     selectIn(selectable(), 'Der Bahnhof')
-    fireEvent.click(await screen.findByRole('button', { name: 'Generate meaning' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Save with AI' }))
 
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Explain the selection' })).toBeInTheDocument()
     expect(screen.getByLabelText('Selected text')).toHaveValue('Der Bahnhof')
     expect(screen.getByLabelText('Model')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Generate' })).toBeEnabled()
+  })
+
+  it('translates the selection in place', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ persian: 'ایستگاه', persianNote: null }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+    renderToolbar()
+    selectIn(selectable(), 'Der Bahnhof')
+    fireEvent.click(await screen.findByRole('button', { name: 'Translate selection' }))
+
+    expect(await screen.findByText('ایستگاه')).toBeInTheDocument()
+    const request = fetchSpy.mock.calls[0]?.[0] as Request
+    const body = JSON.parse(await request.clone().text()) as {
+      task?: string
+      selection?: string
+    }
+    expect(body.task).toBe('persian_only')
+    expect(body.selection).toBe('Der Bahnhof')
+    fetchSpy.mockRestore()
   })
 })

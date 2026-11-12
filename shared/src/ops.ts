@@ -92,28 +92,42 @@ export function planBulkSmartDelete(
 
 /**
  * Smart delete from a whole category: drop the word from every section of the
- * category when it still lives somewhere else, otherwise delete it entirely.
+ * category and from a direct category link. The word itself is deleted only
+ * when nothing outside the category holds it.
  */
 export function planSmartDeleteInCategory(
   currentSectionIds: string[],
   categorySectionIds: string[],
+  currentCategoryId?: string,
+  directCategoryIds: string[] = [],
 ): SmartDeleteOutcome {
-  const inside = currentSectionIds.filter((id) => categorySectionIds.includes(id))
-  if (!inside.length) return 'delete'
-  const outside = currentSectionIds.filter((id) => !categorySectionIds.includes(id))
-  return outside.length > 0 ? 'unlink' : 'delete'
+  const insideSection = currentSectionIds.some((id) => categorySectionIds.includes(id))
+  const insideCategory = currentCategoryId
+    ? directCategoryIds.includes(currentCategoryId)
+    : directCategoryIds.length > 0
+  // Not filed here at all: keep the historical full delete.
+  if (!insideSection && !insideCategory) return 'delete'
+  const outsideSection = currentSectionIds.some((id) => !categorySectionIds.includes(id))
+  const outsideCategory = directCategoryIds.some((id) => id !== currentCategoryId)
+  return outsideSection || outsideCategory ? 'unlink' : 'delete'
 }
 
 /** Bulk variant for the category scope; mirrors `planBulkSmartDelete`. */
 export function planBulkSmartDeleteInCategory(
-  items: Array<{ wordId: string; sectionIds: string[] }>,
+  items: Array<{ wordId: string; sectionIds: string[]; categoryIds?: string[] }>,
   categorySectionIds: string[],
+  currentCategoryId?: string,
 ): { unlinkWordIds: string[]; deleteWordIds: string[] } {
   const unlinkWordIds: string[] = []
   const deleteWordIds: string[] = []
   for (const item of items) {
-    if (planSmartDeleteInCategory(item.sectionIds, categorySectionIds) === 'unlink')
-      unlinkWordIds.push(item.wordId)
+    const outcome = planSmartDeleteInCategory(
+      item.sectionIds,
+      categorySectionIds,
+      currentCategoryId,
+      item.categoryIds ?? [],
+    )
+    if (outcome === 'unlink') unlinkWordIds.push(item.wordId)
     else deleteWordIds.push(item.wordId)
   }
   return { unlinkWordIds, deleteWordIds }

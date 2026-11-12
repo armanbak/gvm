@@ -4,6 +4,7 @@ import {
   REVIEW_SYSTEM_PROMPT,
   SYSTEM_PROMPT,
   taskBlock,
+  type AiWord,
 } from '@wortschatz/shared'
 import { pickKey, pickKeyForSlot, runGemini, splitKeys, type GeminiOptions } from './gemini'
 
@@ -102,7 +103,7 @@ describe('runGemini', () => {
 
     expect(result.ok).toBe(true)
     if (result.ok && 'words' in result.data) {
-      expect(result.data.words[0]?.lemma).toBe('Bahnhof')
+      expect((result.data.words as AiWord[])[0]?.lemma).toBe('Bahnhof')
     } else {
       expect.unreachable('expected a word answer')
     }
@@ -600,6 +601,43 @@ describe('runGemini', () => {
     expect(quota).toHaveBeenCalledTimes(1)
   })
 
+  it('retries an overloaded model once on the stable fallback model', async () => {
+    const answer = JSON.stringify({
+      title: 'Umwelt im Alltag',
+      level: 'B1',
+      text: 'x'.repeat(120),
+      questions: Array.from({ length: 5 }, () => ({
+        question: 'Was steht im Text?',
+        options: ['a', 'b', 'c', 'd'],
+        answerIndex: 0,
+        explanation: null,
+      })),
+    })
+    const fetchImpl = responder((url) => {
+      if (url.includes('/models/gemini-3.8-flash:')) {
+        return new Response('unavailable', { status: 503 })
+      }
+      return new Response(
+        JSON.stringify({ candidates: [{ content: { parts: [{ text: answer }] } }] }),
+      )
+    })
+    const result = await runGemini(
+      options({
+        model: 'gemini-3.8-flash',
+        task: 'reading_text',
+        params: { level: 'B1', theme: 'Umwelt' },
+        fetchImpl,
+      }),
+    )
+    expect(result.ok).toBe(true)
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
+    expect(String(fetchImpl.mock.calls[1]?.[0])).toContain('/models/gemini-3.5-flash:')
+    const body = JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body)) as {
+      generationConfig: { thinkingConfig?: { thinkingLevel?: string } }
+    }
+    expect(body.generationConfig.thinkingConfig).toMatchObject({ thinkingLevel: 'low' })
+  })
+
   it('salvages valid words and names the rejected positions', async () => {
     const mixed = {
       words: [
@@ -619,7 +657,7 @@ describe('runGemini', () => {
     const result = await runGemini(options({ keys: 'k0', keyIndex: 0, fetchImpl }))
     expect(result.ok).toBe(true)
     if (result.ok && 'words' in result.data) {
-      expect(result.data.words.map((word) => word.lemma)).toEqual(['Bahnhof'])
+      expect((result.data.words as AiWord[]).map((word) => word.lemma)).toEqual(['Bahnhof'])
       expect(result.invalid.map((entry) => entry.index)).toEqual([1, 2])
       expect(result.invalid[0]).toMatchObject({ lemma: 'Kaputt' })
       expect(typeof result.invalid[0]?.message).toBe('string')
@@ -655,7 +693,7 @@ describe('runGemini', () => {
     const result = await runGemini(options({ fetchImpl }))
     expect(result.ok).toBe(true)
     if (result.ok && 'words' in result.data) {
-      expect(result.data.words[0]?.lemma).toBe('Bahnhof')
+      expect((result.data.words as AiWord[])[0]?.lemma).toBe('Bahnhof')
     } else {
       expect.unreachable('expected a word answer')
     }
@@ -825,6 +863,59 @@ describe('runGemini', () => {
       expect(String(url)).not.toContain('k-one')
       expect(JSON.stringify(init)).not.toContain(longMessage)
     }
+  })
+
+  it('sends the photo inline and validates extracted words', async () => {
+    const fetchImpl = responder(
+      () =>
+        new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        words: [{ word: 'sich für etwas interessieren', context: 'Ich interessiere mich für Musik.' }],
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        ),
+    )
+    const result = await runGemini(
+      options({
+        task: 'extract_words',
+        params: {
+          marking: 'highlight',
+          markingColor: 'yellow',
+          image: { mimeType: 'image/jpeg', data: 'abc123' },
+        },
+        fetchImpl,
+      }),
+    )
+    expect(result.ok).toBe(true)
+    if (result.ok && 'words' in result.data) {
+      expect(result.data.words).toEqual([
+        { word: 'sich für etwas interessieren', context: 'Ich interessiere mich für Musik.' },
+      ])
+    } else {
+      expect.unreachable('expected an extraction answer')
+    }
+    const [, init] = fetchImpl.mock.calls[0]!
+    const body = JSON.parse(String(init.body)) as {
+      contents: { parts: { text?: string; inlineData?: { mimeType: string; data: string } }[] }[]
+      generationConfig: { responseSchema: { properties?: { words?: unknown } } }
+    }
+    expect(body.contents[0]?.parts[1]?.inlineData).toEqual({
+      mimeType: 'image/jpeg',
+      data: 'abc123',
+    })
+    expect(body.contents[0]?.parts[0]?.text).toContain('highlighted in yellow')
+    expect(body.generationConfig.responseSchema.properties?.words).toBeDefined()
   })
 
   it('maps an abort onto the timeout message', async () => {

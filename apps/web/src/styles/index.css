@@ -66,14 +66,29 @@
   --text-xl: calc(1.375rem * var(--text-scale));
   --text-2xl: calc(1.75rem * var(--text-scale));
 
-  --radius-card: 20px;
-  --radius-control: 14px;
-  --radius-pill: 999px;
-
   --shadow-card: var(--card-shadow);
   --shadow-popover: var(--card-shadow);
 
   --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/*
+ * Radius utilities read the live tokens instead of baked pixel values. The
+ * theme studio writes `data-corners` on <html>, so every card, control and
+ * pill has to resolve through the same variable at paint time.
+ */
+@layer utilities {
+  .rounded-card {
+    border-radius: var(--radius-card);
+  }
+
+  .rounded-control {
+    border-radius: var(--radius-control);
+  }
+
+  .rounded-pill {
+    border-radius: var(--radius-pill);
+  }
 }
 
 @layer base {
@@ -120,6 +135,10 @@
     transition:
       background-color 400ms ease,
       opacity 300ms ease;
+    /* Own compositor layer: animation must never invalidate page paint. */
+    contain: strict;
+    transform: translateZ(0);
+    backface-visibility: hidden;
     will-change: transform;
   }
 

@@ -27,7 +27,6 @@ import {
   List,
   MagnifyingGlass,
   PlayCircle,
-  Sparkle,
   UploadSimple,
   Users,
   X,
@@ -64,7 +63,7 @@ import {
 import { beginInteractiveAi, endInteractiveAi } from './aiActivity'
 import { QueuePanel } from './QueuePanel'
 import { emptyPersianResult, persianErrorMessage, type PersianResult } from './persian'
-import { readPersianCache, writePersianCache } from './persianCache'
+import { readPersianCache, removePersianCache, writePersianCache } from './persianCache'
 import { SubtitleView } from './SubtitleView'
 import { TranscriptPanel } from './TranscriptPanel'
 import { readSubtitleLayout, writeSubtitleLayout, type SubtitleLayout } from './subtitleLayout'
@@ -253,6 +252,7 @@ export default function WatchPage() {
   const queueLimit = useAppSelector((state) => state.settings.queueLimit)
   const defaultModel = useAppSelector((state) => state.settings.defaultModel)
   const playerSpeed = useAppSelector((state) => state.settings.playerSpeed)
+  const playerSeekSeconds = useAppSelector((state) => state.settings.playerSeekSeconds)
   const playerQuality = useAppSelector((state) => state.settings.playerQuality)
   const playerUseGlobalLayout = useAppSelector((state) => state.settings.playerUseGlobalLayout)
   const playerSubtitleLayout = useAppSelector((state) => state.settings.playerSubtitleLayout)
@@ -994,6 +994,24 @@ export default function WatchPage() {
     [explainPersian],
   )
 
+  /**
+   * Regenerating a cached bubble answer drops the old entry first, so the
+   * normal lookup path runs again and writes the fresh answer back.
+   */
+  const handleRegenerateMeaning = useCallback(
+    async (selection: string, sentence: string): Promise<PersianResult | null> => {
+      removePersianCache(videoKey, selection, sentence)
+      beginInteractiveAi()
+      try {
+        const result = await explainPersian(selection, selection, sentence)
+        return result.persian ? result : null
+      } finally {
+        endInteractiveAi()
+      }
+    },
+    [explainPersian, videoKey],
+  )
+
   const handleQueue = useCallback(
     (
       surface: string,
@@ -1129,38 +1147,22 @@ export default function WatchPage() {
     <>
       <PageHeader
         title="Watch"
-        description="Public YouTube, private learning. Browse German channels and turn any subtitle into vocabulary."
+        description={
+          view === 'home'
+            ? 'Public YouTube, private learning. Browse German channels and turn any subtitle into vocabulary.'
+            : undefined
+        }
       />
 
-      <section className="relative overflow-hidden rounded-3xl border border-border bg-surface p-2 shadow-sm sm:p-3">
-        <span className="pointer-events-none absolute -left-16 -top-24 h-48 w-48 rounded-full bg-accent-soft/70 blur-2xl" />
-        <span className="pointer-events-none absolute -right-12 -bottom-24 h-44 w-44 rounded-full bg-die-soft/70 blur-2xl" />
-        <div className="relative flex flex-col gap-2 sm:flex-row sm:items-center">
+      {view !== 'player' && view !== 'library' && (
+        <section className="rounded-2xl border border-border bg-surface p-2 shadow-sm">
           <WatchSearchBar value={searchInput} onChange={setSearchInput} onSubmit={openSearch} />
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              className="btn btn-outline min-h-10 shrink-0 px-3 text-sm"
-              onClick={() => openSearch()}
-            >
-              <Sparkle size={16} weight="duotone" />
-              Discover
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary min-h-10 shrink-0 px-3 text-sm"
-              onClick={() => setWatchView('player', youtubeId ? { v: youtubeId } : {})}
-            >
-              <PlayCircle size={17} weight="bold" />
-              Player
-            </button>
-          </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       <nav
         aria-label="Watch sections"
-        className="mt-3 grid grid-cols-3 gap-1.5 pb-1 sm:flex sm:flex-wrap"
+        className="no-scrollbar -mx-1 mt-3 flex gap-1.5 overflow-x-auto px-1 pb-1"
       >
         {NAV_ITEMS.map((item) => {
           const active =
@@ -1330,7 +1332,7 @@ export default function WatchPage() {
       </Suspense>
 
       {view === 'player' && (
-        <section className="mt-4" aria-label="Player">
+        <section className="mt-3" aria-label="Player">
           {showSourcePanel && (
             <section className="card" aria-label="Video source">
               <div className="flex flex-wrap items-start justify-between gap-2">
@@ -1494,6 +1496,8 @@ export default function WatchPage() {
                         time={time}
                         onSeek={seekTo}
                         onTogglePlayback={togglePlayback}
+                        seekSeconds={playerSeekSeconds}
+                        onRegenerateMeaning={handleRegenerateMeaning}
                         youtube
                       />
                       {!active && subtitleMode === 'lines' && cues && (
@@ -1638,7 +1642,7 @@ export default function WatchPage() {
                       )}
                     </div>
 
-                    <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-3">
+                    <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-border pt-3">
                       <button
                         type="button"
                         className="btn btn-primary min-h-9 px-3 text-sm"
@@ -1646,27 +1650,6 @@ export default function WatchPage() {
                       >
                         <BookmarkSimple size={17} weight="bold" />
                         Save
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-outline min-h-9 px-3 text-sm"
-                        onClick={copyVideoLink}
-                      >
-                        <Copy size={16} weight="bold" />
-                        Copy link
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-outline min-h-9 px-3 text-sm"
-                        aria-pressed={focusMode}
-                        onClick={() => setFocusMode((value) => !value)}
-                      >
-                        {focusMode ? (
-                          <ArrowsInSimple size={16} weight="bold" />
-                        ) : (
-                          <ArrowsOutSimple size={16} weight="bold" />
-                        )}
-                        {focusMode ? 'Show related' : 'Theater mode'}
                       </button>
                       {cues && cues.length > 0 && (
                         <button
@@ -1680,23 +1663,50 @@ export default function WatchPage() {
                           Transcript
                         </button>
                       )}
-                      <button
-                        type="button"
-                        className="btn btn-outline min-h-9 px-3 text-sm"
-                        onClick={resetPlayer}
-                      >
-                        <LinkIcon size={16} weight="bold" />
-                        New source
-                      </button>
-                      <a
-                        className="btn btn-ghost min-h-9 px-3 text-sm"
-                        href={`https://www.youtube.com/watch?v=${youtubeId}`}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        <ArrowSquareOut size={16} weight="bold" />
-                        YouTube
-                      </a>
+                      <div className="ml-auto flex items-center gap-0.5">
+                        <button
+                          type="button"
+                          className="icon-btn h-9 w-9"
+                          aria-label={focusMode ? 'Show related videos' : 'Theater mode'}
+                          aria-pressed={focusMode}
+                          title={focusMode ? 'Show related videos' : 'Theater mode'}
+                          onClick={() => setFocusMode((value) => !value)}
+                        >
+                          {focusMode ? (
+                            <ArrowsInSimple size={17} weight="bold" />
+                          ) : (
+                            <ArrowsOutSimple size={17} weight="bold" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-btn h-9 w-9"
+                          aria-label="Copy link"
+                          title="Copy link"
+                          onClick={copyVideoLink}
+                        >
+                          <Copy size={16} weight="bold" />
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-btn h-9 w-9"
+                          aria-label="New source"
+                          title="New source"
+                          onClick={resetPlayer}
+                        >
+                          <LinkIcon size={16} weight="bold" />
+                        </button>
+                        <a
+                          className="icon-btn h-9 w-9"
+                          href={`https://www.youtube.com/watch?v=${youtubeId}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          aria-label="Open on YouTube"
+                          title="Open on YouTube"
+                        >
+                          <ArrowSquareOut size={16} weight="bold" />
+                        </a>
+                      </div>
                     </div>
 
                     {displayDescription && (
@@ -1807,7 +1817,7 @@ export default function WatchPage() {
                       </p>
                     )}
                     <div className="space-y-3">
-                      {visibleRelated.slice(0, 12).map((video) => (
+                      {visibleRelated.slice(0, 8).map((video) => (
                         <button
                           key={video.videoId}
                           type="button"
@@ -1916,6 +1926,8 @@ export default function WatchPage() {
                         onSubtitleLayoutChange={handleSubtitleLayoutChange}
                         subtitleMoveMode={subtitleMoveMode}
                         onSubtitleMoveModeChange={setSubtitleMoveMode}
+                        seekSeconds={playerSeekSeconds}
+                        onRegenerateMeaning={handleRegenerateMeaning}
                         youtube={false}
                       />
                       {!active && (subtitleMode === 'lines' || !source.videoUrl) && cues && (

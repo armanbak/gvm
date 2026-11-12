@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import {
+  ArrowClockwise,
+  ArrowCounterClockwise,
   ArrowsInSimple,
   ArrowsOutCardinal,
   ArrowsOutSimple,
@@ -9,6 +11,8 @@ import {
   Pause,
   Play,
   SlidersHorizontal,
+  Sparkle,
+  Trash,
   X,
 } from '@phosphor-icons/react'
 import { type SubtitleMode, type SubtitleTap } from '@wortschatz/shared'
@@ -24,6 +28,13 @@ import {
   setSubtitleTap,
 } from '../settings/settingsSlice'
 import { clearQueue, clearVideoQueue, queueForVideo } from './queueSlice'
+import {
+  clearPersianCache,
+  listPersianCache,
+  removePersianCache,
+  type PersianCacheEntry,
+} from './persianCache'
+import type { PersianResult } from './persian'
 import {
   DEFAULT_SUBTITLE_LAYOUT,
   SUBTITLE_FONT_SIZE_MAX,
@@ -102,6 +113,10 @@ interface WatchPlayerBarProps {
   time?: number
   onSeek?: (seconds: number) => void
   onTogglePlayback?: () => void
+  /** Seconds the rewind / forward buttons jump. */
+  seekSeconds?: number
+  /** Re-asks the model for one cached sense, replacing the stored answer. */
+  onRegenerateMeaning?: (selection: string, sentence: string) => Promise<PersianResult | null>
   /** Embedded YouTube can report quality levels; uploads cannot. */
   youtube: boolean
 }
@@ -132,6 +147,8 @@ export function WatchPlayerBar({
   time = 0,
   onSeek,
   onTogglePlayback,
+  seekSeconds = 10,
+  onRegenerateMeaning,
   youtube,
 }: WatchPlayerBarProps) {
   const dispatch = useAppDispatch()
@@ -145,6 +162,48 @@ export function WatchPlayerBar({
   const [confirmClear, setConfirmClear] = useState(false)
   /** The fullscreen bar can be dismissed for an uninterrupted picture. */
   const [barHidden, setBarHidden] = useState(false)
+  const [cached, setCached] = useState<PersianCacheEntry[]>([])
+  const [showCached, setShowCached] = useState(false)
+  const [regenerating, setRegenerating] = useState<string | null>(null)
+  const [cacheNotice, setCacheNotice] = useState<string | null>(null)
+
+  function refreshCached(): void {
+    setCached(listPersianCache(videoKey))
+  }
+
+  useEffect(() => {
+    if (settingsOpen) setCached(listPersianCache(videoKey))
+  }, [settingsOpen, videoKey])
+
+  function forgetMeaning(entry: PersianCacheEntry): void {
+    removePersianCache(videoKey, entry.selection, entry.sentence)
+    setCacheNotice(`Removed “${entry.selection}”.`)
+    refreshCached()
+  }
+
+  function forgetEveryMeaning(): void {
+    clearPersianCache(videoKey)
+    setCacheNotice('Every saved meaning for this video was removed.')
+    refreshCached()
+  }
+
+  async function regenerateMeaning(entry: PersianCacheEntry): Promise<void> {
+    if (!onRegenerateMeaning || regenerating) return
+    const key = `${entry.selection}|||${entry.sentence}`
+    setRegenerating(key)
+    setCacheNotice(null)
+    try {
+      const result = await onRegenerateMeaning(entry.selection, entry.sentence)
+      setCacheNotice(
+        result?.persian
+          ? `New meaning for “${entry.selection}”.`
+          : `No new meaning came back for “${entry.selection}”.`,
+      )
+    } finally {
+      setRegenerating(null)
+      refreshCached()
+    }
+  }
 
   // Leaving fullscreen always restores the bar; it is only optional there.
   useEffect(() => {
@@ -236,6 +295,32 @@ export function WatchPlayerBar({
                 onClick={() => onTogglePlayback?.()}
               >
                 {playing ? <Pause size={17} weight="fill" /> : <Play size={17} weight="fill" />}
+              </button>
+              <button
+                type="button"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white/70 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#aeb8ff]/50 disabled:pointer-events-none disabled:opacity-35"
+                aria-label={`Rewind ${seekSeconds} seconds`}
+                title={`Rewind ${seekSeconds}s`}
+                disabled={shownTime <= 0}
+                onClick={() => onSeek?.(Math.max(0, shownTime - seekSeconds))}
+              >
+                <ArrowCounterClockwise size={18} weight="bold" />
+              </button>
+              <button
+                type="button"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white/70 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#aeb8ff]/50 disabled:pointer-events-none disabled:opacity-35"
+                aria-label={`Forward ${seekSeconds} seconds`}
+                title={`Forward ${seekSeconds}s`}
+                disabled={durationSeconds > 0 && shownTime >= durationSeconds}
+                onClick={() =>
+                  onSeek?.(
+                    durationSeconds > 0
+                      ? Math.min(durationSeconds, shownTime + seekSeconds)
+                      : shownTime + seekSeconds,
+                  )
+                }
+              >
+                <ArrowClockwise size={18} weight="bold" />
               </button>
               <div className="flex min-w-0 flex-1 items-center gap-2">
                 <span className="w-9 shrink-0 text-right text-[11px] font-semibold leading-none tabular-nums text-white/80">
@@ -477,6 +562,97 @@ export function WatchPlayerBar({
                   checked={settings.showPersian}
                   onChange={(checked) => dispatch(setShowPersian(checked))}
                 />
+              </div>
+
+              <div className="mt-4 border-t border-border pt-4">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="muted-label">Saved meanings ({cached.length})</p>
+                  {cached.length > 0 && (
+                    <button
+                      type="button"
+                      className="text-xs font-semibold text-muted underline-offset-2 hover:text-danger hover:underline"
+                      onClick={forgetEveryMeaning}
+                    >
+                      Clear all
+                    </button>
+                  )}
+                </div>
+                <p className="mt-1 text-xs text-muted">
+                  Generated answers stay on this device for this video. Remove one to ask again.
+                </p>
+                {cached.length === 0 ? (
+                  <p className="mt-2 text-sm text-muted">No meanings saved for this video yet.</p>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-ghost mt-2 min-h-8 w-full justify-between px-2 text-xs"
+                      aria-expanded={showCached}
+                      onClick={() => setShowCached((open) => !open)}
+                    >
+                      <span>{showCached ? 'Hide saved meanings' : 'Show saved meanings'}</span>
+                      <span className="text-muted">{cached.length}</span>
+                    </button>
+                    {showCached && (
+                      <ul className="mt-2 max-h-56 space-y-1 overflow-y-auto pr-1">
+                        {cached.map((entry) => {
+                          const key = `${entry.selection}|||${entry.sentence}`
+                          const busy = regenerating === key
+                          return (
+                            <li
+                              key={key}
+                              className="rounded-control border border-border bg-surface-2 px-2 py-1.5"
+                              title={entry.sentence}
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                  <p className="truncate text-sm font-semibold">
+                                    {entry.selection}
+                                  </p>
+                                  <p className="truncate text-xs text-muted" dir="auto">
+                                    {entry.result.persian}
+                                  </p>
+                                </div>
+                                <div className="flex shrink-0 items-center gap-0.5">
+                                  {onRegenerateMeaning && (
+                                    <button
+                                      type="button"
+                                      className="icon-btn h-7 w-7"
+                                      aria-label={`Regenerate the meaning for ${entry.selection}`}
+                                      title="Regenerate"
+                                      disabled={regenerating !== null}
+                                      onClick={() => void regenerateMeaning(entry)}
+                                    >
+                                      {busy ? (
+                                        <Sparkle size={14} className="animate-pulse" />
+                                      ) : (
+                                        <Sparkle size={14} />
+                                      )}
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    className="icon-btn h-7 w-7 text-muted hover:text-danger"
+                                    aria-label={`Remove the saved meaning for ${entry.selection}`}
+                                    title="Remove"
+                                    onClick={() => forgetMeaning(entry)}
+                                  >
+                                    <Trash size={14} />
+                                  </button>
+                                </div>
+                              </div>
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    )}
+                  </>
+                )}
+                {cacheNotice && (
+                  <p role="status" className="mt-2 text-xs text-muted">
+                    {cacheNotice}
+                  </p>
+                )}
               </div>
 
               <div className="mt-4 flex flex-col gap-2 border-t border-border pt-3">

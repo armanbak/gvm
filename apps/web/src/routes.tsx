@@ -33,8 +33,9 @@ export const router = createBrowserRouter(
       element: <AppShell />,
       children: [
         { index: true, element: <Navigate to="/library" replace /> },
-        { path: 'library', element: <LibraryPage /> },
-        { path: 'library/:scopeType/:scopeId', element: <LibraryPage /> },
+        // One persistent route for every Library scope. Separate route
+        // branches remounted the page (and its FAB) on each scope change.
+        { path: 'library/*', element: <LibraryPage /> },
         { path: 'words/new', element: <WordEditorPage /> },
         { path: 'words/:wordId', element: <WordEditorPage /> },
         { path: 'categories', element: <CategoriesPage /> },
@@ -47,7 +48,8 @@ export const router = createBrowserRouter(
         { path: 'import', element: <ImportPage /> },
         { path: 'watch', element: <WatchPage /> },
         { path: 'read', element: <ReadPage /> },
-        { path: 'read/:bookKey/:chapterIndex?', element: <ReadPage /> },
+        // Books are no longer read here; old shelf/chapter links land on practice.
+        { path: 'read/*', element: <Navigate to="/read" replace /> },
         { path: 'settings', element: <SettingsPage /> },
       ],
     },

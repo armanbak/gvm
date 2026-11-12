@@ -5,6 +5,7 @@ import { readJson, readQueryObject } from '../lib/parse'
 import { requireUser } from '../middleware/guards'
 import { applyWordAction } from '../repositories/actions'
 import { getDb } from '../repositories/db'
+import { ownedCategoryIds } from '../repositories/categories'
 import { ownedSectionIds } from '../repositories/sections'
 import { createWord, deleteWord, updateWord } from '../repositories/wordWrite'
 import { getWord, listWords } from '../repositories/words'
@@ -20,12 +21,15 @@ wordsRoutes.get('/', requireUser, async (c) => {
 })
 
 wordsRoutes.post('/', requireUser, async (c) => {
-  const { word, sectionIds } = await readJson(c.req.raw, createWordSchema)
+  const { word, sectionIds, categoryIds } = await readJson(c.req.raw, createWordSchema)
   const db = getDb(c.env)
   const userId = c.get('userId')!
   const owned = await ownedSectionIds(db, userId, sectionIds)
   if (owned.length !== sectionIds.length) throw notFound('One of those sections no longer exists.')
-  const created = await createWord(db, userId, word, owned)
+  const ownedCategories = await ownedCategoryIds(db, userId, categoryIds)
+  if (ownedCategories.length !== categoryIds.length)
+    throw notFound('One of those categories no longer exists.')
+  const created = await createWord(db, userId, word, owned, ownedCategories)
   return c.json({ word: created }, 201, { 'Cache-Control': 'no-store' })
 })
 

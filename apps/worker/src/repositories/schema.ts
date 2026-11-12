@@ -116,6 +116,28 @@ export const sectionWords = sqliteTable(
   ],
 )
 
+export const categoryWords = sqliteTable(
+  'category_words',
+  {
+    categoryId: text('category_id')
+      .notNull()
+      .references(() => categories.id, { onDelete: 'cascade' }),
+    wordId: text('word_id')
+      .notNull()
+      .references(() => words.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    sortOrder: integer('sort_order').notNull().default(0),
+    ...timestamps,
+  },
+  (table) => [
+    primaryKey({ columns: [table.categoryId, table.wordId] }),
+    index('category_words_word_idx').on(table.wordId),
+    index('category_words_user_idx').on(table.userId, table.categoryId),
+  ],
+)
+
 export const meanings = sqliteTable(
   'meanings',
   {

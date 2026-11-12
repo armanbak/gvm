@@ -23,6 +23,7 @@ import {
   FONT_WEIGHTS,
   HIGHLIGHT_COLORS,
   MOTION_CHOICES,
+  PLAYER_SEEK_OPTIONS,
   PLAYER_SPEEDS,
   PLAYER_SUBTITLE_FONT_MAX,
   PLAYER_SUBTITLE_FONT_MIN,
@@ -162,12 +163,14 @@ export const wordSchema = wordVariants.superRefine((w, ctx) => {
 export type Word = z.infer<typeof wordSchema>
 export type WordTypeVariant = Word['type']
 
-/** A persisted word as returned by the API: identity, timestamps and section links. */
+/** A persisted word as returned by the API: identity, timestamps and folder links. */
 export type StoredWord = Word & {
   id: string
   createdAt: string
   updatedAt: string
   sectionIds: string[]
+  /** Categories the word was filed into directly, not through a section. */
+  categoryIds?: string[]
 }
 
 export function detailsSchemaFor(type: WordType) {
@@ -274,9 +277,11 @@ export const settingsSchema = z.object({
   lemmaForm: z.enum(['input', 'infinitive', 'base']).default('input'),
   flexibleFields: z.boolean().default(true),
   fabLocked: z.boolean().default(true),
+  showDuplicates: z.boolean().default(true),
   showQuickTheme: z.boolean().default(true),
   showQuickPersian: z.boolean().default(true),
   showQuickSignOut: z.boolean().default(true),
+  showQuickAccounts: z.boolean().default(true),
   aiBatchSize: z.number().int().min(1).max(5).default(5),
   temperature: z.number().min(0).max(1).default(0.2),
   thinkingLevel: z.enum(['low', 'medium', 'high']).default('medium'),
@@ -300,6 +305,9 @@ export const settingsSchema = z.object({
     )
     .default('queue'),
   playerSpeed: z.union(PLAYER_SPEEDS.map((speed) => z.literal(speed))).default(1),
+  playerSeekSeconds: z
+    .union(PLAYER_SEEK_OPTIONS.map((seconds) => z.literal(seconds)))
+    .default(10),
   playerQuality: z.string().trim().min(1).max(24).default('auto'),
   playerUseGlobalLayout: z.boolean().default(true),
   playerSubtitleLayout: z

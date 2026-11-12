@@ -91,12 +91,18 @@ async function hydrate(db: Db, userId: string, rows: WordRow[]): Promise<StoredW
     exampleRows.push(...page)
   }
   const linkRows: { wordId: string; sectionId: string }[] = []
+  const categoryLinkRows: { wordId: string; categoryId: string }[] = []
   for (const ids of chunk(wordIds, IN_CHUNK)) {
     const page = await db
       .select({ wordId: t.sectionWords.wordId, sectionId: t.sectionWords.sectionId })
       .from(t.sectionWords)
       .where(and(eq(t.sectionWords.userId, userId), inArray(t.sectionWords.wordId, ids)))
     linkRows.push(...page)
+    const categoryPage = await db
+      .select({ wordId: t.categoryWords.wordId, categoryId: t.categoryWords.categoryId })
+      .from(t.categoryWords)
+      .where(and(eq(t.categoryWords.userId, userId), inArray(t.categoryWords.wordId, ids)))
+    categoryLinkRows.push(...categoryPage)
   }
 
   return rows.map((row) => {
@@ -111,6 +117,9 @@ async function hydrate(db: Db, userId: string, rows: WordRow[]): Promise<StoredW
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
       sectionIds: linkRows.filter((l) => l.wordId === row.id).map((l) => l.sectionId),
+      categoryIds: categoryLinkRows
+        .filter((l) => l.wordId === row.id)
+        .map((l) => l.categoryId),
     }
   })
 }
@@ -132,8 +141,11 @@ function predicates(userId: string, query: ListQuery) {
     )
   if (query.categoryId)
     clauses.push(
-      sql`${t.words.id} IN (SELECT sw.word_id FROM section_words sw
-        JOIN sections s ON s.id = sw.section_id WHERE s.category_id = ${query.categoryId})`,
+      sql`(${t.words.id} IN (SELECT cw.word_id FROM category_words cw
+          WHERE cw.category_id = ${query.categoryId})
+        OR ${t.words.id} IN (SELECT sw.word_id FROM section_words sw
+          JOIN sections s ON s.id = sw.section_id
+          WHERE s.category_id = ${query.categoryId}))`,
     )
   const fts = query.q ? toFtsLemmaQuery(query.q) : null
   // A query made only of punctuation has no FTS expression, so nothing matches.
@@ -208,6 +220,28 @@ export async function ownedWordIds(db: Db, userId: string, wordIds: string[]): P
     out.push(...rows.map((row) => row.id))
   }
   return out
+}
+
+/** Direct category ids of a set of words, used to decide smart-delete outcomes. */
+export async function wordCategoryMap(
+  db: Db,
+  userId: string,
+  wordIds: string[],
+): Promise<Map<string, string[]>> {
+  const map = new Map<string, string[]>()
+  if (!wordIds.length) return map
+  for (const ids of chunk([...new Set(wordIds)], IN_CHUNK)) {
+    const rows = await db
+      .select({ wordId: t.categoryWords.wordId, categoryId: t.categoryWords.categoryId })
+      .from(t.categoryWords)
+      .where(and(eq(t.categoryWords.userId, userId), inArray(t.categoryWords.wordId, ids)))
+    for (const row of rows) {
+      const list = map.get(row.wordId) ?? []
+      list.push(row.categoryId)
+      map.set(row.wordId, list)
+    }
+  }
+  return map
 }
 
 /** Section ids of a set of words, used to decide smart-delete outcomes. */

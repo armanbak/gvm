@@ -95,10 +95,17 @@ export async function createWord(
   cookie: string,
   word: Record<string, unknown>,
   sectionIds: string[] = [],
+  categoryIds: string[] = [],
 ) {
-  const response = await post('/api/words', { word, sectionIds }, { cookie })
+  const response = await post('/api/words', { word, sectionIds, categoryIds }, { cookie })
   return json<{
-    word: { id: string; lemma: string; sectionIds: string[]; meanings: { isMain: boolean }[] }
+    word: {
+      id: string
+      lemma: string
+      sectionIds: string[]
+      categoryIds: string[]
+      meanings: { isMain: boolean }[]
+    }
   }>(response).then((r) => r.word)
 }
 

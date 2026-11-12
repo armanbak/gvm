@@ -25,6 +25,8 @@ export const exportWordSchema = z.intersection(
   z.object({
     id: idSchema,
     sectionIds: z.array(idSchema).max(50),
+    /** Direct category links; older backup files do not have them. */
+    categoryIds: z.array(idSchema).max(50).optional(),
     createdAt: z.string().max(40),
     updatedAt: z.string().max(40),
   }),

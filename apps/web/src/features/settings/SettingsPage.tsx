@@ -14,6 +14,8 @@ import { AiSection } from './AiSection'
 import { AppearanceSection } from './AppearanceSection'
 import { PlayerSection } from './PlayerSection'
 import {
+  setShowDuplicates,
+  setShowQuickAccounts,
   setShowQuickPersian,
   setShowQuickSignOut,
   setShowQuickTheme,
@@ -84,6 +86,13 @@ export default function SettingsPage() {
                 dispatch(setWordsPerPage(value === 'all' ? -1 : (Number(value) as WordsPerPage)))
               }
             />
+            <div className="mt-3">
+              <Toggle
+                label="Show duplicates button"
+                checked={settings.showDuplicates}
+                onChange={(checked) => dispatch(setShowDuplicates(checked))}
+              />
+            </div>
           </section>
 
           <section className="card" aria-labelledby="settings-quick">
@@ -105,6 +114,11 @@ export default function SettingsPage() {
                 label="Sign out in quick menu"
                 checked={settings.showQuickSignOut}
                 onChange={(checked) => dispatch(setShowQuickSignOut(checked))}
+              />
+              <Toggle
+                label="Profile switcher in quick menu"
+                checked={settings.showQuickAccounts}
+                onChange={(checked) => dispatch(setShowQuickAccounts(checked))}
               />
             </div>
           </section>

@@ -23,6 +23,10 @@ export function AppShell() {
   const location = useLocation()
   const reduceMotion = useReducedMotion() ?? false
   const classicDesign = useAppSelector((state) => state.settings.classicDesign)
+  // Only a new top-level destination animates in. Moving between Library
+  // scopes (or between chapters) keeps the page mounted and must not replay
+  // the entrance, which used to read as a full reload.
+  const routeRoot = location.pathname.split('/')[1] || 'home'
   // Warm the remaining page chunks once the browser is idle so first taps land
   // on already-loaded destinations.
   useEffect(prefetchIdlePages, [])
@@ -52,7 +56,7 @@ export function AppShell() {
           content
         ) : (
           <motion.div
-            key={location.pathname}
+            key={routeRoot}
             initial={reduceMotion ? false : { opacity: 0, y: 14, scale: 0.996 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}

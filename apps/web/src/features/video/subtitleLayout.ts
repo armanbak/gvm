@@ -9,11 +9,24 @@ export interface SubtitleLayout {
   y: number
   /** Font size in pixels for the overlaid cue. */
   fontSize: number
+  /**
+   * Width of the subtitle box as a percentage of the stage. Optional so layouts
+   * saved before resizing existed keep working; the view falls back to 80%.
+   */
+  width?: number
 }
 
 export const SUBTITLE_FONT_SIZE_MIN = 14
 export const SUBTITLE_FONT_SIZE_MAX = 32
-export const DEFAULT_SUBTITLE_LAYOUT: SubtitleLayout = { x: 50, y: 84, fontSize: 18 }
+export const SUBTITLE_WIDTH_MIN = 20
+export const SUBTITLE_WIDTH_MAX = 100
+export const DEFAULT_SUBTITLE_WIDTH = 80
+export const DEFAULT_SUBTITLE_LAYOUT: SubtitleLayout = {
+  x: 50,
+  y: 84,
+  fontSize: 18,
+  width: DEFAULT_SUBTITLE_WIDTH,
+}
 
 const STORAGE_PREFIX = 'wortschatz.subtitleLayout.v1:'
 /** Previous preset-based storage: migrate top/middle/bottom on first read. */
@@ -30,7 +43,7 @@ function clamp(value: number, min: number, max: number): number {
 
 function normalizeLayout(raw: unknown): SubtitleLayout | null {
   if (typeof raw !== 'object' || raw === null) return null
-  const { x, y, fontSize } = raw as Partial<SubtitleLayout>
+  const { x, y, fontSize, width } = raw as Partial<SubtitleLayout>
   if (![x, y, fontSize].every((value) => typeof value === 'number' && Number.isFinite(value))) {
     return null
   }
@@ -38,6 +51,10 @@ function normalizeLayout(raw: unknown): SubtitleLayout | null {
     x: clamp(x!, 0, 100),
     y: clamp(y!, 0, 100),
     fontSize: clamp(Math.round(fontSize!), SUBTITLE_FONT_SIZE_MIN, SUBTITLE_FONT_SIZE_MAX),
+    width:
+      typeof width === 'number' && Number.isFinite(width)
+        ? clamp(Math.round(width), SUBTITLE_WIDTH_MIN, SUBTITLE_WIDTH_MAX)
+        : DEFAULT_SUBTITLE_WIDTH,
   }
 }
 

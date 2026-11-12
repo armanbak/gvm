@@ -1,21 +1,28 @@
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
 import type {
+  AiCompareResponse,
   AiExamGuide,
   AiExamInvalid,
   AiExamPack,
+  AiExtractResponse,
   AiGrammarInvalid,
   AiGrammarResponse,
   AiImage,
   AiInvalidWord,
+  AiReadingResponse,
   AiRequest,
   AiReviewInvalid,
   AiReviewResponse,
+  AiWritingPrompt,
   AiSlot,
   AiWord,
   BackupImport,
   BookChapter,
   BookChapterMeta,
+  BookCatalogHit,
   BookHighlight,
+  ExtractColor,
+  ExtractMarking,
   BookHighlightInput,
   BookHighlightUpdate,
   BookProgress,
@@ -197,7 +204,10 @@ export const apiSlice = createApi({
       query: (id) => `/words/${encodeURIComponent(id)}`,
       providesTags: (_result, _error, id) => [{ type: 'Words' as const, id }],
     }),
-    createWord: builder.mutation<{ word: StoredWord }, { word: Word; sectionIds: string[] }>({
+    createWord: builder.mutation<
+      { word: StoredWord },
+      { word: Word; sectionIds: string[]; categoryIds?: string[] }
+    >({
       query: (body) => ({ url: '/words', method: 'POST', body }),
       invalidatesTags: ['Words'],
     }),
@@ -478,6 +488,18 @@ export const apiSlice = createApi({
     getBookCatalog: builder.query<{ books: CatalogBook[] }, void>({
       query: () => '/books/catalog',
     }),
+    searchBookCatalog: builder.query<
+      { books: BookCatalogHit[] },
+      { q?: string; level?: string }
+    >({
+      query: ({ q = '', level }) => {
+        const params = new URLSearchParams()
+        if (q.trim()) params.set('q', q.trim())
+        if (level) params.set('level', level)
+        const query = params.toString()
+        return `/books/catalog/search${query ? `?${query}` : ''}`
+      },
+    }),
     listBooks: builder.query<{ books: ShelfBook[] }, void>({
       query: () => '/books',
       providesTags: [{ type: 'Books', id: 'LIST' }],
@@ -557,6 +579,35 @@ export const apiSlice = createApi({
       { text: string; model?: string }
     >({
       query: (body) => ({ url: '/ai', method: 'POST', body: { task: 'translate_text', ...body } }),
+    }),
+    compareWords: builder.mutation<
+      { comparison: AiCompareResponse; invalid?: []; slot?: AiSlot },
+      { words: string[]; model?: string }
+    >({
+      query: (body) => ({ url: '/ai', method: 'POST', body: { task: 'compare_words', ...body } }),
+    }),
+    extractWords: builder.mutation<
+      { extraction: AiExtractResponse; invalid?: []; slot?: AiSlot },
+      {
+        image: AiImage
+        marking?: ExtractMarking
+        markingColor?: ExtractColor
+        model?: string
+      }
+    >({
+      query: (body) => ({ url: '/ai', method: 'POST', body: { task: 'extract_words', ...body } }),
+    }),
+    generateReadingText: builder.mutation<
+      { reading: AiReadingResponse; invalid?: []; slot?: AiSlot },
+      { readingLevel: string; readingTopic?: string; model?: string }
+    >({
+      query: (body) => ({ url: '/ai', method: 'POST', body: { task: 'reading_text', ...body } }),
+    }),
+    generateWritingPrompt: builder.mutation<
+      { writing: AiWritingPrompt; invalid?: []; slot?: AiSlot },
+      { examLevel: string; writingTopic?: string; model?: string }
+    >({
+      query: (body) => ({ url: '/ai', method: 'POST', body: { task: 'writing_prompt', ...body } }),
     }),
 
     /* ---------- exam preparation ---------- */
@@ -681,6 +732,8 @@ export const {
   useSaveGrammarMutation,
   useDeleteGrammarMutation,
   useGetBookCatalogQuery,
+  useSearchBookCatalogQuery,
+  useLazySearchBookCatalogQuery,
   useListBooksQuery,
   useAddGutenbergBookMutation,
   useImportBookMutation,
@@ -695,6 +748,10 @@ export const {
   useDeleteBookHighlightMutation,
   useRemoveBookMutation,
   useTranslateTextMutation,
+  useCompareWordsMutation,
+  useExtractWordsMutation,
+  useGenerateReadingTextMutation,
+  useGenerateWritingPromptMutation,
   useGenerateExamGuideMutation,
   useGenerateExamQuestionsMutation,
   useListExamGuidesQuery,

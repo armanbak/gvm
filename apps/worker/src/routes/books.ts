@@ -4,6 +4,7 @@ import {
   bookHighlightInputSchema,
   bookHighlightUpdateSchema,
   bookProgressInputSchema,
+  catalogSearchQuerySchema,
   countWords,
   gutenbergBookKey,
   gutenbergCoverUrl,
@@ -14,6 +15,7 @@ import {
   type ShelfBook,
 } from '@wortschatz/shared'
 import { fetchGutenbergText, splitBookIntoChapters } from '../lib/gutenberg'
+import { searchGutenbergCatalog } from '../lib/gutendex'
 import { HttpError, badRequest, notFound } from '../lib/http'
 import { readJson } from '../lib/parse'
 import { ulid } from '../lib/ids'
@@ -134,6 +136,46 @@ export const booksRoutes = new Hono<AppEnv>()
 
 booksRoutes.get('/catalog', requireUser, async (c) => {
   return c.json({ books: FREE_BOOKS }, 200, { 'Cache-Control': 'no-store' })
+})
+
+/**
+ * Catalogue search across Project Gutenberg. An empty query filters the
+ * curated shelf, so the same panel can browse by level without the network.
+ */
+booksRoutes.get('/catalog/search', requireUser, async (c) => {
+  const parsed = catalogSearchQuerySchema.safeParse({
+    q: c.req.query('q') ?? '',
+    level: c.req.query('level') || undefined,
+  })
+  if (!parsed.success) throw badRequest('Use a shorter search and a valid level.')
+  const { q, level } = parsed.data
+
+  if (!q.trim()) {
+    const curated = FREE_BOOKS.filter((book) => !level || book.level === level).map((book) => ({
+      gutenbergId: book.gutenbergId,
+      title: book.title,
+      author: book.author,
+      level: book.level,
+      levelEstimated: false,
+      description: book.description,
+      coverUrl: book.coverUrl,
+      tags: book.tags,
+    }))
+    return c.json({ books: curated }, 200, { 'Cache-Control': 'no-store' })
+  }
+
+  let hits
+  try {
+    hits = await searchGutenbergCatalog(q)
+  } catch {
+    throw new HttpError(
+      502,
+      'bad_gateway',
+      'Die Buchsuche ist gerade nicht erreichbar. Versuche es später noch einmal.',
+    )
+  }
+  const filtered = level ? hits.filter((hit) => hit.level === level) : hits
+  return c.json({ books: filtered }, 200, { 'Cache-Control': 'no-store' })
 })
 
 booksRoutes.get('/', requireUser, async (c) => {

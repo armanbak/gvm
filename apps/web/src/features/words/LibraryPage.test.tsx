@@ -75,19 +75,19 @@ function pagedResponse(url: string): Response {
   return jsonResponse({ words: slice, nextCursor: end < words.length ? String(end) : null })
 }
 
-function renderPage(path = '/library') {
+function renderPage(path = '/library', settings: Partial<typeof DEFAULT_SETTINGS> = {}) {
   const store = configureStore({
     reducer: { settings: settingsReducer, [apiSlice.reducerPath]: apiSlice.reducer },
     middleware: (getDefault) =>
       getDefault({ serializableCheck: false }).concat(apiSlice.middleware),
+    preloadedState: { settings: { ...DEFAULT_SETTINGS, ...settings } },
   })
   render(
     <Provider store={store}>
       <MemoryRouter initialEntries={[path]}>
         <LocationProbe />
         <Routes>
-          <Route path="/library" element={<LibraryPage />} />
-          <Route path="/library/:scopeType/:scopeId" element={<LibraryPage />} />
+          <Route path="/library/*" element={<LibraryPage />} />
         </Routes>
       </MemoryRouter>
     </Provider>,
@@ -125,6 +125,20 @@ describe('LibraryPage', () => {
     expect(await screen.findByText('Nothing here yet')).toBeInTheDocument()
   })
 
+  it('hides the duplicate finder when the setting is off', async () => {
+    renderPage('/library', { showDuplicates: false })
+
+    await screen.findByText('Bahnhof')
+    expect(screen.queryByRole('button', { name: 'Duplicates' })).not.toBeInTheDocument()
+  })
+
+  it('shows the duplicate finder by default', async () => {
+    renderPage()
+
+    await screen.findByText('Bahnhof')
+    expect(screen.getByRole('button', { name: 'Duplicates' })).toBeInTheDocument()
+  })
+
   it('keeps the filters when the scope changes', async () => {
     categories = [{ id: 'c1', name: 'Daily', color: 'teal', sortOrder: 0 }]
     renderPage('/library?type=verb')
@@ -133,6 +147,19 @@ describe('LibraryPage', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Daily' }))
 
     expect(screen.getByTestId('location')).toHaveTextContent('/library/category/c1?type=verb')
+    expect(await screen.findByRole('heading', { name: 'Daily' })).toBeInTheDocument()
+  })
+
+  it('opens a category or section directly from the URL', async () => {
+    categories = [{ id: 'c1', name: 'Daily', color: 'teal', sortOrder: 0 }]
+    renderPage('/library/category/c1')
+
+    expect(await screen.findByRole('heading', { name: 'Daily' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Daily' })).toHaveClass('bg-accent-soft')
+    await waitFor(() => {
+      const urls = fetchMock.mock.calls.map((call) => requestUrl(call[0]))
+      expect(urls.some((url) => url.includes('/words') && url.includes('categoryId=c1'))).toBe(true)
+    })
   })
 
   it('sends the chosen filters to the api', async () => {

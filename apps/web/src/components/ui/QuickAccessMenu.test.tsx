@@ -1,23 +1,29 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { configureStore } from '@reduxjs/toolkit'
 import { Provider } from 'react-redux'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS } from '@wortschatz/shared'
 import { apiSlice } from '../../features/api/apiSlice'
+import { scopeReducer } from '../../features/scope/scopeSlice'
 import { settingsReducer } from '../../features/settings/settingsSlice'
+import { jsonResponse } from '../../test/words'
 import { QuickAccessMenu } from './QuickAccessMenu'
 
 function ShowPath() {
   return <p data-testid="path">{useLocation().pathname}</p>
 }
 
-function renderMenu() {
+function renderMenu(settings: Partial<typeof DEFAULT_SETTINGS> = {}) {
   const store = configureStore({
-    reducer: { settings: settingsReducer, [apiSlice.reducerPath]: apiSlice.reducer },
+    reducer: {
+      settings: settingsReducer,
+      scope: scopeReducer,
+      [apiSlice.reducerPath]: apiSlice.reducer,
+    },
     middleware: (getDefault) =>
       getDefault({ serializableCheck: false }).concat(apiSlice.middleware),
-    preloadedState: { settings: { ...DEFAULT_SETTINGS } },
+    preloadedState: { settings: { ...DEFAULT_SETTINGS, ...settings } },
   })
   render(
     <Provider store={store}>
@@ -52,6 +58,66 @@ describe('QuickAccessMenu', () => {
     openMenu()
     expect(await screen.findByRole('menuitem', { name: 'Sign out' })).toBeInTheDocument()
     expect(screen.getByText('Theme')).toBeInTheDocument()
+  })
+
+  it('switches to another profile from the gear menu', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: string | URL | Request) => {
+        const url = input instanceof Request ? input.url : String(input)
+        if (url.includes('/users/u2/login'))
+          return Promise.resolve(
+            jsonResponse({ user: { id: 'u2', name: 'Lena', settings: DEFAULT_SETTINGS } }),
+          )
+        if (url.includes('/users'))
+          return Promise.resolve(
+            jsonResponse({
+              users: [
+                { id: 'u1', name: 'Arman', settings: DEFAULT_SETTINGS },
+                { id: 'u2', name: 'Lena', settings: DEFAULT_SETTINGS },
+              ],
+            }),
+          )
+        if (url.includes('/me'))
+          return Promise.resolve(
+            jsonResponse({ user: { id: 'u1', name: 'Arman', settings: DEFAULT_SETTINGS } }),
+          )
+        return Promise.resolve(jsonResponse({}))
+      }),
+    )
+
+    renderMenu()
+    openMenu()
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Switch to Lena' }))
+    await waitFor(() => expect(screen.getByTestId('path')).toHaveTextContent('/library'))
+  })
+
+  it('hides profile switching when the setting is off', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: string | URL | Request) => {
+        const url = input instanceof Request ? input.url : String(input)
+        if (url.includes('/users'))
+          return Promise.resolve(
+            jsonResponse({
+              users: [
+                { id: 'u1', name: 'Arman', settings: DEFAULT_SETTINGS },
+                { id: 'u2', name: 'Lena', settings: DEFAULT_SETTINGS },
+              ],
+            }),
+          )
+        if (url.includes('/me'))
+          return Promise.resolve(
+            jsonResponse({ user: { id: 'u1', name: 'Arman', settings: DEFAULT_SETTINGS } }),
+          )
+        return Promise.resolve(jsonResponse({}))
+      }),
+    )
+
+    renderMenu({ showQuickAccounts: false })
+    openMenu()
+    expect(await screen.findByRole('menuitem', { name: 'Sign out' })).toBeInTheDocument()
+    expect(screen.queryByText(/Switch to/)).not.toBeInTheDocument()
   })
 })
 

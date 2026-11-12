@@ -13,7 +13,7 @@ import { useAppSelector } from '../../app/hooks'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { SelectField, TextArea, TextField } from '../../components/ui/FormField'
 import { Toast } from '../../components/ui/Toast'
-import { detailsFor, isMissingSectionError, messageFor, type AiFailureDetails } from '../account/apiError'
+import { detailsFor, messageFor, type AiFailureDetails } from '../account/apiError'
 import {
   useCreateWordMutation,
   useGenerateWordsMutation,
@@ -52,11 +52,15 @@ export interface AiDialogProps {
   sectionIds?: string[]
   /** Human name of `sectionIds[0]`, shown so the save destination is explicit. */
   sectionName?: string
+  /** Direct category filing; used when the Library is scoped to a category. */
+  categoryIds?: string[]
+  /** Human name of `categoryIds[0]`, shown in the destination notice. */
+  categoryName?: string
   /** Overrides the default save button wording. */
   saveLabel?: string
   /**
-   * Watch saves skip results whose normalized lemma the library already has,
-   * so one word cannot enter twice from two subtitle sentences.
+   * Kept for callers that historically forced duplicate skipping. The save
+   * panel now always offers the choice; matching lemmas are skipped by default.
    */
   dedupeLemmas?: boolean
   /** Reports the lemmas that were skipped as duplicates, for caller feedback. */
@@ -109,8 +113,9 @@ export function AiDialog({
   cue,
   sectionIds = [],
   sectionName,
+  categoryIds = [],
+  categoryName,
   saveLabel,
-  dedupeLemmas = false,
   onDuplicatesSkipped,
 }: AiDialogProps) {
   const defaultModel = useAppSelector((state) => state.settings.defaultModel)
@@ -123,6 +128,8 @@ export function AiDialog({
   const [model, setModel] = useState(defaultModel)
   const [results, setResults] = useState<AiWord[]>([])
   const [selected, setSelected] = useState(0)
+  /** What the save run does when the library already has this lemma. */
+  const [duplicateMode, setDuplicateMode] = useState<'skip' | 'add'>('skip')
   const [error, setError] = useState<AiFailureDetails | null>(null)
   const [copied, setCopied] = useState(false)
   const [progress, setProgress] = useState<{
@@ -361,12 +368,13 @@ export function AiDialog({
     savingRef.current = true
     setSaving(true)
     try {
-      // Watch saves do not create a second library word for a lemma that is
-      // already there. The check is best-effort: a failure must not block a
-      // save the user explicitly asked for.
+      // By default a lemma the library already has is skipped, but the save
+      // panel lets the reader choose to keep a second copy (a different sense,
+      // a different article). The check is best-effort: a failure must not
+      // block a save the user explicitly asked for.
       let toSave = results
       let skippedLemmas: string[] = []
-      if (dedupeLemmas) {
+      if (duplicateMode === 'skip') {
         let existingLemmas: string[] = []
         try {
           // Force a fresh read: a word saved moments ago must not look new again.
@@ -399,17 +407,31 @@ export function AiDialog({
           continue
         }
         try {
-          await createWord({ word, sectionIds }).unwrap()
+          await createWord({ word, sectionIds, categoryIds }).unwrap()
           saved += 1
         } catch (err) {
-          if (isMissingSectionError(err) && sectionIds.length > 0) {
+          // A folder deleted in another tab must not lose the word: retry
+          // without the missing target, then without any target at all.
+          const canFallBack = sectionIds.length > 0 || categoryIds.length > 0
+          if (canFallBack) {
             try {
-              await createWord({ word, sectionIds: [] }).unwrap()
+              await createWord({
+                word,
+                sectionIds: [],
+                categoryIds,
+              }).unwrap()
               saved += 1
               libraryFallback = true
               continue
             } catch {
-              // Fall through to the regular failure report below.
+              try {
+                await createWord({ word, sectionIds: [], categoryIds: [] }).unwrap()
+                saved += 1
+                libraryFallback = true
+                continue
+              } catch {
+                // Fall through to the regular failure report below.
+              }
             }
           }
           failedSaves.push({ lemma: answer.lemma, message: messageFor(err, 'That word could not be saved.') })
@@ -620,16 +642,39 @@ export function AiDialog({
               selectable={mode === 'fill'}
               selected={selected}
               onSelect={setSelected}
+              onRemove={
+                isSave && !busy
+                  ? (index) => {
+                      setResults((prev) => prev.filter((_, i) => i !== index))
+                      setSelected(0)
+                    }
+                  : undefined
+              }
+              removeLabel={(word) => `Remove ${word.lemma} from this batch`}
               contextFor={() => cue ?? context ?? null}
             />
           )}
 
-          {results.length > 0 && isSave && sectionIds.length > 0 && (
+          {results.length > 0 && isSave && (
+            <label className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+              <span className="muted-label">If a word already exists</span>
+              <select
+                className="field max-w-52"
+                value={duplicateMode}
+                onChange={(event) => setDuplicateMode(event.target.value as 'skip' | 'add')}
+              >
+                <option value="skip">Skip it</option>
+                <option value="add">Add another copy</option>
+              </select>
+            </label>
+          )}
+
+          {results.length > 0 && isSave && (sectionIds.length > 0 || categoryIds.length > 0) && (
             <p className="muted-label mt-3">
-              {sectionName ? (
-                <>Words will also be filed into {sectionName}.</>
+              {sectionIds.length > 0 ? (
+                <>Words will also be filed into {sectionName ?? 'the current section'}.</>
               ) : (
-                <>Words will also be filed into the current section.</>
+                <>Words will also be filed into {categoryName ?? 'the current category'}.</>
               )}
             </p>
           )}

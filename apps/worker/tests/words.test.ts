@@ -19,6 +19,7 @@ interface Stored {
   isImportant: boolean
   knownStatus: string
   sectionIds: string[]
+  categoryIds: string[]
   meanings: { isMain: boolean; examples: unknown[] }[]
 }
 interface Page {
@@ -68,6 +69,46 @@ describe('word creation', () => {
     const thin = sampleWord('das Buch')
     thin.meanings[0]!.examples.pop()
     expect((await post('/api/words', { word: thin }, { cookie })).status).toBe(400)
+  })
+
+  it('files a word directly into a category without a section', async () => {
+    const cookie = await signUp('CategoryFile')
+    const category = await createCategory(cookie, 'Alltag')
+    const created = await createWord(cookie, sampleWord('der Schlüssel'), [], [category.id])
+
+    expect(created.sectionIds).toEqual([])
+    expect(created.categoryIds).toEqual([category.id])
+
+    const stored = await wordAt(`/api/words/${created.id}`, cookie)
+    expect(stored.word.categoryIds).toEqual([category.id])
+    const listed = await listAt(`/api/words?categoryId=${category.id}`, cookie)
+    expect(listed.words.map((word) => word.lemma)).toEqual(['Schlüssel'])
+  })
+
+  it('lists section-derived and directly filed words together in a category', async () => {
+    const cookie = await signUp('CategoryUnion')
+    const category = await createCategory(cookie, 'Alltag')
+    const section = await createSection(cookie, category.id, 'Begriffe')
+    const inSection = await createWord(cookie, sampleWord('der Bahnhof'), [section.id])
+    const direct = await createWord(cookie, sampleWord('die Tasche'), [], [category.id])
+
+    const listed = await listAt(`/api/words?categoryId=${category.id}`, cookie)
+    expect(listed.words.map((word) => word.id).sort()).toEqual(
+      [inSection.id, direct.id].sort(),
+    )
+  })
+
+  it('refuses a category the user does not own', async () => {
+    const cookie = await signUp('ForeignCategory')
+    const stranger = await signUp('StrangerCategory')
+    const theirs = await createCategory(stranger, 'NichtMeins')
+
+    const res = await post(
+      '/api/words',
+      { word: sampleWord('der Fremd'), categoryIds: [theirs.id] },
+      { cookie },
+    )
+    expect(res.status).toBe(404)
   })
 
   it('refuses a section the user does not own', async () => {

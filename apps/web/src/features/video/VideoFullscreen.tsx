@@ -23,13 +23,14 @@ interface VideoFullscreenProps {
  * deliberately not the YouTube/native fullscreen button — a cross-origin
  * iframe cannot host our overlay.
  *
- * When the browser exposes no Fullscreen API (notably iOS), the same layout is
- * fixed over the viewport as a fallback. No component sits inside a scrollable
- * fullscreen container anymore, which used to make entering fullscreen jump to
- * the end of the subtitle list.
+ * The wrapper is a `<dialog>` rather than a `<div>` because iOS Safari has no
+ * element-level Fullscreen API for anything but `<video>`. Opening the dialog
+ * modally puts the player in the browser's top layer, so it escapes transformed
+ * ancestors (the page entrance animation) and page chrome without reparenting
+ * the iframe — a portal would reload the video.
  */
 export function VideoFullscreen({ children, label }: VideoFullscreenProps) {
-  const frameRef = useRef<HTMLDivElement | null>(null)
+  const frameRef = useRef<HTMLDialogElement | null>(null)
   const [nativeActive, setNativeActive] = useState(false)
   const [pseudo, setPseudo] = useState(false)
   const [supported, setSupported] = useState(false)
@@ -39,7 +40,13 @@ export function VideoFullscreen({ children, label }: VideoFullscreenProps) {
     setSupported(true)
     function onChange(): void {
       const frame = frameRef.current
-      const entered = frame !== null && document.fullscreenElement === frame
+      const doc = document as Document & {
+        webkitFullscreenElement?: Element | null
+        webkitFullscreenEnabled?: boolean
+      }
+      const entered =
+        frame !== null &&
+        (document.fullscreenElement === frame || doc.webkitFullscreenElement === frame)
       setNativeActive(entered)
       if (entered) {
         // Never inherit the scroll offset that caused the page jump.
@@ -66,6 +73,33 @@ export function VideoFullscreen({ children, label }: VideoFullscreenProps) {
     }
   }, [active])
 
+  // Outside fullscreen the dialog stays open (non-modal), which behaves like
+  // the plain wrapper div it replaced. `showModal` then elevates the same DOM
+  // node into the top layer without reparenting the iframe. jsdom does not
+  // implement `showModal`, so the `open` attribute is the fallback there.
+  useEffect(() => {
+    const frame = frameRef.current
+    if (!frame) return
+    if (!pseudo) {
+      if (frame.open) {
+        if (typeof frame.close === 'function') frame.close()
+        else frame.removeAttribute('open')
+      }
+      frame.setAttribute('open', '')
+      return
+    }
+    if (frame.open) frame.removeAttribute('open')
+    if (typeof frame.showModal === 'function') {
+      try {
+        frame.showModal()
+        return
+      } catch {
+        /* fall through to the attribute */
+      }
+    }
+    frame.setAttribute('open', '')
+  }, [pseudo])
+
   useEffect(() => {
     if (!pseudo) return
     function onKey(event: KeyboardEvent): void {
@@ -76,10 +110,17 @@ export function VideoFullscreen({ children, label }: VideoFullscreenProps) {
   }, [pseudo])
 
   function toggle(): void {
-    const frame = frameRef.current
+    const frame = frameRef.current as (HTMLDialogElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void
+    }) | null
     if (!frame) return
-    if (document.fullscreenElement === frame) {
-      void document.exitFullscreen?.().catch(() => setNativeActive(false))
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element | null
+      webkitExitFullscreen?: () => Promise<void> | void
+    }
+    if (document.fullscreenElement === frame || doc.webkitFullscreenElement === frame) {
+      const exit = document.exitFullscreen?.bind(document) ?? doc.webkitExitFullscreen?.bind(doc)
+      void Promise.resolve(exit?.()).catch(() => setNativeActive(false))
       return
     }
     if (pseudo) {
@@ -88,27 +129,34 @@ export function VideoFullscreen({ children, label }: VideoFullscreenProps) {
     }
     if (typeof frame.requestFullscreen === 'function') {
       void frame.requestFullscreen().catch(() => {
-        // Permission denied (e.g. inside an iframe): keep the same layout by
-        // fixing it over the viewport instead of falling back to inline.
+        // Permission denied (e.g. inside an iframe, or iOS) keeps the same
+        // layout by opening the dialog over the viewport instead.
         setPseudo(true)
       })
+      return
+    }
+    if (typeof frame.webkitRequestFullscreen === 'function') {
+      void Promise.resolve(frame.webkitRequestFullscreen()).catch(() => setPseudo(true))
       return
     }
     setPseudo(true)
   }
 
   return (
-    <div
+    <dialog
       ref={frameRef}
-      aria-label={label}
+      aria-label={active ? label : undefined}
+      role={active ? 'dialog' : 'presentation'}
+      onClose={() => setPseudo(false)}
       className={[
-        active ? 'video-fullscreen relative flex flex-col bg-black' : 'relative',
-        pseudo ? 'video-pseudo-fullscreen fixed inset-0 z-[100] flex flex-col bg-black' : '',
+        'video-frame relative m-0 w-full max-w-none border-0 bg-transparent p-0',
+        active ? 'video-fullscreen flex flex-col bg-black' : '',
+        pseudo ? 'video-pseudo-fullscreen fixed inset-0 z-[200] flex flex-col bg-black' : '',
       ]
         .filter(Boolean)
         .join(' ')}
     >
       {children({ active, supported, toggle })}
-    </div>
+    </dialog>
   )
 }

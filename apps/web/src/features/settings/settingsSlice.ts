@@ -14,6 +14,7 @@ import {
   type LemmaForm,
   type MotionChoice,
   type PlayerSpeed,
+  type PlayerSeekSeconds,
   type PlayerSubtitleLayout,
   type PrefetchLookaheadMinutes,
   type PromptVersion,
@@ -156,6 +157,9 @@ const settingsSlice = createSlice({
     setFabLocked(state, action: PayloadAction<boolean>) {
       state.fabLocked = action.payload
     },
+    setShowDuplicates(state, action: PayloadAction<boolean>) {
+      state.showDuplicates = action.payload
+    },
     setShowQuickTheme(state, action: PayloadAction<boolean>) {
       state.showQuickTheme = action.payload
     },
@@ -164,6 +168,9 @@ const settingsSlice = createSlice({
     },
     setShowQuickSignOut(state, action: PayloadAction<boolean>) {
       state.showQuickSignOut = action.payload
+    },
+    setShowQuickAccounts(state, action: PayloadAction<boolean>) {
+      state.showQuickAccounts = action.payload
     },
     setAiBatchSize(state, action: PayloadAction<number>) {
       const size = Math.round(action.payload)
@@ -207,6 +214,9 @@ const settingsSlice = createSlice({
     },
     setPlayerSpeed(state, action: PayloadAction<PlayerSpeed>) {
       state.playerSpeed = action.payload
+    },
+    setPlayerSeekSeconds(state, action: PayloadAction<PlayerSeekSeconds>) {
+      state.playerSeekSeconds = action.payload
     },
     setPlayerQuality(state, action: PayloadAction<string>) {
       state.playerQuality = action.payload.trim().slice(0, 24) || 'auto'
@@ -290,9 +300,11 @@ export const {
   setLemmaForm,
   setFlexibleFields,
   setFabLocked,
+  setShowDuplicates,
   setShowQuickTheme,
   setShowQuickPersian,
   setShowQuickSignOut,
+  setShowQuickAccounts,
   setAiBatchSize,
   setTemperature,
   setThinkingLevel,
@@ -306,6 +318,7 @@ export const {
   setSubtitleFollow,
   setSubtitleTap,
   setPlayerSpeed,
+  setPlayerSeekSeconds,
   setPlayerQuality,
   setPlayerUseGlobalLayout,
   setPlayerSubtitleLayout,

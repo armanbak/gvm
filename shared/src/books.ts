@@ -94,6 +94,30 @@ function catalogBook(
  */
 export const FREE_BOOKS: readonly CatalogBook[] = [
   catalogBook(
+    7500,
+    'Heidis Lehr- und Wanderjahre',
+    'Johanna Spyri',
+    'B1',
+    'Heidi wächst bei ihrem Großvater in den Bergen auf. Klare Sätze, viel Alltag und Landschaft — ein guter erster Roman auf Deutsch.',
+    ['Roman', 'Jugend', 'einfach'],
+  ),
+  catalogBook(
+    20050,
+    'Märchen der Gebrüder Grimm',
+    'Jacob und Wilhelm Grimm',
+    'B1',
+    'Bekannte Märchen in kurzen Kapiteln. Die alte Sprache ist stellenweise ungewohnt, aber jede Geschichte steht für sich.',
+    ['Märchen', 'kurz', 'Kinder'],
+  ),
+  catalogBook(
+    24571,
+    'Der Struwwelpeter',
+    'Heinrich Hoffmann',
+    'A2',
+    'Kurze gereimte Geschichten mit Bildern. Wenig Text, klare Wiederholungen — gut zum ersten Lesen.',
+    ['Kinderbuch', 'Gedichte', 'kurz'],
+  ),
+  catalogBook(
     22367,
     'Die Verwandlung',
     'Franz Kafka',
@@ -230,6 +254,30 @@ export interface BookSearchHit {
   snippet: string
   offset: number
 }
+
+/**
+ * A result from an online catalogue search (Gutendex), before the book is
+ * added to the shelf. `level` is an estimate for an uncurated book.
+ */
+export interface BookCatalogHit {
+  gutenbergId: number
+  title: string
+  author: string
+  level: CefrLevel
+  /** True when the level is a rough guess rather than curated metadata. */
+  levelEstimated: boolean
+  description: string
+  coverUrl: string
+  tags: string[]
+}
+
+export const MAX_CATALOG_QUERY_CHARS = 120
+
+export const catalogSearchQuerySchema = z.object({
+  q: z.string().trim().max(MAX_CATALOG_QUERY_CHARS).optional().default(''),
+  level: z.enum(CEFR_LEVELS).optional(),
+})
+export type CatalogSearchQuery = z.infer<typeof catalogSearchQuerySchema>
 
 /** Rough word count used for catalogue cards and progress copy. */
 export function countWords(text: string): number {

@@ -97,10 +97,12 @@ aiRoutes.post('/', requireUser, async (c) => {
         targetLevel: input.targetLevel,
         grammar: input.grammar,
         provider: input.examProvider,
-        level: input.examLevel,
-        theme: input.examTheme,
+        level: input.readingLevel ?? input.examLevel,
+        theme: input.examTheme ?? input.readingTopic ?? input.writingTopic,
         module: input.examModule,
         questionCount: input.questionCount,
+        marking: input.marking,
+        markingColor: input.markingColor,
         hasImage: input.image !== undefined,
         lemmaForm: userSettings?.lemmaForm ?? 'input',
         flexibleFields: userSettings?.flexibleFields !== false,
@@ -130,11 +132,43 @@ aiRoutes.post('/', requireUser, async (c) => {
   // Review, grammar and Persian answers carry their own payload, not a word
   // list — same envelope shape, different payload key. `'words' in data`
   // narrows the GeminiResult union.
+  if (input.task === 'extract_words') {
+    // Photo extraction also returns `words`, so it is dispatched by task
+    // before the word-list check below.
+    return c.json(
+      { extraction: result.data, invalid: result.invalid, slot: result.slot },
+      200,
+      { 'Cache-Control': 'no-store' },
+    )
+  }
+  if (input.task === 'reading_text') {
+    // A reading passage also has `questions`, so it must be dispatched before
+    // the exam question pack below.
+    return c.json(
+      { reading: result.data, invalid: result.invalid, slot: result.slot },
+      200,
+      { 'Cache-Control': 'no-store' },
+    )
+  }
+  if (input.task === 'writing_prompt') {
+    return c.json(
+      { writing: result.data, invalid: result.invalid, slot: result.slot },
+      200,
+      { 'Cache-Control': 'no-store' },
+    )
+  }
   if (!('words' in result.data)) {
     if ('quiz' in result.data) {
       return c.json({ grammar: result.data, invalid: result.invalid, slot: result.slot }, 200, {
         'Cache-Control': 'no-store',
       })
+    }
+    if ('summary' in result.data) {
+      return c.json(
+        { comparison: result.data, invalid: result.invalid, slot: result.slot },
+        200,
+        { 'Cache-Control': 'no-store' },
+      )
     }
     if ('items' in result.data) {
       return c.json(
@@ -176,6 +210,13 @@ aiRoutes.post('/', requireUser, async (c) => {
         { 'Cache-Control': 'no-store' },
       )
     }
+    if ('summary' in result.data) {
+      return c.json(
+        { comparison: result.data, invalid: result.invalid, slot: result.slot },
+        200,
+        { 'Cache-Control': 'no-store' },
+      )
+    }
     return c.json({ review: result.data, invalid: result.invalid, slot: result.slot }, 200, {
       'Cache-Control': 'no-store',
     })
@@ -209,6 +250,7 @@ function instantPersianCacheKey(input: AiRequest): string | null {
 
 /** A cached answer is only useful when it actually contains Persian text. */
 function hasPersianAnswer(result: GeminiResult & { ok: true }): boolean {
+  if ('summary' in result.data) return false
   if ('items' in result.data) return result.data.items.some((item) => item.persian !== null)
   if ('persian' in result.data) return result.data.persian !== null
   return false

@@ -8,11 +8,13 @@ import { ExportDialog } from '../export/ExportDialog'
 import type { ExportFormat } from '../export/exportDownload'
 import { AiJsonPanel } from './AiJsonPanel'
 import { BackupPanel } from './BackupPanel'
+import { PhotoPanel } from './PhotoPanel'
 import { WordListPanel } from './WordListPanel'
 
 const TABS = [
   { value: 'ai', label: 'AI answer' },
   { value: 'list', label: 'Word list' },
+  { value: 'photo', label: 'Photo' },
   { value: 'backup', label: 'Backup file' },
 ] as const
 
@@ -124,8 +126,11 @@ export default function ImportPage() {
           <WordListPanel />
         </Tabs.Content>
 
-        <Tabs.Content value="backup" className="mt-4 focus:outline-none">
-          <p className="mb-3 text-base text-muted">
+        <Tabs.Content value="photo" className="mt-4 focus:outline-none">
+          <PhotoPanel />
+        </Tabs.Content>
+
+        <Tabs.Content value="backup" className="mt-4 focus:outline-none">          <p className="mb-3 text-base text-muted">
             Restore a file exported from Wortschatz. Merge shows you what is changing; replace
             starts from the file alone.
           </p>

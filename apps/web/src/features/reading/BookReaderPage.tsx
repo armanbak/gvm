@@ -6,6 +6,7 @@ import {
   CaretRight,
   Highlighter,
   ListBullets,
+  ListPlus,
   MagnifyingGlass,
   NotePencil,
   Sparkle,
@@ -23,6 +24,7 @@ import {
 } from '@wortschatz/shared'
 import { useAppSelector } from '../../app/hooks'
 import { Spinner } from '../../components/ui/Spinner'
+import { AiDialog } from '../ai/AiDialog'
 import { offsetWithin } from '../selection/highlights'
 import {
   useAddBookHighlightMutation,
@@ -42,6 +44,12 @@ import {
   segmentParagraph,
   type ReaderPrefs,
 } from './readingUtils'
+import {
+  addReaderQueue,
+  clearReaderQueue,
+  loadReaderQueue,
+  removeReaderQueue,
+} from './readerQueue'
 
 interface BookReaderPageProps {
   bookKey: string
@@ -150,6 +158,10 @@ export function BookReaderPage({ bookKey, chapterIndex, onNavigate, onBack }: Bo
   const [noteDraft, setNoteDraft] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
   const [scrollRatio, setScrollRatio] = useState(0)
+  const [queue, setQueue] = useState<string[]>(() => loadReaderQueue())
+  const [queueOpen, setQueueOpen] = useState(false)
+  const [aiSeed, setAiSeed] = useState<string | null>(null)
+  const [aiFromQueue, setAiFromQueue] = useState(false)
   const articleRef = useRef<HTMLElement>(null)
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const openedChapter = useRef<string | null>(null)
@@ -340,6 +352,15 @@ export function BookReaderPage({ bookKey, chapterIndex, onNavigate, onBack }: Bo
     }
   }
 
+  function queueSelection(): void {
+    if (!picked) return
+    setQueue(addReaderQueue(picked.text))
+    setNotice(`„${picked.text}“ ist in der Leseliste.`)
+    window.getSelection()?.removeAllRanges()
+    setPicked(null)
+    setToolbarPos(null)
+  }
+
   if (detail.isLoading) {
     return (
       <div className="flex justify-center py-16" role="status" aria-label="Buch wird geladen">
@@ -382,6 +403,20 @@ export function BookReaderPage({ bookKey, chapterIndex, onNavigate, onBack }: Bo
         <div className="flex items-center gap-1">
           <button
             type="button"
+            className="icon-btn relative h-9 w-9"
+            aria-label={`Leseliste (${queue.length})`}
+            aria-pressed={queueOpen}
+            onClick={() => setQueueOpen((open) => !open)}
+          >
+            <ListPlus size={18} />
+            {queue.length > 0 && (
+              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-strong px-1 text-[10px] font-bold text-white">
+                {queue.length > 9 ? '9+' : queue.length}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
             className="icon-btn h-9 w-9"
             aria-label="Inhaltsverzeichnis"
             aria-pressed={panel === 'toc'}
@@ -416,6 +451,65 @@ export function BookReaderPage({ bookKey, chapterIndex, onNavigate, onBack }: Bo
           style={{ width: `${percent}%` }}
         />
       </div>
+
+      {queueOpen && (
+        <div className="card space-y-2" aria-labelledby="reader-queue-heading">
+          <div className="flex items-center justify-between gap-2">
+            <h2 id="reader-queue-heading" className="text-lg font-bold">
+              Leseliste
+            </h2>
+            <span className="muted-label">{queue.length} gesammelt</span>
+          </div>
+          {queue.length === 0 ? (
+            <p className="text-base text-muted">
+              Markiere beim Lesen ein Wort oder einen Satz und tippe auf „Merken“. Die Sammlung
+              wartet hier, bis du sie in die Wortliste übernimmst.
+            </p>
+          ) : (
+            <>
+              <ul className="divide-y divide-border">
+                {queue.map((entry) => (
+                  <li key={entry} className="flex items-center gap-2 py-1.5">
+                    <span className="min-w-0 flex-1 break-words">{entry}</span>
+                    <button
+                      type="button"
+                      className="icon-btn h-8 w-8"
+                      aria-label={`${entry} entfernen`}
+                      onClick={() => setQueue(removeReaderQueue(entry))}
+                    >
+                      <X size={15} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => {
+                    setAiFromQueue(true)
+                    setAiSeed(queue.join('\n'))
+                  }}
+                >
+                  <Sparkle size={16} weight="bold" />
+                  Alle mit KI ausarbeiten
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => {
+                    clearReaderQueue()
+                    setQueue([])
+                  }}
+                >
+                  <Trash size={16} />
+                  Leeren
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
 
       {prefsOpen && (
         <div className="card grid gap-4 sm:grid-cols-2">
@@ -792,6 +886,28 @@ export function BookReaderPage({ bookKey, chapterIndex, onNavigate, onBack }: Bo
           >
             <Sparkle size={16} weight="bold" /> FA
           </button>
+          <button
+            type="button"
+            className="btn btn-outline px-3 text-sm"
+            onClick={queueSelection}
+            title="Zur Leseliste"
+          >
+            <ListPlus size={16} weight="bold" /> Merken
+          </button>
+          <button
+            type="button"
+            className="btn btn-outline px-3 text-sm"
+            onClick={() => {
+              setAiFromQueue(false)
+              setAiSeed(picked.text)
+              window.getSelection()?.removeAllRanges()
+              setPicked(null)
+              setToolbarPos(null)
+            }}
+            title="In die Wortliste"
+          >
+            <BookmarkSimple size={16} weight="bold" /> Wortliste
+          </button>
           {HIGHLIGHT_COLORS.map((color) => (
             <button
               key={color}
@@ -857,6 +973,21 @@ export function BookReaderPage({ bookKey, chapterIndex, onNavigate, onBack }: Bo
           )}
         </div>
       )}
+      <AiDialog
+        open={aiSeed !== null}
+        onOpenChange={(open) => {
+          if (!open) setAiSeed(null)
+        }}
+        mode="save"
+        initial={aiSeed ?? ''}
+        onSaved={() => {
+          if (!aiFromQueue) return
+          clearReaderQueue()
+          setQueue([])
+          setAiFromQueue(false)
+        }}
+        saveLabel="In die Wortliste speichern"
+      />
     </div>
   )
 }

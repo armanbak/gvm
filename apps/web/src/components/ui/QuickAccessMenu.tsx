@@ -10,10 +10,18 @@ import {
   Sun,
   Desktop,
   Translate,
+  UsersThree,
 } from '@phosphor-icons/react'
 import type { ThemeChoice } from '@wortschatz/shared'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
-import { apiSlice, useSignOutMutation } from '../../features/api/apiSlice'
+import {
+  apiSlice,
+  useGetSessionQuery,
+  useListUsersQuery,
+  useLoginAsMutation,
+  useSignOutMutation,
+} from '../../features/api/apiSlice'
+import { clearScope } from '../../features/scope/scopeSlice'
 import { setShowPersian, setTheme } from '../../features/settings/settingsSlice'
 import { ConfirmDialog } from './ConfirmDialog'
 
@@ -37,14 +45,36 @@ export function QuickAccessMenu() {
   const dispatch = useAppDispatch()
   const navigate = useNavigate()
   const settings = useAppSelector((state) => state.settings)
+  const { data: session } = useGetSessionQuery()
+  const { data: usersData } = useListUsersQuery()
+  const [loginAs, loginState] = useLoginAsMutation()
   const [signOut, signOutState] = useSignOutMutation()
   const [confirmSignOut, setConfirmSignOut] = useState(false)
+  const [switchError, setSwitchError] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
   const reduceMotion = useReducedMotion() ?? false
+
+  const currentId = session?.user?.id
+  const otherProfiles = (usersData?.users ?? []).filter((user) => user.id !== currentId)
+
+  /** Switching profiles drops every cached query and the other profile's scope. */
+  async function switchTo(id: string): Promise<void> {
+    setSwitchError(null)
+    try {
+      await loginAs(id).unwrap()
+      dispatch(clearScope())
+      dispatch(apiSlice.util.resetApiState())
+      navigate('/library')
+      setOpen(false)
+    } catch {
+      setSwitchError('Could not switch profiles. Try again.')
+    }
+  }
 
   const showTheme = settings.showQuickTheme
   const showPersian = settings.showQuickPersian
   const showSignOut = settings.showQuickSignOut
+  const showAccounts = settings.showQuickAccounts
   const showRest = showTheme || showPersian || showSignOut
 
   return (
@@ -85,6 +115,34 @@ export function QuickAccessMenu() {
                 <SlidersHorizontal size={16} weight="bold" />
                 Settings
               </Menu.Item>
+
+              {showAccounts && otherProfiles.length > 0 && (
+                <>
+                  <Menu.Separator className="my-1 h-px bg-border" />
+                  <Menu.Label className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-muted">
+                    Profile{session?.user?.name ? ` · ${session.user.name}` : ''}
+                  </Menu.Label>
+                  {otherProfiles.map((user) => (
+                    <Menu.Item
+                      key={user.id}
+                      className={ITEM}
+                      disabled={loginState.isLoading}
+                      onSelect={(event) => {
+                        event.preventDefault()
+                        void switchTo(user.id)
+                      }}
+                    >
+                      <UsersThree size={16} weight="bold" />
+                      Switch to {user.name}
+                    </Menu.Item>
+                  ))}
+                  {switchError && (
+                    <p role="alert" className="px-3 py-1 text-xs text-danger">
+                      {switchError}
+                    </p>
+                  )}
+                </>
+              )}
 
               {showRest && <Menu.Separator className="my-1 h-px bg-border" />}
 

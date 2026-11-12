@@ -55,7 +55,9 @@ export function LibraryFab({ hasWords, onAddAi, onSelect }: LibraryFabProps) {
   const locked = useAppSelector((state) => state.settings.fabLocked)
   const reduceMotion = useReducedMotion() ?? false
   const [open, setOpen] = useState(false)
-  const [spot, setSpot] = useState<FabSpot | null>(null)
+  // Read the saved spot during the first render. Starting at null and filling
+  // it in an effect made the button visibly jump on every remount.
+  const [spot, setSpot] = useState<FabSpot | null>(() => loadSpot())
   const containerRef = useRef<HTMLDivElement | null>(null)
   const dragRef = useRef<{ startX: number; startY: number; startBottom: number } | null>(null)
   // A pointer tap already toggles in onPointerUp; this flag stops the
@@ -64,10 +66,8 @@ export function LibraryFab({ hasWords, onAddAi, onSelect }: LibraryFabProps) {
   const tapHandledRef = useRef(false)
   const [dragging, setDragging] = useState(false)
 
-  // Stored spot loads once; a smaller window cannot strand the button
-  // off-screen, so clamp on resize too.
+  // A smaller window cannot strand the button off-screen, so clamp on resize.
   useEffect(() => {
-    setSpot(loadSpot())
     const onResize = () =>
       setSpot((prev) => (prev ? { ...prev, bottom: clampBottom(prev.bottom) } : prev))
     window.addEventListener('resize', onResize)

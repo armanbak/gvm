@@ -17,6 +17,7 @@ interface Stored {
   isImportant: boolean
   knownStatus: string
   sectionIds: string[]
+  categoryIds: string[]
 }
 
 const wordAt = async (path: string, cookie: string) =>
@@ -231,6 +232,55 @@ describe('word actions', () => {
     expect(result.deleted).toBe(1)
     expect((await wordAt(`/api/words/${shared.id}`, cookie)).word.sectionIds).toEqual([b1.id])
     expect((await get(`/api/words/${exclusive.id}`, cookie)).status).toBe(404)
+  })
+
+  it('smart-delete removes a directly filed word from its category', async () => {
+    const cookie = await signUp('DirektKategorie')
+    const category = await createCategory(cookie, 'Alltag')
+    const onlyHere = await createWord(cookie, sampleWord('der Löffel'), [], [category.id])
+
+    const result = await runAction(cookie, {
+      action: 'smartDelete',
+      wordIds: [onlyHere.id],
+      currentCategoryId: category.id,
+    })
+    expect(result.deleted).toBe(1)
+    expect((await get(`/api/words/${onlyHere.id}`, cookie)).status).toBe(404)
+  })
+
+  it('smart-delete keeps a directly filed word that another category holds', async () => {
+    const cookie = await signUp('DirektGeteilt')
+    const categoryA = await createCategory(cookie, 'Erste')
+    const categoryB = await createCategory(cookie, 'Zweite')
+    const word = await createWord(cookie, sampleWord('die Gabel'), [], [categoryA.id, categoryB.id])
+
+    const result = await runAction(cookie, {
+      action: 'smartDelete',
+      wordIds: [word.id],
+      currentCategoryId: categoryA.id,
+    })
+    expect(result.unlinked).toBe(1)
+    expect(result.deleted).toBe(0)
+    const stored = await wordAt(`/api/words/${word.id}`, cookie)
+    expect(stored.word.categoryIds).toEqual([categoryB.id])
+  })
+
+  it('moving a directly filed word out of a category drops the direct link', async () => {
+    const cookie = await signUp('DirektMover')
+    const categoryA = await createCategory(cookie, 'Erste')
+    const categoryB = await createCategory(cookie, 'Zweite')
+    const target = await createSection(cookie, categoryB.id, 'Ziel')
+    const word = await createWord(cookie, sampleWord('das Messer'), [], [categoryA.id])
+
+    await runAction(cookie, {
+      action: 'move',
+      wordIds: [word.id],
+      targetSectionId: target.id,
+      currentCategoryId: categoryA.id,
+    })
+    const stored = await wordAt(`/api/words/${word.id}`, cookie)
+    expect(stored.word.sectionIds).toEqual([target.id])
+    expect(stored.word.categoryIds).toEqual([])
   })
 
   it('refuses remove without a current section and move without a target', async () => {

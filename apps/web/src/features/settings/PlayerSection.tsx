@@ -1,5 +1,6 @@
 import type {
   CefrLevel,
+  PlayerSeekSeconds,
   PlayerSpeed,
   PrefetchLookaheadMinutes,
   QueueLimit,
@@ -10,6 +11,7 @@ import {
   CEFR_LEVELS,
   DEFAULT_PLAYER_SUBTITLE_LAYOUT,
   PREFETCH_LOOKAHEAD_OPTIONS,
+  PLAYER_SEEK_OPTIONS,
   PLAYER_SPEEDS,
 } from '@wortschatz/shared'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
@@ -21,6 +23,7 @@ import {
   setAutoFetchBatchSize,
   setPlayerAutoplayNext,
   setPlayerQuality,
+  setPlayerSeekSeconds,
   setPlayerSpeed,
   setPlayerSubtitleLayout,
   setPlayerUseGlobalLayout,
@@ -115,6 +118,17 @@ export function PlayerSection() {
             value={settings.playerQuality}
             options={QUALITY_OPTIONS}
             onChange={(value) => dispatch(setPlayerQuality(value))}
+          />
+          <SelectField
+            label="Rewind / forward step"
+            value={String(settings.playerSeekSeconds)}
+            options={PLAYER_SEEK_OPTIONS.map((seconds) => ({
+              value: String(seconds),
+              label: `${seconds} seconds`,
+            }))}
+            onChange={(value) =>
+              dispatch(setPlayerSeekSeconds(Number(value) as PlayerSeekSeconds))
+            }
           />
         </div>
         <p className="mt-2 text-xs text-muted">

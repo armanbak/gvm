@@ -51,6 +51,8 @@ export type WordTypeFilter = z.infer<typeof wordTypeFilterSchema>
 export const createWordSchema = z.object({
   word: wordSchema,
   sectionIds: z.array(idSchema).max(50).default([]),
+  /** Direct category filing, used when the Library is scoped to a category. */
+  categoryIds: z.array(idSchema).max(50).default([]),
 })
 
 /* ---------- list query (serialised as URL search params by the Library) ---------- */

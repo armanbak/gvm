@@ -131,6 +131,63 @@ export function writePersianCache(
   writePersianCacheMany(videoKey, [{ selection, sentence, result }])
 }
 
+/** One decoded row for the cache manager in the player settings. */
+export interface PersianCacheEntry {
+  selection: string
+  sentence: string
+  result: PersianResult
+  updatedAt: number
+}
+
+function splitKey(key: string): { selection: string; sentence: string } {
+  const at = key.indexOf('|||')
+  if (at < 0) return { selection: key, sentence: '' }
+  return { selection: key.slice(0, at), sentence: key.slice(at + 3) }
+}
+
+/** Newest first, so the list reads like a recent-lookups panel. */
+export function listPersianCache(videoKey: string | null | undefined): PersianCacheEntry[] {
+  if (!videoKey) return []
+  return [...load(videoKey).entries()]
+    .map(([key, entry]) => {
+      const { selection, sentence } = splitKey(key)
+      return {
+        selection,
+        sentence,
+        updatedAt: entry.updatedAt,
+        result: {
+          persian: entry.persian,
+          persianNote: entry.persianNote,
+          error: null,
+          source: entry.source,
+        },
+      }
+    })
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+}
+
+/** Drops one cached sense; the next tap on it asks the model again. */
+export function removePersianCache(
+  videoKey: string | null | undefined,
+  selection: string,
+  sentence: string,
+): boolean {
+  if (!videoKey) return false
+  const entries = load(videoKey)
+  const removed = entries.delete(persianCacheKey(selection, sentence))
+  if (removed) persist(videoKey, entries)
+  return removed
+}
+
+/** Forgets every generated meaning for one video, keeping other videos intact. */
+export function clearPersianCache(videoKey: string | null | undefined): void {
+  if (!videoKey) return
+  const entries = load(videoKey)
+  if (entries.size === 0) return
+  entries.clear()
+  persist(videoKey, entries)
+}
+
 /** Test hook: forget everything held in memory (localStorage is untouched). */
 export function clearPersianMemory(): void {
   memory.clear()

@@ -60,6 +60,11 @@ export async function commitImport(
   if (existingIds.some((id) => !owned.has(id))) throw notFound('That word no longer exists.')
 
   const itemSections = body.items.map((item) => sectionsOf(plan, item, target.sectionId))
+  // A category chosen without a concrete section is a direct category link,
+  // not a no-op. Existing file placements still resolve to their sections.
+  const itemCategories = body.items.map(() =>
+    target.categoryId && !target.sectionId ? [target.categoryId] : [],
+  )
   const nextOrder = await linkOrders(db, userId, [...new Set(itemSections.flat())])
   const replacing = body.items
     .filter(
@@ -117,9 +122,31 @@ export async function commitImport(
         nextOrder.set(sectionId, sortOrder + 1)
         statements.push(linkStatement(db, userId, item.existingId!, sectionId, sortOrder))
       }
+      for (const categoryId of itemCategories[index] ?? []) {
+        statements.push(
+          db
+            .insert(t.categoryWords)
+            .values({
+              categoryId,
+              wordId: item.existingId!,
+              userId,
+              sortOrder: 0,
+              createdAt: nowIso(),
+              updatedAt: nowIso(),
+            })
+            .onConflictDoNothing(),
+        )
+      }
       continue
     }
-    const pending = await createWordStatements(db, userId, word, sectionIds, nextOrder)
+    const pending = await createWordStatements(
+      db,
+      userId,
+      word,
+      sectionIds,
+      nextOrder,
+      itemCategories[index] ?? [],
+    )
     statements.push(...pending.statements)
     result.added += 1
   }

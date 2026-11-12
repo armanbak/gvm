@@ -816,10 +816,8 @@ describe('WatchPage', () => {
     expect(moveButton).toHaveAttribute('aria-pressed', 'false')
     fireEvent.click(moveButton)
     expect(moveButton).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: 'Drag subtitles' })).toHaveAttribute(
-      'data-visible',
-      'true',
-    )
+    expect(screen.getByRole('button', { name: 'Drag subtitles' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Resize subtitles' })).toBeInTheDocument()
 
     // In fullscreen the strip can be dismissed, leaving compact controls.
     fireEvent.click(within(liveBar).getByRole('button', { name: 'Hide player bar' }))

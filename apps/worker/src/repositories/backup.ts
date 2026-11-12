@@ -33,6 +33,7 @@ function stripIdentity(word: ExportWord): Word {
   const {
     id: _id,
     sectionIds: _sectionIds,
+    categoryIds: _categoryIds,
     createdAt: _createdAt,
     updatedAt: _updatedAt,
     ...rest
@@ -132,7 +133,10 @@ export async function importBackup(
     const sectionIds = incoming.sectionIds
       .map((id) => sectionMap.get(id))
       .filter((id): id is string => Boolean(id))
-    await createWord(db, userId, stripIdentity(incoming), sectionIds)
+    const categoryIds = (incoming.categoryIds ?? [])
+      .map((id) => categoryMap.get(id))
+      .filter((id): id is string => Boolean(id))
+    await createWord(db, userId, stripIdentity(incoming), sectionIds, categoryIds)
     if (mode === 'merge') seen.add(key)
     counts.words += 1
   }

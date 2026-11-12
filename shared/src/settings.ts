@@ -131,6 +131,10 @@ export type SubtitleTap = 'persian' | 'persian_only' | 'queue' | 'library_first'
 export const PLAYER_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const
 export type PlayerSpeed = (typeof PLAYER_SPEEDS)[number]
 
+/** How far the player's rewind / forward buttons jump, in seconds. */
+export const PLAYER_SEEK_OPTIONS = [5, 10, 15, 30] as const
+export type PlayerSeekSeconds = (typeof PLAYER_SEEK_OPTIONS)[number]
+
 /**
  * Default subtitle placement, as percentages of the player stage with
  * `x = 50, y = 50` at the centre. Shared so the settings form and the player
@@ -229,12 +233,16 @@ export interface Settings {
   verbsToInfinitive?: boolean
   /** Keep the library action button pinned to the bottom-right corner. */
   fabLocked: boolean
+  /** Show the duplicate finder action in the Library header. */
+  showDuplicates: boolean
   /** Show the theme switch inside the header quick-access menu. */
   showQuickTheme: boolean
   /** Show the Persian-text toggle inside the header quick-access menu. */
   showQuickPersian: boolean
   /** Show sign out inside the header quick-access menu. */
   showQuickSignOut: boolean
+  /** Show profile switching inside the header quick-access menu. */
+  showQuickAccounts: boolean
   /** Words per AI request (1-5). Fewer words per request means fewer cut-off answers. */
   aiBatchSize: number
   /** Sampling temperature for word generation (0-1). Lower is more exact. */
@@ -264,6 +272,8 @@ export interface Settings {
   subtitleTap: SubtitleTap
   /** Default playback speed for every video. */
   playerSpeed: PlayerSpeed
+  /** Seconds skipped by the player's rewind / forward buttons. */
+  playerSeekSeconds: PlayerSeekSeconds
   /** Preferred quality; `auto` lets the embed pick. */
   playerQuality: string
   /** Use one subtitle position everywhere instead of per-video overrides. */
@@ -321,9 +331,11 @@ export const DEFAULT_SETTINGS: Settings = {
   lemmaForm: 'input',
   flexibleFields: true,
   fabLocked: true,
+  showDuplicates: true,
   showQuickTheme: true,
   showQuickPersian: true,
   showQuickSignOut: true,
+  showQuickAccounts: true,
   aiBatchSize: 5,
   temperature: 0.2,
   thinkingLevel: 'medium',
@@ -337,6 +349,7 @@ export const DEFAULT_SETTINGS: Settings = {
   subtitleFollow: true,
   subtitleTap: 'queue',
   playerSpeed: 1,
+  playerSeekSeconds: 10,
   playerQuality: 'auto',
   playerUseGlobalLayout: true,
   playerSubtitleLayout: DEFAULT_PLAYER_SUBTITLE_LAYOUT,
@@ -410,6 +423,12 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
   )
   if (typeof raw.backgroundAnimated !== 'boolean') {
     merged.backgroundAnimated = DEFAULT_SETTINGS.backgroundAnimated
+  }
+  if (typeof raw.showDuplicates !== 'boolean') {
+    merged.showDuplicates = DEFAULT_SETTINGS.showDuplicates
+  }
+  if (typeof raw.showQuickAccounts !== 'boolean') {
+    merged.showQuickAccounts = DEFAULT_SETTINGS.showQuickAccounts
   }
   merged.customBackground = hexOrEmpty(raw.customBackground)
   merged.customSurface = hexOrEmpty(raw.customSurface)
@@ -497,6 +516,9 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
   }
   if (!(PLAYER_SPEEDS as readonly unknown[]).includes(raw.playerSpeed)) {
     merged.playerSpeed = DEFAULT_SETTINGS.playerSpeed
+  }
+  if (!(PLAYER_SEEK_OPTIONS as readonly unknown[]).includes(raw.playerSeekSeconds)) {
+    merged.playerSeekSeconds = DEFAULT_SETTINGS.playerSeekSeconds
   }
   merged.playerQuality =
     typeof raw.playerQuality === 'string' && raw.playerQuality.trim()

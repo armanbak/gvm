@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
+import { Copy } from '@phosphor-icons/react'
 import { activeFilterCount } from '@wortschatz/shared'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { useListCategoriesQuery, useListSectionsQuery } from '../api/apiSlice'
 import { clearScope, setScope } from '../scope/scopeSlice'
 import { AiDialog } from '../ai/AiDialog'
+import { DuplicateDialog } from './DuplicateDialog'
 import { FilterBar } from './FilterBar'
 import { LibraryFab } from './LibraryFab'
 import { FilterSheet } from './FilterSheet'
@@ -18,9 +20,14 @@ import { useWordPages } from './useWordPages'
 
 /** Home screen: scope rail, filters, the word list and the bulk action bar. */
 export default function LibraryPage() {
-  const { scopeType, scopeId } = useParams()
+  const location = useLocation()
+  // The whole Library lives on one wildcard route so changing scope never
+  // remounts the page. `/library/<type>/<id>` is parsed here instead.
+  const [, , scopeType, rawScopeId] = location.pathname.split('/')
+  const scopeId = rawScopeId ? decodeURIComponent(rawScopeId) : undefined
   const dispatch = useAppDispatch()
   const showPersian = useAppSelector((state) => state.settings.showPersian)
+  const showDuplicates = useAppSelector((state) => state.settings.showDuplicates)
   const { data: categoryData } = useListCategoriesQuery()
   const { data: sectionData } = useListSectionsQuery()
   const categories = categoryData?.categories ?? []
@@ -53,6 +60,7 @@ export default function LibraryPage() {
 
   const [filterSheetOpen, setFilterSheetOpen] = useState(false)
   const [aiOpen, setAiOpen] = useState(false)
+  const [duplicatesOpen, setDuplicatesOpen] = useState(false)
   const [selectMode, setSelectMode] = useState(false)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [status, setStatus] = useState<string | null>(null)
@@ -181,7 +189,30 @@ export default function LibraryPage() {
       <PageHeader
         title={title}
         description={description}
+        actions={
+          showDuplicates ? (
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={() => setDuplicatesOpen(true)}
+            >
+              <Copy size={17} />
+              Duplicates
+            </button>
+          ) : undefined
+        }
       />
+
+      {duplicatesOpen && (
+        <DuplicateDialog
+          open
+          onOpenChange={setDuplicatesOpen}
+          onChanged={() => {
+            pages.reset()
+            setSelected(new Set())
+          }}
+        />
+      )}
 
       <ScopeRail
         categories={categories}
@@ -208,6 +239,8 @@ export default function LibraryPage() {
         mode="save"
         sectionIds={inSection ? [inSection] : []}
         sectionName={section?.name}
+        categoryIds={inCategory ? [inCategory] : []}
+        categoryName={category?.name}
         onSaved={() => {
           pages.reset()
           setSelected(new Set())

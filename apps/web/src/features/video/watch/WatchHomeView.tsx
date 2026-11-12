@@ -90,8 +90,8 @@ export function WatchHomeView({
   ).slice(0, 5)
 
   return (
-    <div className="mt-4 space-y-8">
-      <section className="relative overflow-hidden rounded-[28px] border border-border bg-surface p-5 shadow-sm sm:p-8">
+    <div className="mt-4 space-y-6">
+      <section className="relative overflow-hidden rounded-[28px] border border-border bg-surface p-5 shadow-sm sm:p-7">
         {featuredVideo?.thumbnailUrl && (
           <img
             src={featuredVideo.thumbnailUrl}
@@ -101,22 +101,19 @@ export function WatchHomeView({
           />
         )}
         <span className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-accent-soft blur-2xl" />
-        <span className="pointer-events-none absolute -bottom-24 right-24 h-56 w-56 rounded-full bg-die-soft blur-3xl" />
-        <span className="pointer-events-none absolute -bottom-28 left-1/3 h-52 w-52 rounded-full bg-warning-soft blur-3xl" />
-        <div className="relative grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-center">
+        <div className="relative grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-center">
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-3 py-1 text-xs font-bold uppercase tracking-[0.12em] text-accent-strong">
               <Sparkle size={14} weight="fill" />
               Dein YouTube auf Deutsch
             </span>
-            <h2 className="mt-3 max-w-2xl text-[30px] font-bold leading-[1.12] tracking-tight sm:text-[38px]">
+            <h2 className="mt-3 max-w-2xl text-[28px] font-bold leading-[1.12] tracking-tight sm:text-[34px]">
               Watch, understand, and keep the words.
             </h2>
             <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-muted">
-              Browse public German channels and playlists without an account. Tap any subtitle line
-              to learn a word, resume where you stopped, and build your own video library.
+              German videos with captions: tap a word to learn it, and pick up where you stopped.
             </p>
-            <div className="mt-5 flex flex-wrap gap-2">
+            <div className="mt-4 flex flex-wrap gap-2">
               <button type="button" className="btn btn-primary" onClick={() => onOpenSearch()}>
                 <Compass size={18} weight="bold" />
                 Search YouTube
@@ -133,33 +130,9 @@ export function WatchHomeView({
                 </button>
               )}
             </div>
-            <div className="mt-4 flex flex-wrap gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-surface/70 px-2.5 py-1 text-xs font-semibold text-muted backdrop-blur-sm">
-                <Users size={13} weight="bold" />
-                {followingCount} followed
-              </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-surface/70 px-2.5 py-1 text-xs font-semibold text-muted backdrop-blur-sm">
-                <YoutubeLogo size={13} weight="fill" />
-                {feed.length} new uploads
-              </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-surface/70 px-2.5 py-1 text-xs font-semibold text-muted backdrop-blur-sm">
-                <Sparkle size={13} weight="fill" />
-                {starterTotal} starting points
-              </span>
-            </div>
-            {discover.length > 0 && (
-              <div className="mt-4 flex flex-wrap gap-1.5">
-                {discover.map((shelf) => (
-                  <a
-                    key={shelf.category.id}
-                    href={`#discover-${shelf.category.id}`}
-                    className="rounded-full border border-border/80 bg-surface/70 px-2.5 py-1 text-xs font-semibold text-muted backdrop-blur-sm transition-colors hover:border-accent/40 hover:text-text"
-                  >
-                    {shelf.category.label}
-                  </a>
-                ))}
-              </div>
-            )}
+            <p className="mt-3 text-xs font-semibold text-muted">
+              {followingCount} followed · {feed.length} new uploads · {starterTotal} starting points
+            </p>
           </div>
 
           <div>
@@ -254,7 +227,6 @@ export function WatchHomeView({
         <section aria-label="Your channels">
           <SectionHeader
             title="Your channels"
-            description="The creators you follow, one tap away."
             action={
               <button
                 type="button"
@@ -309,7 +281,6 @@ export function WatchHomeView({
         <section aria-label="Continue watching">
           <SectionHeader
             title="Continue watching"
-            description="Server-synced resume points across this and your other devices."
             action={
               <button
                 type="button"
@@ -343,7 +314,6 @@ export function WatchHomeView({
         <section aria-label="Latest from your channels">
           <SectionHeader
             title="Latest from your channels"
-            description="Fresh uploads from the channels you follow, newest first."
             action={
               <div className="flex items-center gap-2">
                 <span className="hidden items-center gap-1 text-xs font-semibold text-muted sm:inline-flex">
@@ -423,27 +393,6 @@ export function WatchHomeView({
           </div>
         </section>
       ))}
-
-      {!loading && discover.length > 0 && (
-        <section className="flex flex-col items-start justify-between gap-4 rounded-3xl border border-border bg-gradient-to-br from-surface via-surface to-accent-soft/40 p-5 shadow-sm sm:flex-row sm:items-center sm:p-6">
-          <div>
-            <h2 className="text-lg font-bold tracking-tight">Looking for something specific?</h2>
-            <p className="mt-1 text-sm text-muted">
-              Search every public video, channel and playlist, or tune the channels in your feed.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className="btn btn-primary" onClick={() => onOpenSearch()}>
-              <Compass size={17} weight="bold" />
-              Search YouTube
-            </button>
-            <button type="button" className="btn btn-outline" onClick={onOpenChannels}>
-              <Users size={17} weight="bold" />
-              Manage channels
-            </button>
-          </div>
-        </section>
-      )}
 
       {!loading && discover.length === 0 && followingCount > 0 && (
         <WatchEmpty icon={<Sparkle size={28} weight="duotone" />} title="Starter pack complete">

@@ -69,6 +69,44 @@ describe('POST /api/ai', () => {
     expect(body.issues?.[0]?.path).toBe('text')
   })
 
+  it('requires at least two words to compare', async () => {
+    const cookie = await signUp('ai-compare-validation')
+    const response = await post(
+      '/api/ai',
+      { task: 'compare_words', words: ['gehen'] },
+      { cookie, headers: aiHeaders('10.0.0.61') },
+    )
+    expect(response.status).toBe(400)
+    const body = await json<{ issues?: { path: string; message: string }[] }>(response)
+    expect(body.issues?.[0]?.path).toBe('words')
+  })
+
+  it('requires a photo for word extraction', async () => {
+    const cookie = await signUp('ai-extract-validation')
+    const response = await post(
+      '/api/ai',
+      { task: 'extract_words', marking: 'all' },
+      { cookie, headers: aiHeaders('10.0.0.62') },
+    )
+    expect(response.status).toBe(400)
+    const body = await json<{ issues?: { path: string; message: string }[] }>(response)
+    expect(body.issues?.[0]?.path).toBe('image')
+  })
+
+  it('accepts a reading level that no exam offers', async () => {
+    const cookie = await signUp('ai-reading-level')
+    for (const readingLevel of ['A1', 'C2']) {
+      const response = await post(
+        '/api/ai',
+        { task: 'reading_text', readingLevel },
+        { cookie, headers: aiHeaders(`10.0.1.${readingLevel === 'A1' ? 1 : 2}`) },
+      )
+      // Validation passed; the test runtime has no Gemini key, so the route
+      // stops at the "no keys configured" error instead of a 400.
+      expect(response.status).toBe(502)
+    }
+  })
+
   it('rejects an oversized review body before parsing it', async () => {
     const cookie = await signUp('ai-too-large')
     const response = await post(
