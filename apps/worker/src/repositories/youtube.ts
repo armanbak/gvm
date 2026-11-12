@@ -223,7 +223,17 @@ export async function clearHistory(db: Db, userId: string): Promise<void> {
 
 /* ------------------------------------------------------------ shared cache */
 
-export async function getCachedJson<T>(db: Db, key: string, ttlMs: number): Promise<T | null> {
+export interface CachedJson<T> {
+  value: T
+  ageMs: number
+}
+
+/**
+ * Cached JSON regardless of age, with the age attached. Feed routes use this
+ * for stale-while-revalidate: an expired entry still paints instantly while a
+ * background refresh replaces it.
+ */
+export async function readCachedJson<T>(db: Db, key: string): Promise<CachedJson<T> | null> {
   const rows = await db
     .select()
     .from(t.youtubeCache)
@@ -231,12 +241,21 @@ export async function getCachedJson<T>(db: Db, key: string, ttlMs: number): Prom
     .limit(1)
   const row = rows[0]
   if (!row) return null
-  if (Date.now() - Date.parse(row.fetchedAt) > ttlMs) return null
+  const fetchedAt = Date.parse(row.fetchedAt)
   try {
-    return JSON.parse(row.payloadJson) as T
+    return {
+      value: JSON.parse(row.payloadJson) as T,
+      ageMs: Number.isFinite(fetchedAt) ? Date.now() - fetchedAt : Number.POSITIVE_INFINITY,
+    }
   } catch {
     return null
   }
+}
+
+export async function getCachedJson<T>(db: Db, key: string, ttlMs: number): Promise<T | null> {
+  const cached = await readCachedJson<T>(db, key)
+  if (!cached || cached.ageMs > ttlMs) return null
+  return cached.value
 }
 
 export async function setCachedJson(db: Db, key: string, payload: unknown): Promise<void> {

@@ -180,12 +180,10 @@ export interface YoutubeHome {
 }
 
 /**
- * Query for the home feed. With `latestPerChannel`, the worker returns only
- * the newest upload from each followed channel — or from `channelIds` when
- * the reader has picked a subset. An empty `channelIds` means every channel.
+ * Query for the home feed. The worker returns only the newest upload from
+ * each selected channel; an empty `channelIds` means every followed channel.
  */
 export interface YoutubeHomeQuery {
-  latestPerChannel?: boolean
   channelIds?: string[]
 }
 

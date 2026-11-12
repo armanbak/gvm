@@ -91,8 +91,8 @@ import {
   setShowRelatedVideos,
   setShowStarterSuggestions,
   setWatchFeedChannelIds,
-  setWatchFeedLatest,
 } from '../settings/settingsSlice'
+import { readWatchHomeCache, writeWatchHomeCache } from './watch/homeCache'
 import { WatchSearchBar } from './watch/WatchSearchBar'
 import { YouTubePlayer } from './YouTubePlayer'
 
@@ -285,7 +285,6 @@ export default function WatchPage() {
   const playerAutoplayNext = useAppSelector((state) => state.settings.playerAutoplayNext)
   const showRelatedVideos = useAppSelector((state) => state.settings.showRelatedVideos)
   const showStarterSuggestions = useAppSelector((state) => state.settings.showStarterSuggestions)
-  const watchFeedLatest = useAppSelector((state) => state.settings.watchFeedLatest)
   const watchFeedChannelIds = useAppSelector((state) => state.settings.watchFeedChannelIds)
   const queue = useAppSelector((state) => state.videoQueue)
 
@@ -392,9 +391,33 @@ export default function WatchPage() {
   const captionsQuery = useGetCaptionsQuery(youtubeId ?? '', { skip: !youtubeId })
   const relatedQuery = useGetRelatedVideosQuery(youtubeId ?? '', { skip: !youtubeId })
   const homeQuery = useGetYoutubeHomeQuery(
-    watchFeedLatest ? { latestPerChannel: true, channelIds: watchFeedChannelIds } : undefined,
+    { channelIds: watchFeedChannelIds },
     { skip: view !== 'home' },
   )
+  // Paint the last home payload immediately, then let the live request replace
+  // it. This hides the worker's per-channel RSS fan-out on a fresh reload.
+  const cachedHome = useMemo(() => readWatchHomeCache(watchFeedChannelIds), [watchFeedChannelIds])
+  useEffect(() => {
+    if (homeQuery.data) writeWatchHomeCache(homeQuery.data, watchFeedChannelIds)
+  }, [homeQuery.data, watchFeedChannelIds])
+  // The worker paints cached feeds at once and warms cold ones in the
+  // background. A first visit starts empty, so look again after the warm-up
+  // window instead of making the reader press Refresh.
+  const feedWarmRetries = useRef(0)
+  useEffect(() => {
+    const data = homeQuery.data
+    if (view !== 'home' || !data || homeQuery.isFetching || homeQuery.isError) return
+    if (data.feed.length > 0 || data.followed.length === 0) {
+      feedWarmRetries.current = 0
+      return
+    }
+    if (feedWarmRetries.current >= 2) return
+    const timer = window.setTimeout(() => {
+      feedWarmRetries.current += 1
+      void homeQuery.refetch()
+    }, 2_500)
+    return () => window.clearTimeout(timer)
+  }, [view, homeQuery.data, homeQuery.isFetching, homeQuery.isError, homeQuery.refetch])
   const channelsQuery = useListFollowedChannelsQuery()
   const {
     data: savedPlaylists,
@@ -432,11 +455,6 @@ export default function WatchPage() {
     },
     [dispatch, ignoredChannelIds],
   )
-  const followingStarter =
-    homeQuery.data !== undefined &&
-    homeQuery.data.starterTotal > 0 &&
-    homeQuery.data.discover.length === 0
-
   const meta = captionsQuery.data?.meta ?? null
   const displayTitle =
     source.kind === 'upload'
@@ -1202,14 +1220,7 @@ export default function WatchPage() {
 
   return (
     <>
-      <PageHeader
-        title="Watch"
-        description={
-          view === 'home'
-            ? 'Public YouTube, private learning. Browse German channels and turn any subtitle into vocabulary.'
-            : undefined
-        }
-      />
+      <PageHeader title="Watch" />
 
       <section className="rounded-2xl border border-border bg-surface p-2 shadow-sm">
         <WatchSearchBar value={searchInput} onChange={setSearchInput} onSubmit={openSearch} />
@@ -1269,18 +1280,13 @@ export default function WatchPage() {
       <Suspense fallback={<WatchViewFallback />}>
         {view === 'home' && (
           <WatchHomeView
-            home={homeQuery.data}
+            home={homeQuery.data ?? cachedHome ?? undefined}
             channels={channelsQuery.data?.channels ?? []}
-            loading={homeQuery.isLoading}
+            loading={homeQuery.isLoading && !cachedHome}
             error={homeQuery.isError}
-            followedIds={followedIds}
-            ignoredIds={ignoredIds}
-            followingStarter={followingStarter}
             followingStarterBusy={followStarterState.isLoading}
             refreshing={homeQuery.isFetching}
-            latestOnly={watchFeedLatest}
             selectedChannelIds={watchFeedChannelIds}
-            onSetLatestOnly={(latestOnly) => dispatch(setWatchFeedLatest(latestOnly))}
             onSelectChannelIds={(ids) => dispatch(setWatchFeedChannelIds(ids))}
             onPlay={playYoutube}
             onOpenChannel={openChannel}
@@ -1290,7 +1296,6 @@ export default function WatchPage() {
             onFollowStarter={followStarterPack}
             onRefresh={() => void homeQuery.refetch()}
             onRemoveHistory={removeHistory}
-            onIgnoreChannel={handleIgnoreChannel}
           />
         )}
 
@@ -1323,7 +1328,6 @@ export default function WatchPage() {
             showStarterSuggestions={showStarterSuggestions}
             onOpenChannel={openChannel}
             onFollowStarter={followStarterPack}
-            onDiscover={() => setWatchView('home')}
             onIgnoreChannel={handleIgnoreChannel}
             onRestoreChannel={handleRestoreChannel}
             onHideStarterSuggestions={() => dispatch(setShowStarterSuggestions(false))}

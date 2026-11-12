@@ -30,6 +30,11 @@ const WEB_CLIENT = { clientName: 'WEB', clientVersion: '2.20251020.01.00' }
 const WEB_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36'
 const TIMEOUT_MS = 15_000
+/**
+ * RSS feeds feed the home shelf and are fetched one per channel in parallel.
+ * A slow feed must not hold the whole home page for the general timeout.
+ */
+const RSS_TIMEOUT_MS = 5_000
 
 /** Stable public tab params (verified November 2025). */
 const CHANNEL_TAB_PARAMS = {
@@ -778,7 +783,7 @@ export async function fetchChannelRss(
   fetchImpl: typeof fetch = fetch,
 ): Promise<YoutubeVideoSummary[]> {
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
+  const timer = setTimeout(() => controller.abort(), RSS_TIMEOUT_MS)
   try {
     const response = await fetchImpl(
       `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(fallback.channelId)}`,

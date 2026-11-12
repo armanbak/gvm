@@ -22,7 +22,6 @@ interface WatchChannelsViewProps {
   showStarterSuggestions: boolean
   onOpenChannel: (channelId: string) => void
   onFollowStarter: () => void
-  onDiscover: () => void
   onIgnoreChannel: (channelId: string) => void
   onRestoreChannel: (channelId: string) => void
   /** Removes the whole suggestion shelf, including hidden-channel restore. */
@@ -40,7 +39,6 @@ export function WatchChannelsView({
   showStarterSuggestions,
   onOpenChannel,
   onFollowStarter,
-  onDiscover,
   onIgnoreChannel,
   onRestoreChannel,
   onHideStarterSuggestions,
@@ -81,6 +79,13 @@ export function WatchChannelsView({
     }
   }
 
+  /** The curated suggestions live on this page, below the add form. */
+  function showSuggestions(): void {
+    document
+      .getElementById('suggested-channels')
+      ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
   async function confirmFollow(): Promise<void> {
     if (!resolved) return
     setStatus(null)
@@ -114,10 +119,16 @@ export function WatchChannelsView({
               : `${channels.length} channel${channels.length === 1 ? '' : 's'} · anonymous, no Google sign-in`}
           </p>
         </div>
-        <button type="button" className="btn btn-outline min-h-9 px-3 text-sm" onClick={onDiscover}>
-          <Compass size={16} weight="bold" />
-          Discover channels
-        </button>
+        {suggested.length > 0 && (
+          <button
+            type="button"
+            className="btn btn-outline min-h-9 px-3 text-sm"
+            onClick={showSuggestions}
+          >
+            <Compass size={16} weight="bold" />
+            Suggested channels
+          </button>
+        )}
       </div>
 
       <section className="rounded-2xl border border-border bg-surface p-4 shadow-sm sm:p-5">
@@ -239,7 +250,11 @@ export function WatchChannelsView({
       </section>
 
       {!loading && suggested.length > 0 && (
-        <section aria-label="Suggested channels" className="space-y-3">
+        <section
+          id="suggested-channels"
+          aria-label="Suggested channels"
+          className="scroll-mt-24 space-y-3"
+        >
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div>
               <h3 className="text-lg font-bold tracking-tight">Suggested for you</h3>
@@ -324,7 +339,7 @@ export function WatchChannelsView({
           <div>
             <h3 className="text-lg font-bold tracking-tight">Hidden recommendations</h3>
             <p className="mt-0.5 text-sm text-muted">
-              These channels no longer appear in Discover, suggestions or related videos.
+              These channels no longer appear in suggestions or related videos.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -364,14 +379,16 @@ export function WatchChannelsView({
 
       {!loading && !error && channels.length === 0 && (
         <WatchEmpty icon={<Users size={28} weight="duotone" />} title="No channels followed yet">
-          Follow public German channels from Discover or search. Their uploads will land in your
-          home feed, and you can unfollow at any time.
-          <div className="mt-4 flex justify-center">
-            <button type="button" className="btn btn-primary" onClick={onDiscover}>
-              <Compass size={18} weight="bold" />
-              Open Discover
-            </button>
-          </div>
+          Follow public German channels from the suggestions below or search. Their uploads will
+          land in your home feed, and you can unfollow at any time.
+          {suggested.length > 0 && (
+            <div className="mt-4 flex justify-center">
+              <button type="button" className="btn btn-primary" onClick={showSuggestions}>
+                <Compass size={18} weight="bold" />
+                See suggested channels
+              </button>
+            </div>
+          )}
         </WatchEmpty>
       )}
 

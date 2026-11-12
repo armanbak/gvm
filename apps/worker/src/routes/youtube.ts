@@ -1,4 +1,4 @@
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import {
   STARTER_CHANNELS,
   YOUTUBE_CATEGORIES,
@@ -35,6 +35,7 @@ import {
   isFollowing,
   listFollowedChannels,
   listHistory,
+  readCachedJson,
   setCachedJson,
   unfollowChannel,
   upsertHistory,
@@ -43,10 +44,31 @@ import type { AppEnv } from '../types'
 
 const CHANNEL_ID = /^UC[A-Za-z0-9_-]{20,30}$/
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/
-const FEED_TTL_MS = 10 * 60 * 1000
+const FEED_TTL_MS = 15 * 60 * 1000
+/** Beyond this age a stale channel feed is refreshed in the background. */
+const FEED_STALE_MS = 24 * 60 * 60 * 1000
+/**
+ * A cold channel feed (never fetched, or older than a day) gets a short head
+ * start before the response; whatever is still fetching keeps warming after it.
+ * The home page therefore never waits on YouTube for more than this.
+ */
+const FEED_WAIT_MS = 2_000
 const CHANNEL_TTL_MS = 30 * 60 * 1000
 const RELATED_TTL_MS = 3 * 60 * 60 * 1000
 const NO_STORE = { 'Cache-Control': 'no-store' }
+
+/**
+ * Let refresh work finish after the response. Workerd supplies an
+ * ExecutionContext; the unit-test app does not, so fall back to the promise
+ * itself (its errors are already handled by the caller).
+ */
+function inBackground(c: Context<AppEnv>, work: Promise<unknown>): void {
+  try {
+    c.executionCtx.waitUntil(work)
+  } catch {
+    void work
+  }
+}
 
 function upstreamError(): HttpError {
   return new HttpError(
@@ -104,9 +126,8 @@ youtubeRoutes.get('/home', requireUser, async (c) => {
     listHistory(db, userId, 20),
     listFollowedChannels(db, userId),
   ])
-  const latestPerChannel = c.req.query('latest') === '1'
-  // The reader can pick a subset of followed channels for the one-per-channel
-  // feed. Unknown ids are ignored, and an empty list means every channel.
+  // The reader can pick a subset of followed channels for the home feed.
+  // Unknown ids are ignored, and an empty list means every channel.
   const requestedIds = new Set(
     (c.req.query('channels') ?? '')
       .split(',')
@@ -114,50 +135,55 @@ youtubeRoutes.get('/home', requireUser, async (c) => {
       .filter((id) => CHANNEL_ID.test(id)),
   )
   const feedChannels =
-    latestPerChannel && requestedIds.size > 0
+    requestedIds.size > 0
       ? followed.filter((channel) => requestedIds.has(channel.channelId))
       : followed
   const feedPages = await Promise.all(
-    // One RSS request per channel. Latest mode fetches the selection first, so
-    // a channel picked from a long follow list is never cut off by the cap.
-    feedChannels.slice(0, latestPerChannel ? 24 : 16).map(async (channel) => {
+    // One RSS request per selected channel, so a channel picked from a long
+    // follow list is never cut off by the cap.
+    feedChannels.slice(0, 24).map(async (channel) => {
       const key = `rss:${channel.channelId}`
-      const cached = await getCachedJson<YoutubeVideoSummary[]>(db, key, FEED_TTL_MS)
-      if (cached) return cached
-      try {
-        const videos = await fetchChannelRss({
-          channelId: channel.channelId,
-          title: channel.title,
-          avatarUrl: channel.avatarUrl,
-        })
-        await setCachedJson(db, key, videos)
-        return videos
-      } catch {
-        return []
+      const cached = await readCachedJson<YoutubeVideoSummary[]>(db, key)
+      if (cached && cached.ageMs <= FEED_TTL_MS) return cached.value
+      // Past the TTL the cached feed still paints instantly; refresh it after
+      // the response so home never waits on YouTube for an already-seen channel.
+      const refresh = (async (): Promise<YoutubeVideoSummary[] | null> => {
+        try {
+          const videos = await fetchChannelRss({
+            channelId: channel.channelId,
+            title: channel.title,
+            avatarUrl: channel.avatarUrl,
+          })
+          await setCachedJson(db, key, videos)
+          return videos
+        } catch {
+          /* keep the stale copy instead of blanking the shelf */
+          return null
+        }
+      })()
+      if (cached && cached.ageMs <= FEED_STALE_MS) {
+        inBackground(c, refresh)
+        return cached.value
       }
+      // No usable cache (or it is a day old): give YouTube a moment, then let
+      // the refresh finish in the background and paint the next visit from it.
+      const fresh = await Promise.race([
+        refresh,
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), FEED_WAIT_MS)),
+      ])
+      if (fresh) return fresh
+      inBackground(c, refresh)
+      return cached?.value ?? []
     }),
   )
   const byNewest = (a: YoutubeVideoSummary, b: YoutubeVideoSummary) =>
     (b.publishedAt ?? '').localeCompare(a.publishedAt ?? '')
-  // Latest mode keeps exactly one video per channel: the RSS page is already
-  // newest-first, so its first entry is the latest upload.
-  const feed = latestPerChannel
-    ? feedPages
-        .map((videos) => videos[0])
-        .filter((video): video is YoutubeVideoSummary => Boolean(video))
-        .sort(byNewest)
-    : (() => {
-        const seen = new Set<string>()
-        return feedPages
-          .flat()
-          .sort(byNewest)
-          .filter((video) => {
-            if (seen.has(video.videoId)) return false
-            seen.add(video.videoId)
-            return true
-          })
-          .slice(0, 24)
-      })()
+  // One video per channel: the RSS page is already newest-first, so its first
+  // entry is the latest upload.
+  const feed = feedPages
+    .map((videos) => videos[0])
+    .filter((video): video is YoutubeVideoSummary => Boolean(video))
+    .sort(byNewest)
   const followingIds = new Set(followed.map((channel) => channel.channelId))
   const discover = YOUTUBE_CATEGORIES.map((category) => ({
     category,

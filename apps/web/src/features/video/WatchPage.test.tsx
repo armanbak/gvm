@@ -242,8 +242,13 @@ describe('WatchPage', () => {
 
     expect(screen.getByRole('heading', { name: 'Watch' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
+    // The home page goes straight to the feed: no hero explanation card.
     expect(
-      await screen.findByRole('heading', { name: 'Watch, understand, and keep the words.' }),
+      screen.queryByRole('heading', { name: 'Watch, understand, and keep the words.' }),
+    ).toBeNull()
+    // The home view is a lazy chunk; allow for it to arrive under test load.
+    expect(
+      await screen.findByRole('heading', { name: 'Your home feed is waiting' }, { timeout: 5000 }),
     ).toBeInTheDocument()
     expect(screen.queryByText('Open a video')).toBeNull()
 
@@ -253,7 +258,7 @@ describe('WatchPage', () => {
     expect(screen.queryByText('No video yet')).toBeNull()
   })
 
-  it('shows the curated starter pack without auto-following it', async () => {
+  it('offers the starter pack without auto-following it', async () => {
     let followCalls = 0
     fetchMock.mockImplementation((input) => {
       const url = requestUrl(input)
@@ -266,8 +271,13 @@ describe('WatchPage', () => {
     })
     renderPage()
 
-    expect(await screen.findByRole('heading', { name: 'Science' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: `Follow ${KURZGESAGT.title}` })).toBeInTheDocument()
+    // The home feed is reserved for selected channels: curated shelves live on
+    // the Channels page, so a fresh account only sees the invitation.
+    expect(
+      await screen.findByRole('heading', { name: 'Your home feed is waiting' }, { timeout: 5000 }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Science' })).toBeNull()
+    expect(screen.getByText(`${STARTER_CHANNELS.length} starting points`)).toBeInTheDocument()
     expect(followCalls).toBe(0)
 
     fireEvent.click(screen.getByRole('button', { name: 'Follow the starter pack' }))
@@ -301,15 +311,10 @@ describe('WatchPage', () => {
     expect(screen.getByLabelText('Search YouTube')).toBeInTheDocument()
   })
 
-  it('hides an ignored discovery channel from the home shelves', async () => {
-    fetchMock.mockImplementation((input) => {
-      const url = requestUrl(input)
-      if (url.includes('/api/youtube/home')) return Promise.resolve(jsonResponse(STARTER_HOME))
-      return defaultFetch(input)
-    })
-    const store = renderPage()
+  it('hides an ignored suggested channel from the channels page', async () => {
+    const store = renderPage({}, '/watch?view=channels')
 
-    expect(await screen.findByRole('heading', { name: 'Science' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Suggested for you' })).toBeInTheDocument()
     fireEvent.click(
       screen.getByRole('button', {
         name: `Hide ${KURZGESAGT.title} from recommendations`,
@@ -318,30 +323,31 @@ describe('WatchPage', () => {
 
     expect(store.getState().settings.ignoredChannelIds).toContain(KURZGESAGT.channelId)
     await waitFor(() => {
-      expect(screen.queryByRole('heading', { name: 'Science' })).toBeNull()
+      expect(screen.queryByRole('button', { name: `Open ${KURZGESAGT.title}` })).toBeNull()
     })
   })
 
-  it('switches the home feed to one latest video per channel', async () => {
+  it('always asks for one latest video per selected channel', async () => {
     const homeUrls: string[] = []
     fetchMock.mockImplementation((input) => {
       const url = requestUrl(input)
+      if (url.includes('/api/youtube/channels')) {
+        return Promise.resolve(jsonResponse({ channels: [FOLLOWED_KURZGESAGT, FOLLOWED_OTHER] }))
+      }
       if (url.includes('/api/youtube/home')) {
         homeUrls.push(url)
         return Promise.resolve(jsonResponse(FOLLOWED_HOME))
       }
       return defaultFetch(input)
     })
-    const store = renderPage()
+    renderPage({ watchFeedChannelIds: [OTHER_CHANNEL.channelId] })
 
-    fireEvent.click(await screen.findByRole('button', { name: 'One per channel' }))
-
-    expect(store.getState().settings.watchFeedLatest).toBe(true)
-    await waitFor(() => expect(homeUrls.some((url) => url.includes('latest=1'))).toBe(true))
-    expect(screen.getByRole('button', { name: 'One per channel' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
+    expect(await screen.findByText(LATEST_OTHER.title)).toBeInTheDocument()
+    expect(screen.queryByText(LATEST_SCIENCE.title)).toBeNull()
+    expect(homeUrls[0]).toContain(`channels=${OTHER_CHANNEL.channelId}`)
+    // There is no all-uploads mode to switch to any more.
+    expect(screen.queryByRole('button', { name: 'All uploads' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'One per channel' })).toBeNull()
   })
 
   it('keeps only the picked channels in the latest feed', async () => {
@@ -357,7 +363,7 @@ describe('WatchPage', () => {
       }
       return defaultFetch(input)
     })
-    const store = renderPage({ watchFeedLatest: true })
+    const store = renderPage()
 
     fireEvent.click(await screen.findByRole('button', { name: 'All 2 channels' }))
     fireEvent.click(
