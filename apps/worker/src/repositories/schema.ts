@@ -496,3 +496,23 @@ export const examPacks = sqliteTable(
   },
   (table) => [index('exam_packs_user_idx').on(table.userId, table.updatedAt)],
 )
+
+/** Saved AI reading passage plus the section that collects its tapped words. */
+export const savedReadingTexts = sqliteTable(
+  'saved_reading_texts',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    level: text('level').notNull(),
+    topic: text('topic').notNull().default(''),
+    readingJson: text('reading_json').notNull(),
+    sectionId: text('section_id')
+      .notNull()
+      .references(() => sections.id, { onDelete: 'cascade' }),
+    ...timestamps,
+  },
+  (table) => [index('saved_reading_texts_user_idx').on(table.userId, table.updatedAt)],
+)

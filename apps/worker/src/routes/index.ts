@@ -12,6 +12,7 @@ import { importRoutes } from './import'
 import { categoriesRoutes } from './categories'
 import { meRoutes } from './me'
 import { playlistsRoutes } from './playlists'
+import { readingTextsRoutes } from './readingTexts'
 import { sectionsRoutes } from './sections'
 import { usersRoutes } from './users'
 import { videosRoutes } from './videos'
@@ -42,6 +43,7 @@ api.route('/playlists', playlistsRoutes)
 api.route('/grammar', grammarRoutes)
 api.route('/books', booksRoutes)
 api.route('/exams', examsRoutes)
+api.route('/reading-texts', readingTextsRoutes)
 api.route('/backup', backupRoutes)
 api.route('/export', exportRoutes)
 api.route('/import', importRoutes)

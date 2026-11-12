@@ -19,6 +19,7 @@ import {
   type PrefetchLookaheadMinutes,
   type PromptVersion,
   type QueueLimit,
+  type ReadingPrefetchAheadWords,
   type Settings,
   type SubtitleMode,
   type SubtitleTap,
@@ -241,9 +242,6 @@ const settingsSlice = createSlice({
     setShowStarterSuggestions(state, action: PayloadAction<boolean>) {
       state.showStarterSuggestions = action.payload
     },
-    setWatchFeedLatest(state, action: PayloadAction<boolean>) {
-      state.watchFeedLatest = action.payload
-    },
     setWatchFeedChannelIds(state, action: PayloadAction<string[]>) {
       state.watchFeedChannelIds = [
         ...new Set(action.payload.map((id) => id.trim()).filter(Boolean)),
@@ -265,6 +263,15 @@ const settingsSlice = createSlice({
     },
     setPrefetchLookaheadMinutes(state, action: PayloadAction<PrefetchLookaheadMinutes>) {
       state.prefetchLookaheadMinutes = action.payload
+    },
+    setReadingPrefetch(state, action: PayloadAction<boolean>) {
+      state.readingPrefetch = action.payload
+    },
+    setReadingPrefetchMinLevel(state, action: PayloadAction<CefrLevel>) {
+      state.readingPrefetchMinLevel = action.payload
+    },
+    setReadingPrefetchAheadWords(state, action: PayloadAction<ReadingPrefetchAheadWords>) {
+      state.readingPrefetchAheadWords = action.payload
     },
     setWordsPerPage(state, action: PayloadAction<WordsPerPage>) {
       state.wordsPerPage = action.payload
@@ -339,13 +346,15 @@ export const {
   setPlayerAutoplayNext,
   setShowRelatedVideos,
   setShowStarterSuggestions,
-  setWatchFeedLatest,
   setWatchFeedChannelIds,
   ignoreChannel,
   setIgnoredChannels,
   setPrefetchPersian,
   setPrefetchMinLevel,
   setPrefetchLookaheadMinutes,
+  setReadingPrefetch,
+  setReadingPrefetchMinLevel,
+  setReadingPrefetchAheadWords,
   setWordsPerPage,
   setQueueLimit,
   setAutoFetchBatchSize,

@@ -6,14 +6,22 @@
  */
 import type { AiImage } from './aiReview'
 import { COMPARE_SYSTEM_PROMPT, compareTaskBlock } from './aiCompare'
-import {
-  EXTRACT_SYSTEM_PROMPT,
-  extractTaskBlock,
-  type ExtractMarking,
-} from './aiExtract'
+import { EXTRACT_SYSTEM_PROMPT, extractTaskBlock, type ExtractMarking } from './aiExtract'
 import { READING_SYSTEM_PROMPT, readingTaskBlock } from './aiReadingPractice'
 import { WRITING_SYSTEM_PROMPT, writingTaskBlock } from './aiWriting'
 import type { ExampleLength, LemmaForm, PromptVersion, ThinkingLevel } from './settings'
+
+/**
+ * German verb behaviours that trip up learners when a sentence is the input:
+ * a highlighted finite verb can hide a separable prefix, and a fixed
+ * preposition can change the meaning completely. Kept in one constant so the
+ * system prompt and the context-carrying task block say exactly the same
+ * thing.
+ */
+export const GERMAN_VERB_RULES = `GERMAN VERB RULES (apply them before writing any verb entry)
+1. Separable verbs (trennbare Verben): a conjugated verb can be split, with its prefix stranded at the end of the same clause. If the input word or its context shows this ("gebe … auf", "fange … an"), the real lemma is the full separable infinitive ("aufgeben", "anfangen"): use that infinitive as "lemma", set "isSeparable": true, and set "mainVerb" to the stem ("geben", "fangen"). Name the split form in "reviewNote". A prefix that governs a noun or pronoun ("auf dem Berg", "mit dir") is a preposition, never a particle, and existential "es gibt" ("there is") is never separable, even with "auf" later in the sentence. When in doubt, keep the plain verb and never invent a split.
+2. Fixed prepositions and reflexive verbs: the same verb can have different meanings with different prepositions. "sich freuen über" means to be happy about something that happened, while "sich freuen auf" means to look forward to something in the future. Keep such combinations as separate meanings, each with its own "preposition" and "prepositionCase"; never merge them into one general meaning. When the context sentence shows which preposition is used, make that meaning the main one and explain the contrast in "persianNote" or "contextNote". Keep the reflexive pronoun in the lemma ("sich freuen über", never bare "freuen").
+3. Every example of a meaning with a preposition uses that same preposition with the correct case.`
 
 /**
  * The generation prompt before the detail overhaul (perspective: shorter
@@ -187,6 +195,8 @@ MULTIPLE MEANINGS
 
 CONTEXT MEANING
 When the task gives a context sentence for a word, set "contextMeaning" to the exact Persian meaning that word has in that sentence and "contextNote" to its nuance note in Persian (same rules as "persian"/"persianNote"). If it is already the main/general meaning, set both to null. Without a context sentence, always set both to null.
+
+${GERMAN_VERB_RULES}
 
 TYPE-SPECIFIC FIELDS
 - noun: "article" (der/die/das), "plural" (full plural form with article omitted, for example "Häuser"; use "-" only if the noun has no plural). Write "lemma" WITHOUT the article (for example "Frau", never "die Frau" — the article lives in "details.article").
@@ -794,10 +804,11 @@ function baseTaskBlock(task: AiTask, params: TaskParams): string {
         const sentence = (contexts[i] ?? '').trim()
         const cue = (cues[i] ?? '').trim()
         if (!cue) return sentence ? `${i + 1}. ${word} — context: ${sentence}` : `${i + 1}. ${word}`
-        const surrounding = sentence && sentence !== cue ? ` — surrounding context: ${sentence}` : ''
+        const surrounding =
+          sentence && sentence !== cue ? ` — surrounding context: ${sentence}` : ''
         return `${i + 1}. ${word} — tapped line: ${cue}${surrounding}`
       })
-      return `TASK: Create entries for these German words or phrases. Detect the type of each yourself. Each numbered tapped line is the subtitle line where that word was heard: use it to pick the correct sense for that word (polysemy, idiom, separable-verb split, conjugation). The surrounding context only helps resolve pronouns, ellipsis and split verbs. Also fill "contextMeaning" with that tapped-line-specific Persian meaning, and set "contextNote" when the nuance differs; when it is the general meaning, set both to null. WORDS:\n${withContext.join('\n')}`
+      return `TASK: Create entries for these German words or phrases. Detect the type of each yourself. Each numbered context sentence shows where that word appeared: use it to pick the correct sense for that word (polysemy, idiom, separable-verb split, conjugation). The wider context only helps resolve pronouns, ellipsis and split verbs. Also fill "contextMeaning" with that sentence-specific Persian meaning, and set "contextNote" when the nuance differs; when it is the general meaning, set both to null. WORDS:\n${withContext.join('\n')}\n\n${GERMAN_VERB_RULES}`
     }
     case 'regenerate':
       return `TASK: Recreate the entry for this word and improve it. If the word has a fixed type, keep it. WORD: ${params.lemma ?? ''} TYPE: ${params.type ?? 'unknown'} USER HINT: ${params.hint?.trim() || 'none'}`
@@ -805,14 +816,16 @@ function baseTaskBlock(task: AiTask, params: TaskParams): string {
       const context = (params.context ?? '').trim()
       const cue = (params.cue ?? '').trim()
       const tapped = cue || context
-      const surrounding = cue && context && cue !== context ? `\nSURROUNDING CONTEXT: ${context}` : ''
-      return `TASK: Explain this selected German text as a word or phrase entry. SELECTION: ${params.selection ?? ''}\nTAPPED LINE: ${tapped || '(none)'}${surrounding} When the tapped line is non-empty, also fill "contextMeaning" with the exact Persian meaning in that line (and "contextNote" for nuance); set both to null when it is the same as the general meaning or there is no context. The surrounding context only helps resolve pronouns, ellipsis and split verbs. SEPARABLE RULE: Only when the prefix is stranded at the end of the stem's own clause with nothing after it (for example "fange … an", "fange mit dem Training an") is it a split separable verb — return the full infinitive ("anfangen") and name the split form in "reviewNote". A prefix mid-clause governing a noun ("stehe auf dem Berg", "gehe mit dir", "gibt auf dieser Welt") is a preposition, never a separable verb. Existential "es gibt" ("there is") is never separable, even with "auf" later in the sentence. When in doubt, keep the plain verb — never invent a split.`
+      const surrounding =
+        cue && context && cue !== context ? `\nSURROUNDING CONTEXT: ${context}` : ''
+      return `TASK: Explain this selected German text as a word or phrase entry. SELECTION: ${params.selection ?? ''}\nTAPPED LINE: ${tapped || '(none)'}${surrounding} When the tapped line is non-empty, also fill "contextMeaning" with the exact Persian meaning in that line (and "contextNote" for nuance); set both to null when it is the same as the general meaning or there is no context. The surrounding context only helps resolve pronouns, ellipsis and split verbs. SEPARABLE RULE: Only when the prefix is stranded at the end of the stem's own clause with nothing after it (for example "fange … an", "gebe … auf", "fange mit dem Training an") is it a split separable verb — return the full infinitive ("anfangen", "aufgeben") and name the split form in "reviewNote". A prefix mid-clause governing a noun ("stehe auf dem Berg", "gehe mit dir", "gibt auf dieser Welt") is a preposition, never a separable verb. Existential "es gibt" ("there is") is never separable, even with "auf" later in the sentence. When in doubt, keep the plain verb — never invent a split. PREPOSITION RULE: A verb's fixed preposition is part of its meaning. "sich freuen über" (to be happy about something that happened) and "sich freuen auf" (to look forward to something ahead) are different entries; use the preposition that actually appears in the tapped line, keep it on the meaning, and never merge the two.`
     }
     case 'persian_only': {
       const context = (params.context ?? '').trim()
       const cue = (params.cue ?? '').trim()
       const tapped = cue || context
-      const surrounding = cue && context && cue !== context ? `\nSURROUNDING CONTEXT: ${context}` : ''
+      const surrounding =
+        cue && context && cue !== context ? `\nSURROUNDING CONTEXT: ${context}` : ''
       return `TASK: Give the meaning of SELECTION in Persian as it is used in the TAPPED LINE, not its general dictionary meaning and not a grammar note. Return the shortest natural phrase that makes that sense complete; include an object or particle only when it is needed. Also fill "persianNote" with a short Persian explanation of what that meaning is doing in the tapped line — the situation, the intended nuance, or what it refers to — never a grammar explanation; set it to null when "persian" already says it all. Do not translate the whole sentence. The surrounding context only helps with pronouns, ellipsis, split verbs, and tapped lines too fragmentary to show the sense alone. SELECTION: ${params.selection ?? ''}\nTAPPED LINE: ${tapped || '(none)'}${surrounding} SEPARABLE RULE: If SELECTION is the plain verb but the tapped line strands its prefix at the end of the clause (for example "fange … an"), give the full separable verb ("anfangen") in that sense. A prefix that governs a noun ("stehe auf dem Berg", "gehe mit dir", "gibt auf dieser Welt") is a preposition, never a separable verb. Existential "es gibt" is never separable, even with "auf" later. When in doubt, keep the plain verb. The client may already have recombined the verb; verify it against the tapped line and overrule a wrong guess.`
     }
     case 'persian_batch': {
@@ -822,7 +835,8 @@ function baseTaskBlock(task: AiTask, params: TaskParams): string {
       const lines = words.map((word, index) => {
         const context = (contexts[index] ?? '').trim()
         const cue = (cues[index] ?? '').trim()
-        if (!cue) return context ? `${index + 1}. ${word} — context: ${context}` : `${index + 1}. ${word}`
+        if (!cue)
+          return context ? `${index + 1}. ${word} — context: ${context}` : `${index + 1}. ${word}`
         const surrounding = context && context !== cue ? ` — surrounding context: ${context}` : ''
         return `${index + 1}. ${word} — tapped line: ${cue}${surrounding}`
       })
@@ -854,7 +868,9 @@ function baseTaskBlock(task: AiTask, params: TaskParams): string {
       return `TASK: Translate this German passage into natural Persian for a learner reading a book. Translate the meaning, keep the tone, and write the result in Persian. Use "note" only for a short Persian explanation of an idiom, ambiguity, old-fashioned expression or cultural reference; otherwise null. PASSAGE: ${(params.text ?? '').trim()}`
     }
     case 'exam_guide': {
-      const focus = params.module ? ` Focus on the ${params.module} module, but keep the guide useful for the whole exam.` : ''
+      const focus = params.module
+        ? ` Focus on the ${params.module} module, but keep the guide useful for the whole exam.`
+        : ''
       return `TASK: Create a practice guide to the themes that commonly appear in the ${params.provider ?? 'goethe'} exam at level ${params.level ?? 'B1'} for a Persian-speaking learner. Produce 8 to 10 themes with German and Persian summaries, typical tasks, key vocabulary and Redemittel. These are practice themes, not an official list.${focus}`
     }
     case 'exam_questions': {

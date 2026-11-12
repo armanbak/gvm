@@ -158,6 +158,10 @@ export const DEFAULT_PLAYER_SUBTITLE_LAYOUT: PlayerSubtitleLayout = {
 export const PREFETCH_LOOKAHEAD_OPTIONS = [1, 2, 5, 10] as const
 export type PrefetchLookaheadMinutes = (typeof PREFETCH_LOOKAHEAD_OPTIONS)[number]
 
+/** How many words ahead in a reading text the background prefetch warms. */
+export const READING_PREFETCH_AHEAD_OPTIONS = [20, 40, 60, 100] as const
+export type ReadingPrefetchAheadWords = (typeof READING_PREFETCH_AHEAD_OPTIONS)[number]
+
 /** Colors a reader highlight can use. Kept as keys so each theme can tune its own shade. */
 export const HIGHLIGHT_COLORS = ['yellow', 'green', 'blue', 'pink', 'purple', 'teal'] as const
 export type HighlightColor = (typeof HIGHLIGHT_COLORS)[number]
@@ -286,8 +290,6 @@ export interface Settings {
   showRelatedVideos: boolean
   /** Show the curated starter-channel suggestions in Channels. */
   showStarterSuggestions: boolean
-  /** Show only the newest upload from each selected channel on Watch home. */
-  watchFeedLatest: boolean
   /** Channels included in Watch home's latest feed; empty means every followed channel. */
   watchFeedChannelIds: string[]
   /** Channels hidden from Discover, recommendations and related shelves. */
@@ -301,6 +303,15 @@ export interface Settings {
   prefetchMinLevel: CefrLevel
   /** How many minutes of upcoming video to keep prefetched. */
   prefetchLookaheadMinutes: PrefetchLookaheadMinutes
+  /**
+   * Warm words in a generated reading text in the background so a tap opens
+   * from cache instead of waiting for Gemini.
+   */
+  readingPrefetch: boolean
+  /** Only prefetch reading words AI-rated at this CEFR level or higher. */
+  readingPrefetchMinLevel: CefrLevel
+  /** How many words ahead of the reading position to keep ready. */
+  readingPrefetchAheadWords: ReadingPrefetchAheadWords
   /** Words the library loads per page; -1 loads everything at once. */
   wordsPerPage: WordsPerPage
   /** Words the video lookup queue holds before new taps are ignored. */
@@ -364,12 +375,14 @@ export const DEFAULT_SETTINGS: Settings = {
   playerAutoplayNext: false,
   showRelatedVideos: true,
   showStarterSuggestions: true,
-  watchFeedLatest: false,
   watchFeedChannelIds: [],
   ignoredChannelIds: [],
   prefetchPersian: true,
   prefetchMinLevel: 'B1',
   prefetchLookaheadMinutes: 2,
+  readingPrefetch: true,
+  readingPrefetchMinLevel: 'B1',
+  readingPrefetchAheadWords: 40,
   wordsPerPage: 10,
   queueLimit: 20,
   autoFetchBatchSize: 5,
@@ -560,9 +573,6 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
   if (typeof raw.showStarterSuggestions !== 'boolean') {
     merged.showStarterSuggestions = DEFAULT_SETTINGS.showStarterSuggestions
   }
-  if (typeof raw.watchFeedLatest !== 'boolean') {
-    merged.watchFeedLatest = DEFAULT_SETTINGS.watchFeedLatest
-  }
   merged.watchFeedChannelIds = Array.isArray(raw.watchFeedChannelIds)
     ? [
         ...new Set(
@@ -591,6 +601,17 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
   }
   if (!(PREFETCH_LOOKAHEAD_OPTIONS as readonly unknown[]).includes(raw.prefetchLookaheadMinutes)) {
     merged.prefetchLookaheadMinutes = DEFAULT_SETTINGS.prefetchLookaheadMinutes
+  }
+  if (typeof raw.readingPrefetch !== 'boolean') {
+    merged.readingPrefetch = DEFAULT_SETTINGS.readingPrefetch
+  }
+  if (!(CEFR_LEVELS as readonly unknown[]).includes(raw.readingPrefetchMinLevel)) {
+    merged.readingPrefetchMinLevel = DEFAULT_SETTINGS.readingPrefetchMinLevel
+  }
+  if (
+    !(READING_PREFETCH_AHEAD_OPTIONS as readonly unknown[]).includes(raw.readingPrefetchAheadWords)
+  ) {
+    merged.readingPrefetchAheadWords = DEFAULT_SETTINGS.readingPrefetchAheadWords
   }
   if (
     raw.subtitleLines !== 1 &&

@@ -44,7 +44,7 @@ function renderPage() {
 }
 
 /** Settings are split into tabs; AI, player and account controls live behind one. */
-function openTab(name: 'Interface' | 'AI' | 'Player' | 'Account') {
+function openTab(name: 'Interface' | 'AI' | 'Player' | 'Read' | 'Account') {
   const tabs = screen.getByRole('radiogroup', { name: 'Settings section' })
   fireEvent.click(within(tabs).getByRole('radio', { name }))
 }
@@ -295,6 +295,26 @@ describe('SettingsPage', () => {
     })
     const saves = (await mutations()).filter((call) => call.method === 'PUT')
     expect((saves[0]?.body as Settings).autoFetchBatchSize).toBe(3)
+  })
+
+  it('pushes the reading prefetch choices to the account', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Settings' })
+    openTab('Read')
+
+    fireEvent.change(screen.getByLabelText('Keep this many words ready'), {
+      target: { value: '100' },
+    })
+    fireEvent.click(screen.getByRole('switch', { name: 'Prefetch upcoming reading words' }))
+
+    await waitFor(async () => {
+      const saves = (await mutations()).filter((call) => call.method === 'PUT')
+      expect(saves.length).toBeGreaterThanOrEqual(1)
+    })
+    const saves = (await mutations()).filter((call) => call.method === 'PUT')
+    const last = saves[saves.length - 1]?.body as Settings
+    expect(last.readingPrefetchAheadWords).toBe(100)
+    expect(last.readingPrefetch).toBe(false)
   })
 
   it('pushes the temperature and thinking choices to the account', async () => {

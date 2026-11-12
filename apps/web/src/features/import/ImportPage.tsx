@@ -8,13 +8,11 @@ import { ExportDialog } from '../export/ExportDialog'
 import type { ExportFormat } from '../export/exportDownload'
 import { AiJsonPanel } from './AiJsonPanel'
 import { BackupPanel } from './BackupPanel'
-import { PhotoPanel } from './PhotoPanel'
 import { WordListPanel } from './WordListPanel'
 
 const TABS = [
   { value: 'ai', label: 'AI answer' },
   { value: 'list', label: 'Word list' },
-  { value: 'photo', label: 'Photo' },
   { value: 'backup', label: 'Backup file' },
 ] as const
 
@@ -49,7 +47,7 @@ function Trigger({
   )
 }
 
-/** Import / export hub: three ways in, two ways out. */
+/** Import / export hub: two ways in, two ways out. */
 export default function ImportPage() {
   // Settings deep-links straight to a tab, so the URL is the state.
   const [params, setParams] = useSearchParams()
@@ -120,17 +118,14 @@ export default function ImportPage() {
 
         <Tabs.Content value="list" className="mt-4 focus:outline-none">
           <p className="mb-3 text-base text-muted">
-            Just have words? Paste them and Gemini writes the Persian meanings, the explanations and
-            the examples, ten at a time.
+            Paste words, phrases or whole sentences, or read them from a photo of a marked text.
+            Gemini writes the Persian meanings, the explanations and the examples, ten at a time.
           </p>
           <WordListPanel />
         </Tabs.Content>
 
-        <Tabs.Content value="photo" className="mt-4 focus:outline-none">
-          <PhotoPanel />
-        </Tabs.Content>
-
-        <Tabs.Content value="backup" className="mt-4 focus:outline-none">          <p className="mb-3 text-base text-muted">
+        <Tabs.Content value="backup" className="mt-4 focus:outline-none">
+          <p className="mb-3 text-base text-muted">
             Restore a file exported from Wortschatz. Merge shows you what is changing; replace
             starts from the file alone.
           </p>

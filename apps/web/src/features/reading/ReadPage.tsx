@@ -11,7 +11,7 @@ export default function ReadPage() {
     <>
       <PageHeader
         title="Read"
-        description="Frische Lesetexte auf deinem Niveau, mit persischer Übersetzung und Verständnisfragen."
+        description="Frische Lesetexte auf deinem Niveau, mit persischer Übersetzung, Verständnisfragen und einer eigenen Wortliste pro Text."
       />
       <PracticeReader />
     </>

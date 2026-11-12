@@ -13,6 +13,7 @@ import { AccountSection } from './AccountSection'
 import { AiSection } from './AiSection'
 import { AppearanceSection } from './AppearanceSection'
 import { PlayerSection } from './PlayerSection'
+import { ReadingSection } from './ReadingSection'
 import {
   setShowDuplicates,
   setShowQuickAccounts,
@@ -34,6 +35,7 @@ const TABS = [
   { value: 'interface', label: 'Interface' },
   { value: 'ai', label: 'AI' },
   { value: 'player', label: 'Player' },
+  { value: 'read', label: 'Read' },
   { value: 'account', label: 'Account' },
 ] as const
 
@@ -58,7 +60,7 @@ export default function SettingsPage() {
 
   return (
     <div className="mx-auto max-w-3xl" data-surface="ui">
-      <PageHeader title="Settings" description="Interface, AI, player and your account." />
+      <PageHeader title="Settings" description="Interface, AI, player, reading and your account." />
 
       <div className="sticky top-0 z-10 -mx-1 mb-3 bg-bg/85 px-1 py-2 backdrop-blur">
         <SegmentedControl
@@ -128,6 +130,8 @@ export default function SettingsPage() {
       {tab === 'ai' && <AiSection />}
 
       {tab === 'player' && <PlayerSection />}
+
+      {tab === 'read' && <ReadingSection />}
 
       {tab === 'account' && (
         <div className="space-y-3">

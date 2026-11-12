@@ -69,6 +69,9 @@ describe('settings shape', () => {
       'prefetchPersian',
       'promptVersion',
       'queueLimit',
+      'readingPrefetch',
+      'readingPrefetchAheadWords',
+      'readingPrefetchMinLevel',
       'showDuplicates',
       'showPersian',
       'showQuickAccounts',
@@ -88,7 +91,6 @@ describe('settings shape', () => {
       'themePack',
       'thinkingLevel',
       'watchFeedChannelIds',
-      'watchFeedLatest',
       'wordsPerPage',
     ])
   })

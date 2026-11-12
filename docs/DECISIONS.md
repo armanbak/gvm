@@ -382,6 +382,14 @@ brief was ambiguous, the simplest sensible option was taken and recorded here.
   someone who prefers another model starts from the identical instructions,
   including the Persian and German rules. The async clipboard API is tried
   first and a hidden textarea covers the rest.
+- **A photo import keeps each word's sentence.** Extraction returns `context`
+  next to the word, and the word list panel sends those sentences to
+  `generate` as per-word `contexts`. A highlighted finite stem can therefore
+  resolve to its full separable infinitive ("gebe … auf" → "aufgeben"), and a
+  fixed preposition keeps its sense ("sich freuen auf" vs "sich freuen über").
+  A client-side `normalizeExtractedWord` pass repeats the separable resolution
+  when the model ignores the instruction, while context-free word lists keep
+  the old request shape.
 - **Radix hides a toast behind an open dialog.** `aria-hidden` on everything
   outside a modal puts the confirmation out of the accessibility tree, so the
   preview dialog confirms on the button itself and the toast waits until the

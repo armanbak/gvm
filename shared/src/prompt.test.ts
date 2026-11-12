@@ -5,6 +5,7 @@ import {
   BASE_FORM_RULE,
   CLASSIC_SYSTEM_PROMPT,
   FLEXIBILITY_RULE,
+  GERMAN_VERB_RULES,
   GRAMMAR_SYSTEM_PROMPT,
   INFINITIVE_RULE,
   PERSIAN_BATCH_SYSTEM_PROMPT,
@@ -102,9 +103,9 @@ describe('system prompt', () => {
         examplesPerMeaning: 2,
       }),
     ).not.toContain('LENGTH OVERRIDES')
-    expect(
-      taskBlock('review_text', { text: 'Hallo', examplesPerMeaning: 2 }),
-    ).not.toContain('LENGTH OVERRIDES')
+    expect(taskBlock('review_text', { text: 'Hallo', examplesPerMeaning: 2 })).not.toContain(
+      'LENGTH OVERRIDES',
+    )
   })
 })
 
@@ -123,7 +124,8 @@ describe('adjective derivations', () => {
   })
 })
 
-describe('translate_from_persian', () => {  it('builds a task block carrying the Persian word', () => {
+describe('translate_from_persian', () => {
+  it('builds a task block carrying the Persian word', () => {
     const block = taskBlock('translate_from_persian', { persian: 'دوست داشتن' })
     expect(block).toContain('PERSIAN: دوست داشتن')
     expect(block).toContain('German translations')
@@ -257,11 +259,16 @@ describe('translate_from_persian', () => {  it('builds a task block carrying the
 
   it('accepts aligned contexts and rejects ragged ones', () => {
     expect(
-      aiRequestSchema.safeParse({ task: 'generate', words: ['Haus'], contexts: ['Ein Satz.'] }).success,
+      aiRequestSchema.safeParse({ task: 'generate', words: ['Haus'], contexts: ['Ein Satz.'] })
+        .success,
     ).toBe(true)
     expect(aiRequestSchema.safeParse({ task: 'generate', words: ['Haus'] }).success).toBe(true)
     expect(
-      aiRequestSchema.safeParse({ task: 'generate', words: ['Haus', 'Baum'], contexts: ['Nur einer.'] }).success,
+      aiRequestSchema.safeParse({
+        task: 'generate',
+        words: ['Haus', 'Baum'],
+        contexts: ['Nur einer.'],
+      }).success,
     ).toBe(false)
   })
 
@@ -371,5 +378,38 @@ describe('flexibleFields', () => {
     expect(taskBlock('generate', { words: ['betrieblich'], flexibleFields: false })).not.toContain(
       FLEXIBILITY_RULE,
     )
+  })
+})
+
+describe('German verbs in context', () => {
+  it('carries the separable-verb and fixed-preposition rules in context batches', () => {
+    const block = taskBlock('generate', {
+      words: ['gebe'],
+      contexts: ['Ich gebe nicht auf'],
+    })
+    expect(block).toContain('GERMAN VERB RULES')
+    expect(block).toContain('aufgeben')
+    expect(block).toContain('sich freuen auf')
+    expect(block).toContain('sich freuen über')
+    expect(block).toContain('es gibt')
+  })
+
+  it('keeps the verb rules in the detailed system prompt', () => {
+    expect(SYSTEM_PROMPT).toContain(GERMAN_VERB_RULES)
+    expect(SYSTEM_PROMPT).toContain('trennbare Verben')
+  })
+
+  it('does not add the context rules to a plain word list', () => {
+    expect(taskBlock('generate', { words: ['gebe'] })).not.toContain('GERMAN VERB RULES')
+  })
+
+  it('explains preposition-specific meanings in selection entries', () => {
+    const block = taskBlock('meaning_for_selection', {
+      selection: 'gefreut',
+      context: 'Ich habe mich auf den Urlaub gefreut',
+    })
+    expect(block).toContain('PREPOSITION RULE')
+    expect(block).toContain('sich freuen auf')
+    expect(block).toContain('sich freuen über')
   })
 })

@@ -283,12 +283,7 @@ describe('normalizeSettings', () => {
   })
 
   it('defaults the latest-per-channel feed and cleans its channel list', () => {
-    expect(normalizeSettings({})).toMatchObject({
-      watchFeedLatest: false,
-      watchFeedChannelIds: [],
-    })
-    expect(normalizeSettings({ watchFeedLatest: true }).watchFeedLatest).toBe(true)
-    expect(normalizeSettings({ watchFeedLatest: 'yes' as never }).watchFeedLatest).toBe(false)
+    expect(normalizeSettings({}).watchFeedChannelIds).toEqual([])
     expect(
       normalizeSettings({
         watchFeedChannelIds: [' UC1 ', 'UC1', '', 'UC2', 7 as never],

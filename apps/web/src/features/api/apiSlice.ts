@@ -50,9 +50,11 @@ import type {
   SavedExamPack,
   SavedGrammar,
   SavedPlaylist,
+  SavedReadingText,
   SaveExamGuideInput,
   SaveExamPackInput,
   SaveGrammarInput,
+  SaveReadingTextInput,
   Section,
   Settings,
   ShelfBook,
@@ -111,6 +113,7 @@ export const apiSlice = createApi({
     'Books',
     'ExamGuides',
     'ExamPacks',
+    'ReadingTexts',
     'VideoLibrary',
     'Playlists',
     'YoutubeHome',
@@ -349,15 +352,12 @@ export const apiSlice = createApi({
     getYoutubeHome: builder.query<YoutubeHome, YoutubeHomeQuery | void>({
       query: (args) => ({
         url: '/youtube/home',
-        params:
-          args?.latestPerChannel === true
-            ? {
-                latest: '1',
-                ...(args.channelIds?.length ? { channels: args.channelIds.join(',') } : {}),
-              }
-            : {},
+        params: args?.channelIds?.length ? { channels: args.channelIds.join(',') } : {},
       }),
       providesTags: ['YoutubeHome'],
+      // The feed changes slowly; keep it warm across a browsing session so
+      // coming back from a video does not trigger another RSS fan-out.
+      keepUnusedDataFor: 15 * 60,
     }),
     searchYoutube: builder.query<
       YoutubeSearchPage,
@@ -631,6 +631,24 @@ export const apiSlice = createApi({
       query: (body) => ({ url: '/ai', method: 'POST', body: { task: 'writing_prompt', ...body } }),
     }),
 
+    /* ---------- saved reading texts ---------- */
+    listSavedReadingTexts: builder.query<{ saved: SavedReadingText[] }, void>({
+      query: () => '/reading-texts',
+      providesTags: ['ReadingTexts'],
+    }),
+    getSavedReadingText: builder.query<{ saved: SavedReadingText }, string>({
+      query: (id) => `/reading-texts/${encodeURIComponent(id)}`,
+      providesTags: (_result, _error, id) => [{ type: 'ReadingTexts' as const, id }],
+    }),
+    saveReadingText: builder.mutation<{ saved: SavedReadingText }, SaveReadingTextInput>({
+      query: (body) => ({ url: '/reading-texts', method: 'POST', body }),
+      invalidatesTags: ['ReadingTexts', 'Sections', 'Categories'],
+    }),
+    deleteReadingText: builder.mutation<{ ok: boolean }, string>({
+      query: (id) => ({ url: `/reading-texts/${encodeURIComponent(id)}`, method: 'DELETE' }),
+      invalidatesTags: ['ReadingTexts', 'Sections', 'Categories'],
+    }),
+
     /* ---------- exam preparation ---------- */
     generateExamGuide: builder.mutation<
       { guide: AiExamGuide; invalid?: AiExamInvalid[]; slot?: AiSlot },
@@ -773,6 +791,10 @@ export const {
   useExtractWordsMutation,
   useGenerateReadingTextMutation,
   useGenerateWritingPromptMutation,
+  useListSavedReadingTextsQuery,
+  useGetSavedReadingTextQuery,
+  useSaveReadingTextMutation,
+  useDeleteReadingTextMutation,
   useGenerateExamGuideMutation,
   useGenerateExamQuestionsMutation,
   useListExamGuidesQuery,

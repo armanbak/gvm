@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { Sparkle } from '@phosphor-icons/react'
 import {
@@ -6,6 +6,7 @@ import {
   entriesFromAiWords,
   entryKey,
   GEMINI_MODELS,
+  normalizeExtractedWord,
   normalizeGermanLemma,
   type AiWord,
   type ImportTarget,
@@ -32,12 +33,7 @@ import {
 import { AiResults } from './AiResults'
 import { AiDialogHeader, type AiDialogTask } from './AiDialogHeader'
 import { AiLoadingSkeleton } from './AiLoadingSkeleton'
-import {
-  invalidRetryWords,
-  runBatches,
-  type BatchFailure,
-  type InvalidReport,
-} from './batchFetch'
+import { invalidRetryWords, runBatches, type BatchFailure, type InvalidReport } from './batchFetch'
 import { BatchProblems } from './BatchProblems'
 import { contextNoteFor } from './contextMeaning'
 
@@ -47,6 +43,12 @@ export interface AiDialogProps {
   /** `save` writes every result into the library; `fill` hands one back to the editor. */
   mode: 'save' | 'fill'
   initial?: string
+  /**
+   * German sentences that belong to individual requested words, keyed by the
+   * word. Photo import sends these so the model can resolve separable verbs
+   * ("gebe … auf" → "aufgeben") and preposition-specific meanings.
+   */
+  initialContexts?: Record<string, string>
   /** Model preselected for this run; defaults to the saved default model. */
   initialModel?: string
   initialType?: WordType
@@ -116,6 +118,7 @@ export function AiDialog({
   onOpenChange,
   mode,
   initial,
+  initialContexts,
   initialModel,
   initialType,
   onFill,
@@ -170,6 +173,44 @@ export function AiDialog({
   const savingRef = useRef(false)
   const [saving, setSaving] = useState(false)
 
+  // Photo import gives each requested word its own sentence. Normalise the
+  // keys so edited spelling, capitalization or a leading article still find
+  // the sentence the word came from.
+  const contextMap = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const [word, sentence] of Object.entries(initialContexts ?? {})) {
+      const key = normalizeGermanLemma(word)
+      const text = sentence?.trim()
+      if (key && text) map.set(key, text)
+    }
+    return map
+  }, [initialContexts])
+  // Reset only when the contents change, not when the parent hands us a new
+  // object with the same entries on every render.
+  const contextSignature = useMemo(
+    () =>
+      [...contextMap.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([word, sentence]) => `${word}\u0000${sentence}`)
+        .join('\u0001'),
+    [contextMap],
+  )
+
+  /** The sentence the requested word came from, if one travelled along. */
+  function contextForWord(word: string): string | null {
+    const key = normalizeGermanLemma(word)
+    const direct = contextMap.get(key)
+    if (direct) return direct
+    // The model may correct the lemma to the full separable infinitive
+    // ("gebe" in "Ich gebe nicht auf" → "aufgeben"). Match that answer back
+    // to the sentence it was requested with.
+    for (const [requested, sentence] of contextMap) {
+      const resolved = normalizeExtractedWord({ word: requested, context: sentence })
+      if (normalizeGermanLemma(resolved.word) === key) return sentence
+    }
+    return null
+  }
+
   /** Wipes the generated output; the typed input and model choice stay put. */
   function resetOutput(): void {
     setResults([])
@@ -189,7 +230,7 @@ export function AiDialog({
     setText(initial ?? '')
     setModel(initialModel ?? defaultModel)
     resetOutput()
-  }, [open, initial, initialModel, defaultModel])
+  }, [open, initial, initialModel, defaultModel, contextSignature])
 
   // Abort a running request on unmount only. The request itself is started from
   // the click handler below, never from an effect, so StrictMode never fires it twice.
@@ -221,11 +262,26 @@ export function AiDialog({
     notices: string[]
     firstError: unknown
   }> {
+    const hasContext = queue.some((word) => (contextForWord(word) ?? '').trim().length > 0)
     const outcome = await runBatches({
       queue,
       batchSize,
       model,
       send: (request) => generate(request).unwrap(),
+      // Photo import carries the sentence each word was marked in: send it
+      // aligned with the word so the model can resolve separable verbs and
+      // preposition-specific meanings. Context-free imports stay byte-identical.
+      makeRequest: hasContext
+        ? (batch, index, batchCount, keyOffset, requestModel) => ({
+            task: 'generate',
+            model: requestModel,
+            words: batch,
+            contexts: batch.map((word) => contextForWord(word) ?? ''),
+            batchIndex: index,
+            batchCount,
+            keyOffset,
+          })
+        : undefined,
       onProgress: (done, total, waitSeconds) => {
         if (controller.signal.aborted) return
         if (total > 1 || waitSeconds !== null) setProgress({ done, total, wait: waitSeconds })
@@ -254,7 +310,14 @@ export function AiDialog({
     abortRef.current = controller
     try {
       if (which === 'generate') {
-        const { found, missed, failures, invalid: bad, notices: notes, firstError } = await fetchBatches(words, controller)
+        const {
+          found,
+          missed,
+          failures,
+          invalid: bad,
+          notices: notes,
+          firstError,
+        } = await fetchBatches(words, controller)
         if (controller.signal.aborted) return
         // Merge, never replace: a second Generate keeps the earlier words.
         setResults((prev) => mergeAiWords(prev, found))
@@ -364,9 +427,7 @@ export function AiDialog({
     setNotices(outcome.notices)
     if (outcome.found.length > 0) {
       setError(null)
-      setToast(
-        `Added ${outcome.found.length} ${outcome.found.length === 1 ? 'word' : 'words'}.`,
-      )
+      setToast(`Added ${outcome.found.length} ${outcome.found.length === 1 ? 'word' : 'words'}.`)
     } else if (outcome.firstError) {
       setError(detailsFor(outcome.firstError, 'Something went wrong while talking to Gemini.'))
     }
@@ -379,6 +440,13 @@ export function AiDialog({
       return
     }
     resetOutput()
+  }
+
+  /** Per-word sentence when one travelled with the import, else the shared one. */
+  function sentenceForAnswer(answer: AiWord): { sentence: string | null; cue: string | null } {
+    const own = contextForWord(answer.lemma)
+    if (own) return { sentence: own, cue: own }
+    return { sentence: context ?? null, cue: cue ?? null }
   }
 
   async function save(): Promise<void> {
@@ -493,7 +561,11 @@ export function AiDialog({
 
         let word: Word
         try {
-          word = aiWordToWord(answer, contextNoteFor(answer, context, cue))
+          const noteSource = sentenceForAnswer(answer)
+          word = aiWordToWord(
+            answer,
+            contextNoteFor(answer, noteSource.sentence, noteSource.cue ?? undefined),
+          )
         } catch {
           failedSaves.push({ lemma: answer.lemma, message: 'That entry failed validation.' })
           remaining.push(answer)
@@ -527,7 +599,10 @@ export function AiDialog({
               }
             }
           }
-          failedSaves.push({ lemma: answer.lemma, message: messageFor(err, 'That word could not be saved.') })
+          failedSaves.push({
+            lemma: answer.lemma,
+            message: messageFor(err, 'That word could not be saved.'),
+          })
           remaining.push(answer)
         }
       }
@@ -539,7 +614,12 @@ export function AiDialog({
       }
       setResults(remaining)
       setSelected(0)
-      setSaveReport({ saved, total: saved + failedSaves.length, failed: failedSaves, libraryFallback })
+      setSaveReport({
+        saved,
+        total: saved + failedSaves.length,
+        failed: failedSaves,
+        libraryFallback,
+      })
       // A partial save is easy to miss above the fold: announce it too.
       setToast(
         `Saved ${saved} of ${saved + failedSaves.length} words — ${failedSaves.length} failed.`,
@@ -555,9 +635,7 @@ export function AiDialog({
       `httpStatus: ${info.httpStatus ?? '-'}`,
       `geminiStatus: ${info.geminiStatus ?? '-'}`,
       `message: ${info.detail ?? info.message}`,
-      info.retryAfterSeconds !== undefined
-        ? `retryAfterSeconds: ${info.retryAfterSeconds}`
-        : null,
+      info.retryAfterSeconds !== undefined ? `retryAfterSeconds: ${info.retryAfterSeconds}` : null,
     ]
       .filter(Boolean)
       .join('\n')
@@ -577,7 +655,13 @@ export function AiDialog({
     const answer = results[selected]
     if (!answer || !onFill) return
     try {
-      onFill(aiWordToWord(answer, contextNoteFor(answer, context, cue)))
+      const noteSource = sentenceForAnswer(answer)
+      onFill(
+        aiWordToWord(
+          answer,
+          contextNoteFor(answer, noteSource.sentence, noteSource.cue ?? undefined),
+        ),
+      )
     } catch {
       setError({ message: 'That entry could not be used. Try generating it again.' })
       return
@@ -648,7 +732,11 @@ export function AiDialog({
           </button>
 
           {progress && (
-            <AiLoadingSkeleton done={progress.done} total={progress.total} waitSeconds={progress.wait} />
+            <AiLoadingSkeleton
+              done={progress.done}
+              total={progress.total}
+              waitSeconds={progress.wait}
+            />
           )}
 
           {failed.length > 0 && progress === null && (
@@ -745,7 +833,7 @@ export function AiDialog({
                   : undefined
               }
               removeLabel={(word) => `Remove ${word.lemma} from this batch`}
-              contextFor={() => cue ?? context ?? null}
+              contextFor={(word) => contextForWord(word.lemma) ?? cue ?? context ?? null}
             />
           )}
 
@@ -756,9 +844,7 @@ export function AiDialog({
                 className="field max-w-60"
                 value={duplicateMode}
                 onChange={(event) =>
-                  setDuplicateMode(
-                    event.target.value as 'skip' | 'add' | 'replace' | 'link',
-                  )
+                  setDuplicateMode(event.target.value as 'skip' | 'add' | 'replace' | 'link')
                 }
               >
                 <option value="skip">Skip it</option>
@@ -784,7 +870,10 @@ export function AiDialog({
           )}
 
           {saveReport && (
-            <div role="status" className="mt-3 rounded-control border border-border bg-surface-2 p-3">
+            <div
+              role="status"
+              className="mt-3 rounded-control border border-border bg-surface-2 p-3"
+            >
               <p className="text-base font-semibold">
                 Saved {saveReport.saved} of {saveReport.total} words.
               </p>

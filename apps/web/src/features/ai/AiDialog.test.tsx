@@ -27,10 +27,7 @@ const AI_WORD = {
       isMain: true,
       persian: 'ایستگاه',
       germanExplanation: 'Wo Züge halten.',
-      examples: [
-        { de: 'Ich warte am Bahnhof.' },
-        { de: 'Der Bahnhof ist nah.' },
-      ],
+      examples: [{ de: 'Ich warte am Bahnhof.' }, { de: 'Der Bahnhof ist nah.' }],
     },
   ],
 }
@@ -321,7 +318,8 @@ describe('AiDialog', () => {
     expect(ai).toHaveLength(1)
   })
 
-  it('shows friendly text plus expandable technical details', async () => {    aiStatus = 429
+  it('shows friendly text plus expandable technical details', async () => {
+    aiStatus = 429
     aiResponse = {
       error: 'Usage limit reached for this key/model (requests per minute or day).',
       code: 'quota',
@@ -536,5 +534,33 @@ describe('AiDialog', () => {
       expect(screen.queryByText('wort6')).not.toBeInTheDocument()
     })
     expect(screen.getByLabelText('German words or phrases')).toHaveValue(six.join('\n'))
+  })
+
+  it('sends the photo sentence with its word and stores it in the note', async () => {
+    aiResponse = {
+      words: [{ ...AI_WORD, lemma: 'aufgeben', contextMeaning: 'تسلیم شدن', contextNote: null }],
+    }
+    renderDialog({
+      initial: 'gebe',
+      initialContexts: { gebe: 'Ich gebe nicht auf' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+    expect(await screen.findByText('aufgeben')).toBeInTheDocument()
+
+    const ai = await callsTo('/api/ai')
+    expect(ai[0]?.body).toMatchObject({
+      task: 'generate',
+      words: ['gebe'],
+      contexts: ['Ich gebe nicht auf'],
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save 1 word' }))
+    await waitFor(async () => {
+      const posts = (await callsTo('/api/words')).filter((call) => call.method === 'POST')
+      expect(posts).toHaveLength(1)
+      expect(posts[0]?.body).toMatchObject({
+        word: { notes: 'In this sentence: “Ich gebe nicht auf” — تسلیم شدن' },
+      })
+    })
   })
 })

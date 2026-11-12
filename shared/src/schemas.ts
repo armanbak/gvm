@@ -318,7 +318,6 @@ export const settingsSchema = z.object({
   playerAutoplayNext: z.boolean().default(false),
   showRelatedVideos: z.boolean().default(true),
   showStarterSuggestions: z.boolean().default(true),
-  watchFeedLatest: z.boolean().default(false),
   watchFeedChannelIds: z.array(z.string().trim().min(1).max(64)).max(200).default([]),
   ignoredChannelIds: z.array(z.string().trim().min(1).max(64)).max(500).default([]),
   prefetchPersian: z.boolean().default(true),
@@ -326,6 +325,11 @@ export const settingsSchema = z.object({
   prefetchLookaheadMinutes: z
     .union([z.literal(1), z.literal(2), z.literal(5), z.literal(10)])
     .default(2),
+  readingPrefetch: z.boolean().default(true),
+  readingPrefetchMinLevel: z.enum(CEFR_LEVELS).default('B1'),
+  readingPrefetchAheadWords: z
+    .union([z.literal(20), z.literal(40), z.literal(60), z.literal(100)])
+    .default(40),
   wordsPerPage: z
     .union([z.literal(10), z.literal(25), z.literal(50), z.literal(100), z.literal(-1)])
     .default(10),
