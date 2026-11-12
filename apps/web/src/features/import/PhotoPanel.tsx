@@ -4,6 +4,7 @@ import {
   EXTRACT_MARKING_LABELS,
   EXTRACT_MARKINGS,
   GEMINI_MODELS,
+  normalizeExtractedWord,
   type AiExtractItem,
   type ExtractMarking,
 } from '@wortschatz/shared'
@@ -48,6 +49,17 @@ export function PhotoPanel() {
 
   const chosen = useMemo(() => items?.filter((item) => selected.has(item.word)) ?? [], [items, selected])
   const seed = chosen.map((item) => item.word).join('\n')
+  // A highlighted verb alone cannot show a separable prefix or a fixed
+  // preposition; hand each word's sentence to the AI dialog so it can.
+  const seedContexts = useMemo(
+    () =>
+      Object.fromEntries(
+        chosen
+          .filter((item): item is AiExtractItem & { context: string } => Boolean(item.context))
+          .map((item) => [item.word, item.context]),
+      ),
+    [chosen],
+  )
 
   async function onFile(file: File | undefined): Promise<void> {
     if (!file) return
@@ -82,8 +94,14 @@ export function PhotoPanel() {
         marking,
         model,
       }).unwrap()
-      setItems(answer.extraction.words)
-      setSelected(new Set(answer.extraction.words.map((item) => item.word)))
+      const seen = new Set<string>()
+      const words = answer.extraction.words.map(normalizeExtractedWord).filter((item) => {
+        if (seen.has(item.word)) return false
+        seen.add(item.word)
+        return true
+      })
+      setItems(words)
+      setSelected(new Set(words.map((item) => item.word)))
     } catch (failure) {
       setError(messageFor(failure, 'Die Wörter konnten nicht gelesen werden. Versuch es noch einmal.'))
     }
@@ -239,6 +257,7 @@ export function PhotoPanel() {
         onOpenChange={setAiOpen}
         mode="save"
         initial={seed}
+        initialContexts={seedContexts}
         initialModel={model}
         saveLabel="In die Wortliste speichern"
       />
