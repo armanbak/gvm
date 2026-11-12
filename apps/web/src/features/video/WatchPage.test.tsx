@@ -14,7 +14,7 @@ import {
   type YoutubeVideoSummary,
 } from '@wortschatz/shared'
 import { apiSlice } from '../api/apiSlice'
-import { settingsReducer } from '../settings/settingsSlice'
+import { settingsReducer, setShowStarterSuggestions } from '../settings/settingsSlice'
 import { clearPersianMemory } from './persianCache'
 import { queueReducer } from './queueSlice'
 import WatchPage from './WatchPage'
@@ -232,6 +232,31 @@ describe('WatchPage', () => {
 
     expect(await screen.findByText('The starter pack is now in your channels.')).toBeInTheDocument()
     await waitFor(() => expect(followCalls).toBe(1))
+  })
+
+  it('removes the starter suggestions for good and restores them from settings', async () => {
+    const store = renderPage({}, '/watch?view=channels')
+
+    expect(await screen.findByRole('heading', { name: 'Suggested for you' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove suggestions' }))
+
+    expect(store.getState().settings.showStarterSuggestions).toBe(false)
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: 'Suggested for you' })).toBeNull()
+    })
+
+    act(() => {
+      store.dispatch(setShowStarterSuggestions(true))
+    })
+    expect(await screen.findByRole('heading', { name: 'Suggested for you' })).toBeInTheDocument()
+  })
+
+  it('keeps search available in the library and player views', () => {
+    renderPage({}, '/watch?view=library')
+
+    expect(screen.getByLabelText('Search YouTube')).toBeInTheDocument()
+    openPlayer()
+    expect(screen.getByLabelText('Search YouTube')).toBeInTheDocument()
   })
 
   it('hides an ignored discovery channel from the home shelves', async () => {

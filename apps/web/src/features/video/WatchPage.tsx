@@ -89,37 +89,48 @@ import {
   setPlayerAutoplayNext,
   setPlayerSubtitleLayout,
   setShowRelatedVideos,
+  setShowStarterSuggestions,
 } from '../settings/settingsSlice'
 import { WatchSearchBar } from './watch/WatchSearchBar'
 import { YouTubePlayer } from './YouTubePlayer'
 
 /*
  * Watch has seven sub-views. Loading them as separate chunks keeps the first
- * visit to the page small; each view is warmed by the spinner fallback below.
+ * visit to the page small; the loaders below also let us warm the chunks
+ * before a tab is tapped so switching views never waits on the network.
  */
+const loadWatchHomeView = () => import('./watch/WatchHomeView')
+const loadWatchChannelsView = () => import('./watch/WatchChannelsView')
+const loadWatchChannelView = () => import('./watch/WatchChannelView')
+const loadWatchHistoryView = () => import('./watch/WatchHistoryView')
+const loadWatchPlaylistsView = () => import('./watch/WatchPlaylistsView')
+const loadWatchSearchView = () => import('./watch/WatchSearchView')
+const loadVideoLibrary = () => import('./VideoLibrary')
+const loadPlaylistPanel = () => import('./PlaylistPanel')
+
 const WatchHomeView = lazy(() =>
-  import('./watch/WatchHomeView').then((module) => ({ default: module.WatchHomeView })),
+  loadWatchHomeView().then((module) => ({ default: module.WatchHomeView })),
 )
 const WatchChannelsView = lazy(() =>
-  import('./watch/WatchChannelsView').then((module) => ({ default: module.WatchChannelsView })),
+  loadWatchChannelsView().then((module) => ({ default: module.WatchChannelsView })),
 )
 const WatchChannelView = lazy(() =>
-  import('./watch/WatchChannelView').then((module) => ({ default: module.WatchChannelView })),
+  loadWatchChannelView().then((module) => ({ default: module.WatchChannelView })),
 )
 const WatchHistoryView = lazy(() =>
-  import('./watch/WatchHistoryView').then((module) => ({ default: module.WatchHistoryView })),
+  loadWatchHistoryView().then((module) => ({ default: module.WatchHistoryView })),
 )
 const WatchPlaylistsView = lazy(() =>
-  import('./watch/WatchPlaylistsView').then((module) => ({ default: module.WatchPlaylistsView })),
+  loadWatchPlaylistsView().then((module) => ({ default: module.WatchPlaylistsView })),
 )
 const WatchSearchView = lazy(() =>
-  import('./watch/WatchSearchView').then((module) => ({ default: module.WatchSearchView })),
+  loadWatchSearchView().then((module) => ({ default: module.WatchSearchView })),
 )
 const VideoLibrary = lazy(() =>
-  import('./VideoLibrary').then((module) => ({ default: module.VideoLibrary })),
+  loadVideoLibrary().then((module) => ({ default: module.VideoLibrary })),
 )
 const PlaylistPanel = lazy(() =>
-  import('./PlaylistPanel').then((module) => ({ default: module.PlaylistPanel })),
+  loadPlaylistPanel().then((module) => ({ default: module.PlaylistPanel })),
 )
 
 function WatchViewFallback() {
@@ -165,6 +176,18 @@ const VIEWS: WatchView[] = [
   'library',
   'player',
 ]
+
+/** Chunk loader per tab, used to warm views on hover, focus and idle. */
+const WATCH_VIEW_LOADERS: Partial<Record<WatchView, () => Promise<unknown>>> = {
+  home: loadWatchHomeView,
+  search: loadWatchSearchView,
+  history: loadWatchHistoryView,
+  channels: loadWatchChannelsView,
+  channel: loadWatchChannelView,
+  playlists: loadWatchPlaylistsView,
+  playlist: loadPlaylistPanel,
+  library: loadVideoLibrary,
+}
 
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/
 
@@ -259,7 +282,32 @@ export default function WatchPage() {
   const playerSubtitleLayout = useAppSelector((state) => state.settings.playerSubtitleLayout)
   const playerAutoplayNext = useAppSelector((state) => state.settings.playerAutoplayNext)
   const showRelatedVideos = useAppSelector((state) => state.settings.showRelatedVideos)
+  const showStarterSuggestions = useAppSelector((state) => state.settings.showStarterSuggestions)
   const queue = useAppSelector((state) => state.videoQueue)
+
+  const warmView = useCallback((next: WatchView) => {
+    void WATCH_VIEW_LOADERS[next]?.().catch(() => {
+      /* a failed warm-up simply leaves the tap to load the chunk normally */
+    })
+  }, [])
+
+  // Warm the Channels chunk immediately (it is the most common tab and the
+  // heaviest view), then the rest once the browser is idle. Hover/focus on a
+  // tab also warms just that view, so switching never stalls on a fetch.
+  useEffect(() => {
+    warmView('channels')
+    const warmRemaining = () => {
+      for (const load of Object.values(WATCH_VIEW_LOADERS)) {
+        void load?.().catch(() => {})
+      }
+    }
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(warmRemaining, { timeout: 2500 })
+      return () => window.cancelIdleCallback?.(id)
+    }
+    const timer = setTimeout(warmRemaining, 1200)
+    return () => clearTimeout(timer)
+  }, [warmView])
 
   const [searchParams, setSearchParams] = useSearchParams()
   const view = viewFromParams(searchParams)
@@ -1156,11 +1204,9 @@ export default function WatchPage() {
         }
       />
 
-      {view !== 'player' && view !== 'library' && (
-        <section className="rounded-2xl border border-border bg-surface p-2 shadow-sm">
-          <WatchSearchBar value={searchInput} onChange={setSearchInput} onSubmit={openSearch} />
-        </section>
-      )}
+      <section className="rounded-2xl border border-border bg-surface p-2 shadow-sm">
+        <WatchSearchBar value={searchInput} onChange={setSearchInput} onSubmit={openSearch} />
+      </section>
 
       <nav
         aria-label="Watch sections"
@@ -1183,6 +1229,8 @@ export default function WatchPage() {
                   ? 'border-accent/40 bg-accent-soft text-accent-strong'
                   : 'border-border bg-surface text-muted hover:text-text',
               ].join(' ')}
+              onPointerEnter={() => warmView(item.view)}
+              onFocus={() => warmView(item.view)}
               onClick={() =>
                 setWatchView(item.view, item.view === 'player' && youtubeId ? { v: youtubeId } : {})
               }
@@ -1260,11 +1308,13 @@ export default function WatchPage() {
             followedIds={followedIds}
             ignoredIds={ignoredIds}
             followingStarterBusy={followStarterState.isLoading}
+            showStarterSuggestions={showStarterSuggestions}
             onOpenChannel={openChannel}
             onFollowStarter={followStarterPack}
             onDiscover={() => setWatchView('home')}
             onIgnoreChannel={handleIgnoreChannel}
             onRestoreChannel={handleRestoreChannel}
+            onHideStarterSuggestions={() => dispatch(setShowStarterSuggestions(false))}
           />
         )}
 

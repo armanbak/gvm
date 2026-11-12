@@ -346,13 +346,13 @@
   .btn-primary {
     background: var(--accent);
     color: var(--on-accent);
-    box-shadow: 0 6px 16px -12px var(--accent-glow);
+    box-shadow: 0 3px 10px -8px var(--accent-glow);
   }
 
   @media (hover: hover) {
     .btn-primary:hover:not(:disabled) {
       background: color-mix(in oklab, var(--accent) 88%, #000);
-      box-shadow: 0 10px 22px -14px var(--accent-glow);
+      box-shadow: 0 5px 14px -10px var(--accent-glow);
     }
   }
 
@@ -399,13 +399,13 @@
   .btn-danger {
     background: var(--danger-strong);
     color: #fff;
-    box-shadow: 0 6px 16px -12px color-mix(in oklab, var(--danger) 65%, transparent);
+    box-shadow: 0 3px 10px -8px color-mix(in oklab, var(--danger) 65%, transparent);
   }
 
   @media (hover: hover) {
     .btn-danger:hover:not(:disabled) {
       background: color-mix(in oklab, var(--danger-strong) 88%, #000);
-      box-shadow: 0 10px 22px -14px color-mix(in oklab, var(--danger) 75%, transparent);
+      box-shadow: 0 5px 14px -10px color-mix(in oklab, var(--danger) 75%, transparent);
     }
   }
 
@@ -764,10 +764,13 @@
      screen, while the page's subtitle overlay stays inside the same element. */
   .video-fullscreen:fullscreen,
   .video-pseudo-fullscreen {
+    position: fixed;
+    inset: 0;
     width: 100vw;
     height: 100dvh;
     max-width: none;
     max-height: none;
+    margin: 0;
     padding: 0;
     overflow: hidden;
   }

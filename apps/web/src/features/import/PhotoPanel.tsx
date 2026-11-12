@@ -3,9 +3,11 @@ import { CheckSquare, Sparkle, Square, TextT } from '@phosphor-icons/react'
 import {
   EXTRACT_MARKING_LABELS,
   EXTRACT_MARKINGS,
+  GEMINI_MODELS,
   type AiExtractItem,
   type ExtractMarking,
 } from '@wortschatz/shared'
+import { useAppSelector } from '../../app/hooks'
 import { SelectField } from '../../components/ui/FormField'
 import { Spinner } from '../../components/ui/Spinner'
 import { messageFor } from '../account/apiError'
@@ -19,6 +21,8 @@ const MARKING_OPTIONS = EXTRACT_MARKINGS.map((value) => ({
   label: EXTRACT_MARKING_LABELS[value],
 }))
 
+const MODEL_OPTIONS = GEMINI_MODELS.map((model) => ({ value: model.id, label: model.label }))
+
 function photoProblem(problem: ImageProblem): string {
   if (problem === 'type') return 'That file is not a photo. Choose a JPG, PNG, WebP or HEIC image.'
   if (problem === 'size') return 'That photo is larger than 8 MB. Choose a smaller one.'
@@ -31,10 +35,12 @@ function photoProblem(problem: ImageProblem): string {
  * normal AI dialog, which writes the full entries into the library.
  */
 export function PhotoPanel() {
+  const defaultModel = useAppSelector((state) => state.settings.defaultModel)
   const [extract, extractState] = useExtractWordsMutation()
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [photo, setPhoto] = useState<{ data: string; previewUrl: string } | null>(null)
   const [marking, setMarking] = useState<ExtractMarking>('all')
+  const [model, setModel] = useState(defaultModel)
   const [items, setItems] = useState<AiExtractItem[] | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [error, setError] = useState<string | null>(null)
@@ -74,6 +80,7 @@ export function PhotoPanel() {
       const answer = await extract({
         image: { mimeType: 'image/jpeg', data: photo.data },
         marking,
+        model,
       }).unwrap()
       setItems(answer.extraction.words)
       setSelected(new Set(answer.extraction.words.map((item) => item.word)))
@@ -108,12 +115,20 @@ export function PhotoPanel() {
           onClear={clearPhoto}
         />
 
-        <SelectField
-          label="Welche Markierung?"
-          value={marking}
-          options={MARKING_OPTIONS}
-          onChange={(value) => setMarking(value as ExtractMarking)}
-        />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <SelectField
+            label="Welche Markierung?"
+            value={marking}
+            options={MARKING_OPTIONS}
+            onChange={(value) => setMarking(value as ExtractMarking)}
+          />
+          <SelectField
+            label="KI-Modell"
+            value={model}
+            options={MODEL_OPTIONS}
+            onChange={setModel}
+          />
+        </div>
 
         <div className="flex flex-wrap gap-2">
           <button
@@ -224,6 +239,7 @@ export function PhotoPanel() {
         onOpenChange={setAiOpen}
         mode="save"
         initial={seed}
+        initialModel={model}
         saveLabel="In die Wortliste speichern"
       />
     </div>

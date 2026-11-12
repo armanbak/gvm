@@ -238,6 +238,9 @@ const settingsSlice = createSlice({
     setShowRelatedVideos(state, action: PayloadAction<boolean>) {
       state.showRelatedVideos = action.payload
     },
+    setShowStarterSuggestions(state, action: PayloadAction<boolean>) {
+      state.showStarterSuggestions = action.payload
+    },
     ignoreChannel(state, action: PayloadAction<string>) {
       const id = action.payload.trim()
       if (!id || state.ignoredChannelIds.includes(id)) return
@@ -327,6 +330,7 @@ export const {
   setPlayerSubtitleLayout,
   setPlayerAutoplayNext,
   setShowRelatedVideos,
+  setShowStarterSuggestions,
   ignoreChannel,
   setIgnoredChannels,
   setPrefetchPersian,

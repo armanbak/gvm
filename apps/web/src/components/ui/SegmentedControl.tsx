@@ -52,7 +52,7 @@ export function SegmentedControl<T extends string>({
             {active && (
               <motion.span
                 layoutId={`${group}-highlight`}
-                className="segment-pill absolute inset-0 rounded-full bg-accent shadow-[0_6px_16px_-10px_var(--accent-glow)]"
+                className="segment-pill absolute inset-0 rounded-full bg-accent shadow-sm"
                 transition={{ type: 'spring', stiffness: 480, damping: 38 }}
               />
             )}

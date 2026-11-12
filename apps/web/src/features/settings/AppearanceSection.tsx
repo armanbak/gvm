@@ -523,8 +523,8 @@ function FontPicker({
             className={[
               'min-w-0 rounded-control border px-2 py-1.5 text-left transition-all',
               active
-                ? 'border-accent/40 bg-accent-soft/60 shadow-[0_0_0_3px_var(--accent-glow)]'
-                : 'border-border bg-surface hover:-translate-y-0.5 hover:border-border-strong hover:shadow-card',
+                ? 'border-accent/40 bg-accent-soft/60'
+                : 'border-border bg-surface hover:-translate-y-0.5 hover:border-border-strong',
             ].join(' ')}
           >
             <span className="flex items-start justify-between gap-1">
@@ -572,8 +572,8 @@ function ThemeModePicker({
             className={[
               'group relative overflow-hidden rounded-control border text-left transition-all',
               active
-                ? 'border-accent/40 bg-accent-soft/60 shadow-[0_0_0_3px_var(--accent-glow)]'
-                : 'border-border bg-surface hover:-translate-y-0.5 hover:border-border-strong hover:shadow-card',
+                ? 'border-accent/40 bg-accent-soft/60'
+                : 'border-border bg-surface hover:-translate-y-0.5 hover:border-border-strong',
             ].join(' ')}
           >
             <span
@@ -596,7 +596,7 @@ function ThemeModePicker({
               </span>
             </span>
             {active && (
-              <span className="absolute right-1.5 top-1.5 flex size-5 items-center justify-center rounded-full bg-surface text-accent-strong shadow-card">
+              <span className="absolute right-1.5 top-1.5 flex size-5 items-center justify-center rounded-full bg-surface text-accent-strong shadow-sm">
                 <Check size={12} weight="bold" />
               </span>
             )}
@@ -851,7 +851,7 @@ export function AppearanceSection() {
                     'group relative flex items-center gap-2.5 rounded-control border p-2 text-left transition-all',
                     active
                       ? 'border-accent/40 bg-accent-soft/50'
-                      : 'border-border bg-surface hover:-translate-y-0.5 hover:border-border-strong hover:shadow-card',
+                      : 'border-border bg-surface hover:-translate-y-0.5 hover:border-border-strong',
                   ].join(' ')}
                 >
                   <span className="flex shrink-0 -space-x-1.5">

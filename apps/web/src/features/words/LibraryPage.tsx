@@ -92,7 +92,9 @@ export default function LibraryPage() {
   const section = scopeType === 'section' ? sections.find((s) => s.id === scopeId) : undefined
   const parent = section ? categories.find((c) => c.id === section.categoryId) : undefined
 
-  const title = section?.name ?? category?.name ?? 'Library'
+  // The page is always the Library; the scope is explained below it. Showing
+  // the section name here made the destination look like a different page.
+  const title = 'Library'
   const description = section
     ? `Every word in ${section.name}${parent ? ` · ${parent.name}` : ''}.`
     : category

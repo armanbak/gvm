@@ -280,9 +280,11 @@ export function WatchPlayerBar({
       ) : (
         <div
           className={[
-            'watch-player-bar relative overflow-hidden border-t border-white/10 bg-[linear-gradient(180deg,#11151e_0%,#090c11_100%)] text-white',
+            'watch-player-bar overflow-hidden border-t border-white/10 bg-[linear-gradient(180deg,#11151e_0%,#090c11_100%)] text-white',
             active
-              ? 'shrink-0 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5 sm:px-4'
+              ? // Float over the picture in fullscreen so the video itself
+                // still fills the whole viewport; the bar can be hidden too.
+                'absolute inset-x-0 bottom-0 z-20 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5 sm:px-4'
               : 'px-3 py-3 sm:px-4 sm:py-3.5',
           ].join(' ')}
         >

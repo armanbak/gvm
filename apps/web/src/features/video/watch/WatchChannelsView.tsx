@@ -18,11 +18,15 @@ interface WatchChannelsViewProps {
   followedIds: Set<string>
   ignoredIds: Set<string>
   followingStarterBusy: boolean
+  /** Whether the curated starter suggestions are shown at all. */
+  showStarterSuggestions: boolean
   onOpenChannel: (channelId: string) => void
   onFollowStarter: () => void
   onDiscover: () => void
   onIgnoreChannel: (channelId: string) => void
   onRestoreChannel: (channelId: string) => void
+  /** Removes the whole suggestion shelf, including hidden-channel restore. */
+  onHideStarterSuggestions: () => void
 }
 
 /** The channels you follow, ready to open or unfollow. */
@@ -33,11 +37,13 @@ export function WatchChannelsView({
   followedIds,
   ignoredIds,
   followingStarterBusy,
+  showStarterSuggestions,
   onOpenChannel,
   onFollowStarter,
   onDiscover,
   onIgnoreChannel,
   onRestoreChannel,
+  onHideStarterSuggestions,
 }: WatchChannelsViewProps) {
   const [channelLink, setChannelLink] = useState('')
   const [status, setStatus] = useState<string | null>(null)
@@ -47,10 +53,14 @@ export function WatchChannelsView({
   const [followChannel, followState] = useFollowChannelMutation()
   const busy = resolveState.isFetching || followState.isLoading
 
-  const suggested = STARTER_CHANNELS.filter(
-    (channel) => !followedIds.has(channel.channelId) && !ignoredIds.has(channel.channelId),
-  )
-  const hidden = STARTER_CHANNELS.filter((channel) => ignoredIds.has(channel.channelId))
+  const suggested = showStarterSuggestions
+    ? STARTER_CHANNELS.filter(
+        (channel) => !followedIds.has(channel.channelId) && !ignoredIds.has(channel.channelId),
+      )
+    : []
+  const hidden = showStarterSuggestions
+    ? STARTER_CHANNELS.filter((channel) => ignoredIds.has(channel.channelId))
+    : []
   const filteredSuggested =
     category === 'all' ? suggested : suggested.filter((channel) => channel.category === category)
 
@@ -237,15 +247,25 @@ export function WatchChannelsView({
                 The best German news, science, history and learning channels — with real photos.
               </p>
             </div>
-            <button
-              type="button"
-              className="btn btn-outline min-h-9 px-3 text-sm"
-              disabled={followingStarterBusy}
-              onClick={onFollowStarter}
-            >
-              <Sparkle size={16} weight="bold" />
-              {followingStarterBusy ? 'Adding channels…' : `Follow all ${suggested.length}`}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className="btn btn-ghost min-h-9 px-2.5 text-sm text-muted hover:text-danger"
+                onClick={onHideStarterSuggestions}
+              >
+                <X size={15} weight="bold" />
+                Remove suggestions
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline min-h-9 px-3 text-sm"
+                disabled={followingStarterBusy}
+                onClick={onFollowStarter}
+              >
+                <Sparkle size={16} weight="bold" />
+                {followingStarterBusy ? 'Adding channels…' : `Follow all ${suggested.length}`}
+              </button>
+            </div>
           </div>
           <div className="flex flex-wrap gap-1.5">
             <button

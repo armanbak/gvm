@@ -46,6 +46,8 @@ export interface AiDialogProps {
   /** `save` writes every result into the library; `fill` hands one back to the editor. */
   mode: 'save' | 'fill'
   initial?: string
+  /** Model preselected for this run; defaults to the saved default model. */
+  initialModel?: string
   initialType?: WordType
   onFill?: (word: Word) => void
   /** Called once every result has been written, so the list can start over. */
@@ -113,6 +115,7 @@ export function AiDialog({
   onOpenChange,
   mode,
   initial,
+  initialModel,
   initialType,
   onFill,
   onSaved,
@@ -134,7 +137,7 @@ export function AiDialog({
   const [fetchExistingWords] = useLazyListExistingWordsQuery()
 
   const [text, setText] = useState(initial ?? '')
-  const [model, setModel] = useState(defaultModel)
+  const [model, setModel] = useState(initialModel ?? defaultModel)
   const [results, setResults] = useState<AiWord[]>([])
   const [selected, setSelected] = useState(0)
   /** What the save run does when the library already has this lemma. */
@@ -183,9 +186,9 @@ export function AiDialog({
   useEffect(() => {
     if (!open) return
     setText(initial ?? '')
-    setModel(defaultModel)
+    setModel(initialModel ?? defaultModel)
     resetOutput()
-  }, [open, initial, defaultModel])
+  }, [open, initial, initialModel, defaultModel])
 
   // Abort a running request on unmount only. The request itself is started from
   // the click handler below, never from an effect, so StrictMode never fires it twice.

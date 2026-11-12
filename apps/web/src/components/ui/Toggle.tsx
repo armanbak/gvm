@@ -19,7 +19,7 @@ export function Toggle({ label, checked, onChange }: ToggleProps) {
         aria-hidden="true"
         className={[
           'toggle-track relative h-6 w-11 shrink-0 rounded-full transition-colors duration-200',
-          checked ? 'bg-accent shadow-[0_0_0_3px_var(--accent-glow)]' : 'bg-border',
+          checked ? 'bg-accent' : 'bg-border',
         ].join(' ')}
         data-checked={checked}
       >

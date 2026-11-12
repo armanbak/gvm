@@ -147,14 +147,14 @@ describe('LibraryPage', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Daily' }))
 
     expect(screen.getByTestId('location')).toHaveTextContent('/library/category/c1?type=verb')
-    expect(await screen.findByRole('heading', { name: 'Daily' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Library' })).toBeInTheDocument()
   })
 
   it('opens a category or section directly from the URL', async () => {
     categories = [{ id: 'c1', name: 'Daily', color: 'teal', sortOrder: 0 }]
     renderPage('/library/category/c1')
 
-    expect(await screen.findByRole('heading', { name: 'Daily' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Library' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Daily' })).toHaveClass('bg-accent-soft')
     await waitFor(() => {
       const urls = fetchMock.mock.calls.map((call) => requestUrl(call[0]))

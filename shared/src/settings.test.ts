@@ -261,6 +261,7 @@ describe('normalizeSettings', () => {
       playerUseGlobalLayout: true,
       playerAutoplayNext: false,
       showRelatedVideos: true,
+      showStarterSuggestions: true,
       playerSubtitleLayout: { x: 50, y: 84, fontSize: 18 },
     })
     expect(normalizeSettings({ playerSpeed: 1.5 }).playerSpeed).toBe(1.5)
@@ -270,6 +271,10 @@ describe('normalizeSettings', () => {
     expect(normalizeSettings({ playerAutoplayNext: true }).playerAutoplayNext).toBe(true)
     expect(normalizeSettings({ showRelatedVideos: false }).showRelatedVideos).toBe(false)
     expect(normalizeSettings({ showRelatedVideos: 'no' as never }).showRelatedVideos).toBe(true)
+    expect(normalizeSettings({ showStarterSuggestions: false }).showStarterSuggestions).toBe(false)
+    expect(normalizeSettings({ showStarterSuggestions: 'no' as never }).showStarterSuggestions).toBe(
+      true,
+    )
     expect(
       normalizeSettings({
         playerSubtitleLayout: { x: 120, y: -4, fontSize: 80 },

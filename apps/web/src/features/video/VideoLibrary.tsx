@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import * as Dialog from '@radix-ui/react-dialog'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import {
@@ -690,14 +691,15 @@ function VideoLibraryFab({
   const locked = useAppSelector((state) => state.settings.fabLocked)
   const reduceMotion = useReducedMotion() ?? false
   const [open, setOpen] = useState(false)
-  const [spot, setSpot] = useState<FabSpot | null>(null)
+  // Read the saved spot during the first render so the button never starts in
+  // the default corner and then jumps to where the reader left it.
+  const [spot, setSpot] = useState<FabSpot | null>(() => loadSpot())
   const containerRef = useRef<HTMLDivElement | null>(null)
   const dragRef = useRef<{ startX: number; startY: number; startBottom: number } | null>(null)
   const tapHandledRef = useRef(false)
   const [dragging, setDragging] = useState(false)
 
   useEffect(() => {
-    setSpot(loadSpot())
     const onResize = () =>
       setSpot((prev) => (prev ? { ...prev, bottom: clampBottom(prev.bottom) } : prev))
     window.addEventListener('resize', onResize)
@@ -800,13 +802,15 @@ function VideoLibraryFab({
     },
   ]
 
-  return (
+  // Portal to the body so the route entrance transform cannot make the fixed
+  // button travel with the page before it settles.
+  return createPortal(
     <motion.div
       ref={containerRef}
       className={[
         'fixed z-30 flex flex-col-reverse items-end gap-2',
         locked || !spot
-          ? 'bottom-[calc(var(--bottom-nav-h)+16px)] right-4 md:bottom-6 md:right-6'
+          ? 'bottom-[calc(var(--bottom-nav-h)+24px)] right-4 md:bottom-8 md:right-6'
           : '',
       ].join(' ')}
       style={
@@ -883,6 +887,7 @@ function VideoLibraryFab({
           </motion.ul>
         )}
       </AnimatePresence>
-    </motion.div>
+    </motion.div>,
+    document.body,
   )
 }

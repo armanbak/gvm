@@ -284,6 +284,8 @@ export interface Settings {
   playerAutoplayNext: boolean
   /** Show the related-videos sidebar beside the player. */
   showRelatedVideos: boolean
+  /** Show the curated starter-channel suggestions in Channels. */
+  showStarterSuggestions: boolean
   /** Channels hidden from Discover, recommendations and related shelves. */
   ignoredChannelIds: string[]
   /**
@@ -357,6 +359,7 @@ export const DEFAULT_SETTINGS: Settings = {
   playerSubtitleLayout: DEFAULT_PLAYER_SUBTITLE_LAYOUT,
   playerAutoplayNext: false,
   showRelatedVideos: true,
+  showStarterSuggestions: true,
   ignoredChannelIds: [],
   prefetchPersian: true,
   prefetchMinLevel: 'B1',
@@ -547,6 +550,9 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
   }
   if (typeof raw.showRelatedVideos !== 'boolean') {
     merged.showRelatedVideos = DEFAULT_SETTINGS.showRelatedVideos
+  }
+  if (typeof raw.showStarterSuggestions !== 'boolean') {
+    merged.showStarterSuggestions = DEFAULT_SETTINGS.showStarterSuggestions
   }
   merged.ignoredChannelIds = Array.isArray(raw.ignoredChannelIds)
     ? [

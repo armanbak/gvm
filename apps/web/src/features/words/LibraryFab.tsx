@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Plus, Sparkle, SquaresFour } from '@phosphor-icons/react'
 import { useAppSelector } from '../../app/hooks'
@@ -194,13 +195,16 @@ export function LibraryFab({ hasWords, onAddAi, onSelect }: LibraryFabProps) {
       : []),
   ]
 
-  return (
+  // Portal to the body: `position: fixed` inside the route's entrance
+  // transform would otherwise be relative to the animating page and the
+  // button visibly jumped to its corner once the animation finished.
+  return createPortal(
     <motion.div
       ref={containerRef}
       className={[
         'fixed z-30 flex flex-col-reverse items-end gap-2',
         locked || !spot
-          ? 'bottom-[calc(var(--bottom-nav-h)+16px)] right-4 md:bottom-6 md:right-6'
+          ? 'bottom-[calc(var(--bottom-nav-h)+24px)] right-4 md:bottom-8 md:right-6'
           : '',
       ].join(' ')}
       style={
@@ -281,6 +285,7 @@ export function LibraryFab({ hasWords, onAddAi, onSelect }: LibraryFabProps) {
           </motion.ul>
         )}
       </AnimatePresence>
-    </motion.div>
+    </motion.div>,
+    document.body,
   )
 }

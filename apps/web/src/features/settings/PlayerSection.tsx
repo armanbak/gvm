@@ -28,6 +28,7 @@ import {
   setPlayerSubtitleLayout,
   setPlayerUseGlobalLayout,
   setShowRelatedVideos,
+  setShowStarterSuggestions,
   setPrefetchLookaheadMinutes,
   setPrefetchMinLevel,
   setPrefetchPersian,
@@ -146,6 +147,11 @@ export function PlayerSection() {
             label="Show related videos beside the player"
             checked={settings.showRelatedVideos}
             onChange={(checked) => dispatch(setShowRelatedVideos(checked))}
+          />
+          <Toggle
+            label="Show suggested starter channels"
+            checked={settings.showStarterSuggestions}
+            onChange={(checked) => dispatch(setShowStarterSuggestions(checked))}
           />
         </div>
       </section>

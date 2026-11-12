@@ -76,6 +76,7 @@ describe('settings shape', () => {
       'showQuickSignOut',
       'showQuickTheme',
       'showRelatedVideos',
+      'showStarterSuggestions',
       'subtitleFollow',
       'subtitleLines',
       'subtitleMode',
