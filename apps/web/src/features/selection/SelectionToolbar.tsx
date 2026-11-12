@@ -11,6 +11,7 @@ import {
 import { motion } from 'framer-motion'
 import { useMatch } from 'react-router-dom'
 import { copyText } from '../import/copyText'
+import { topLayerTarget } from '../../lib/topLayer'
 import { AiDialog } from '../ai/AiDialog'
 import { useGeneratePersianOnlyMutation, useTranslateTextMutation } from '../api/apiSlice'
 import {
@@ -281,6 +282,6 @@ export function SelectionToolbar() {
         </div>
       )}
     </motion.div>,
-    document.body,
+    topLayerTarget() ?? document.body,
   )
 }

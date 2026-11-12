@@ -19,6 +19,7 @@ import { type SubtitleMode, type SubtitleTap } from '@wortschatz/shared'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
 import { SelectField } from '../../components/ui/FormField'
 import { Toggle } from '../../components/ui/Toggle'
+import { topLayerTarget } from '../../lib/topLayer'
 import {
   setShowPersian,
   setSubtitleFollow,
@@ -243,8 +244,10 @@ export function WatchPlayerBar({
     setConfirmClear(false)
   }
 
-  const target =
-    typeof document === 'undefined' ? null : (document.fullscreenElement ?? document.body)
+  // The settings sheet must live in the same top layer as the player: portaling
+  // it to the body leaves it inert behind a modal pseudo-fullscreen dialog and
+  // behind the native fullscreen element.
+  const target = topLayerTarget()
   const showPlayback = youtube && onSeek !== undefined && onTogglePlayback !== undefined
   const showMove = settings.subtitleMode === 'overlay' || active
   const durationSeconds = duration > 0 ? duration : 0

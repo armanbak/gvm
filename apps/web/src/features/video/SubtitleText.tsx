@@ -12,6 +12,7 @@ import { X } from '@phosphor-icons/react'
 import { detectSeparableVerb, separableSplitLabel, type SubtitleTap } from '@wortschatz/shared'
 import { useAppSelector } from '../../app/hooks'
 import { Spinner } from '../../components/ui/Spinner'
+import { topLayerTarget } from '../../lib/topLayer'
 import { contextMeaningFor } from '../ai/contextMeaning'
 import { type PersianResult } from './persian'
 import { persianCacheKey, readPersianCache, writePersianCache } from './persianCache'
@@ -547,7 +548,8 @@ function PersianBubble({ bubble, tap, queued, onClose, onRetry, onLookup }: Pers
   }, [onClose])
 
   if (typeof document === 'undefined') return null
-  const target = document.fullscreenElement ?? document.body
+  const target = topLayerTarget()
+  if (!target) return null
 
   return createPortal(
     <div

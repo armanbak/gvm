@@ -303,6 +303,53 @@ describe('SubtitleView', () => {
     expect(onMoveModeChange).toHaveBeenCalledWith(false)
   })
 
+  it('resizes the overlay width around its centre and commits on release', () => {
+    const onLayoutChange = vi.fn()
+    const store = configureStore({
+      reducer: { settings: settingsReducer, videoQueue: queueReducer },
+    })
+    const { container } = render(
+      <Provider store={store}>
+        <div data-testid="stage" className="relative">
+          <SubtitleView
+            cues={CUES}
+            time={2}
+            mode="overlay"
+            lines={2}
+            layout={{ x: 50, y: 50, fontSize: 18, width: 80 }}
+            onLayoutChange={onLayoutChange}
+            moveMode
+            onMoveModeChange={() => {}}
+            tap="queue"
+            onLookup={() => {}}
+            onQueue={() => {}}
+            onExplainPersian={async () => ({ persian: null, persianNote: null, error: null })}
+            onSeek={() => {}}
+            openBubbleKey={null}
+            onBubbleKeyChange={() => {}}
+          />
+        </div>
+      </Provider>,
+    )
+    const stage = container.querySelector('[data-testid="stage"]') as HTMLElement
+    const overlay = document.querySelector('[data-subtitle-x="50"]') as HTMLElement
+    stage.getBoundingClientRect = () =>
+      ({ left: 0, top: 0, width: 800, height: 450, right: 800, bottom: 450 }) as DOMRect
+    overlay.getBoundingClientRect = () =>
+      ({ left: 320, top: 210, width: 640, height: 30, right: 960, bottom: 240 }) as DOMRect
+
+    const grip = screen.getByRole('button', { name: 'Resize subtitles' })
+    fireEvent.pointerDown(grip, { pointerId: 2, clientX: 960, clientY: 225 })
+    fireEvent.pointerMove(grip, { pointerId: 2, clientX: 1000, clientY: 225 })
+
+    // The centre is fixed, so 40px on one side widens the box by 80px (10%).
+    const resized = onLayoutChange.mock.calls.at(-1)?.[0] as SubtitleLayout
+    expect(resized).toMatchObject({ x: 50, y: 50, width: 90 })
+
+    fireEvent.pointerUp(grip, { pointerId: 2, clientX: 1000, clientY: 225 })
+    expect(onLayoutChange).toHaveBeenLastCalledWith(resized, true)
+  })
+
   it('renders nothing over gaps', () => {
     const store = configureStore({
       reducer: { settings: settingsReducer, videoQueue: queueReducer },

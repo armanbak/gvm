@@ -1,4 +1,5 @@
 import * as Dialog from '@radix-ui/react-dialog'
+import { topLayerTarget } from '../../lib/topLayer'
 
 interface ConfirmDialogProps {
   open: boolean
@@ -26,7 +27,7 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
+      <Dialog.Portal container={topLayerTarget() ?? undefined}>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px]" />
         <Dialog.Content
           role="alertdialog"

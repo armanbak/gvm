@@ -13,6 +13,7 @@ import {
   type WordType,
 } from '@wortschatz/shared'
 import { useAppSelector } from '../../app/hooks'
+import { topLayerTarget } from '../../lib/topLayer'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { SelectField, TextArea, TextField } from '../../components/ui/FormField'
 import { Toast } from '../../components/ui/Toast'
@@ -586,7 +587,7 @@ export function AiDialog({
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
+      <Dialog.Portal container={topLayerTarget() ?? undefined}>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px]" />
         <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[min(640px,94vw)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-card border border-border bg-surface p-5 shadow-card focus:outline-none">
           <AiDialogHeader

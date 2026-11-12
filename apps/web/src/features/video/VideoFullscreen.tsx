@@ -28,29 +28,36 @@ interface VideoFullscreenProps {
  * modally puts the player in the browser's top layer, so it escapes transformed
  * ancestors (the page entrance animation) and page chrome without reparenting
  * the iframe — a portal would reload the video.
+ *
+ * Browsers refuse `requestFullscreen()` on a `<dialog>` itself ("Dialog
+ * elements are invalid"), so the request goes to the inner screen wrapper.
+ * The dialog is only the top-layer fallback for platforms without element
+ * fullscreen.
  */
 export function VideoFullscreen({ children, label }: VideoFullscreenProps) {
   const frameRef = useRef<HTMLDialogElement | null>(null)
+  const screenRef = useRef<HTMLDivElement | null>(null)
   const [nativeActive, setNativeActive] = useState(false)
   const [pseudo, setPseudo] = useState(false)
   const [supported, setSupported] = useState(false)
   const active = nativeActive || pseudo
 
   useEffect(() => {
+    // The top-layer fallback always works, so the button stays enabled even on
+    // platforms without the element Fullscreen API.
     setSupported(true)
+    const screen = screenRef.current
     function onChange(): void {
-      const frame = frameRef.current
       const doc = document as Document & {
         webkitFullscreenElement?: Element | null
-        webkitFullscreenEnabled?: boolean
       }
       const entered =
-        frame !== null &&
-        (document.fullscreenElement === frame || doc.webkitFullscreenElement === frame)
+        screen !== null &&
+        (document.fullscreenElement === screen || doc.webkitFullscreenElement === screen)
       setNativeActive(entered)
       if (entered) {
         // Never inherit the scroll offset that caused the page jump.
-        frame.scrollTop = 0
+        if (frameRef.current) frameRef.current.scrollTop = 0
         window.scrollTo(0, 0)
       }
     }
@@ -110,15 +117,17 @@ export function VideoFullscreen({ children, label }: VideoFullscreenProps) {
   }, [pseudo])
 
   function toggle(): void {
-    const frame = frameRef.current as (HTMLDialogElement & {
-      webkitRequestFullscreen?: () => Promise<void> | void
-    }) | null
-    if (!frame) return
+    const screen = screenRef.current as
+      | (HTMLDivElement & {
+          webkitRequestFullscreen?: () => Promise<void> | void
+        })
+      | null
+    if (!screen) return
     const doc = document as Document & {
       webkitFullscreenElement?: Element | null
       webkitExitFullscreen?: () => Promise<void> | void
     }
-    if (document.fullscreenElement === frame || doc.webkitFullscreenElement === frame) {
+    if (document.fullscreenElement === screen || doc.webkitFullscreenElement === screen) {
       const exit = document.exitFullscreen?.bind(document) ?? doc.webkitExitFullscreen?.bind(doc)
       void Promise.resolve(exit?.()).catch(() => setNativeActive(false))
       return
@@ -127,16 +136,16 @@ export function VideoFullscreen({ children, label }: VideoFullscreenProps) {
       setPseudo(false)
       return
     }
-    if (typeof frame.requestFullscreen === 'function') {
-      void frame.requestFullscreen().catch(() => {
+    if (typeof screen.requestFullscreen === 'function') {
+      void screen.requestFullscreen().catch(() => {
         // Permission denied (e.g. inside an iframe, or iOS) keeps the same
         // layout by opening the dialog over the viewport instead.
         setPseudo(true)
       })
       return
     }
-    if (typeof frame.webkitRequestFullscreen === 'function') {
-      void Promise.resolve(frame.webkitRequestFullscreen()).catch(() => setPseudo(true))
+    if (typeof screen.webkitRequestFullscreen === 'function') {
+      void Promise.resolve(screen.webkitRequestFullscreen()).catch(() => setPseudo(true))
       return
     }
     setPseudo(true)
@@ -150,17 +159,22 @@ export function VideoFullscreen({ children, label }: VideoFullscreenProps) {
       onClose={() => setPseudo(false)}
       className={[
         'video-frame m-0 w-full max-w-none border-0 bg-transparent p-0',
-        // Outside fullscreen the dialog needs `relative` to stay in the page
-        // flow (the browser otherwise positions it absolutely). Inside
-        // fullscreen that same utility would beat `fixed`, so drop it there.
-        active || pseudo ? '' : 'relative',
-        active ? 'video-fullscreen flex flex-col bg-black' : '',
-        pseudo ? 'video-pseudo-fullscreen fixed inset-0 z-[200] flex flex-col bg-black' : '',
-      ]
-        .filter(Boolean)
-        .join(' ')}
+        // Outside the fallback the dialog needs `relative` to stay in the page
+        // flow (the browser otherwise positions it absolutely). Inside the
+        // fallback that same utility would beat `fixed`, so drop it there.
+        pseudo
+          ? 'video-pseudo-fullscreen fixed inset-0 z-[200] flex flex-col bg-black'
+          : 'relative',
+      ].join(' ')}
     >
-      {children({ active, supported, toggle })}
+      <div
+        ref={screenRef}
+        className={['video-screen', active ? 'video-fullscreen flex flex-col bg-black' : ''].join(
+          ' ',
+        )}
+      >
+        {children({ active, supported, toggle })}
+      </div>
     </dialog>
   )
 }

@@ -767,12 +767,22 @@
     position: fixed;
     inset: 0;
     width: 100vw;
+    /* Older mobile browsers lack `dvh`; keep a vh fallback first. */
+    height: 100vh;
     height: 100dvh;
     max-width: none;
     max-height: none;
     margin: 0;
     padding: 0;
     overflow: hidden;
+  }
+
+  /* The inner screen is the element that actually enters native fullscreen;
+     it also fills the dialog in the top-layer fallback. */
+  .video-pseudo-fullscreen .video-screen {
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: 0;
   }
 
   .video-fullscreen:fullscreen .player-stage,
