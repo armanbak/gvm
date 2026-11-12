@@ -241,6 +241,14 @@ const settingsSlice = createSlice({
     setShowStarterSuggestions(state, action: PayloadAction<boolean>) {
       state.showStarterSuggestions = action.payload
     },
+    setWatchFeedLatest(state, action: PayloadAction<boolean>) {
+      state.watchFeedLatest = action.payload
+    },
+    setWatchFeedChannelIds(state, action: PayloadAction<string[]>) {
+      state.watchFeedChannelIds = [
+        ...new Set(action.payload.map((id) => id.trim()).filter(Boolean)),
+      ].slice(0, 200)
+    },
     ignoreChannel(state, action: PayloadAction<string>) {
       const id = action.payload.trim()
       if (!id || state.ignoredChannelIds.includes(id)) return
@@ -331,6 +339,8 @@ export const {
   setPlayerAutoplayNext,
   setShowRelatedVideos,
   setShowStarterSuggestions,
+  setWatchFeedLatest,
+  setWatchFeedChannelIds,
   ignoreChannel,
   setIgnoredChannels,
   setPrefetchPersian,

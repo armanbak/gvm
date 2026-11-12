@@ -286,6 +286,10 @@ export interface Settings {
   showRelatedVideos: boolean
   /** Show the curated starter-channel suggestions in Channels. */
   showStarterSuggestions: boolean
+  /** Show only the newest upload from each selected channel on Watch home. */
+  watchFeedLatest: boolean
+  /** Channels included in Watch home's latest feed; empty means every followed channel. */
+  watchFeedChannelIds: string[]
   /** Channels hidden from Discover, recommendations and related shelves. */
   ignoredChannelIds: string[]
   /**
@@ -360,6 +364,8 @@ export const DEFAULT_SETTINGS: Settings = {
   playerAutoplayNext: false,
   showRelatedVideos: true,
   showStarterSuggestions: true,
+  watchFeedLatest: false,
+  watchFeedChannelIds: [],
   ignoredChannelIds: [],
   prefetchPersian: true,
   prefetchMinLevel: 'B1',
@@ -554,6 +560,19 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
   if (typeof raw.showStarterSuggestions !== 'boolean') {
     merged.showStarterSuggestions = DEFAULT_SETTINGS.showStarterSuggestions
   }
+  if (typeof raw.watchFeedLatest !== 'boolean') {
+    merged.watchFeedLatest = DEFAULT_SETTINGS.watchFeedLatest
+  }
+  merged.watchFeedChannelIds = Array.isArray(raw.watchFeedChannelIds)
+    ? [
+        ...new Set(
+          raw.watchFeedChannelIds
+            .filter((id): id is string => typeof id === 'string')
+            .map((id) => id.trim())
+            .filter(Boolean),
+        ),
+      ].slice(0, 200)
+    : DEFAULT_SETTINGS.watchFeedChannelIds
   merged.ignoredChannelIds = Array.isArray(raw.ignoredChannelIds)
     ? [
         ...new Set(

@@ -70,6 +70,7 @@ import type {
   YoutubeChannelPage,
   YoutubeChannelSummary,
   YoutubeHome,
+  YoutubeHomeQuery,
   YoutubeSearchFilters,
   YoutubeSearchPage,
   YoutubeSearchType,
@@ -264,7 +265,13 @@ export const apiSlice = createApi({
     }),
     generatePersianBatch: builder.mutation<
       { items: PersianBatchItem[]; invalid?: []; slot?: AiSlot },
-      { words: string[]; contexts: string[]; cues?: string[]; batchIndex?: number; keyOffset?: number }
+      {
+        words: string[]
+        contexts: string[]
+        cues?: string[]
+        batchIndex?: number
+        keyOffset?: number
+      }
     >({
       query: (body) => ({ url: '/ai', method: 'POST', body: { task: 'persian_batch', ...body } }),
     }),
@@ -339,8 +346,17 @@ export const apiSlice = createApi({
     }),
 
     /* ---------- anonymous YouTube hub ---------- */
-    getYoutubeHome: builder.query<YoutubeHome, void>({
-      query: () => '/youtube/home',
+    getYoutubeHome: builder.query<YoutubeHome, YoutubeHomeQuery | void>({
+      query: (args) => ({
+        url: '/youtube/home',
+        params:
+          args?.latestPerChannel === true
+            ? {
+                latest: '1',
+                ...(args.channelIds?.length ? { channels: args.channelIds.join(',') } : {}),
+              }
+            : {},
+      }),
       providesTags: ['YoutubeHome'],
     }),
     searchYoutube: builder.query<
@@ -499,10 +515,7 @@ export const apiSlice = createApi({
     getBookCatalog: builder.query<{ books: CatalogBook[] }, void>({
       query: () => '/books/catalog',
     }),
-    searchBookCatalog: builder.query<
-      { books: BookCatalogHit[] },
-      { q?: string; level?: string }
-    >({
+    searchBookCatalog: builder.query<{ books: BookCatalogHit[] }, { q?: string; level?: string }>({
       query: ({ q = '', level }) => {
         const params = new URLSearchParams()
         if (q.trim()) params.set('q', q.trim())
@@ -530,10 +543,7 @@ export const apiSlice = createApi({
       query: (bookKey) => `/books/${encodeURIComponent(bookKey)}`,
       providesTags: (_result, _error, bookKey) => [{ type: 'Books' as const, id: bookKey }],
     }),
-    getBookChapter: builder.query<
-      { chapter: BookChapter },
-      { bookKey: string; index: number }
-    >({
+    getBookChapter: builder.query<{ chapter: BookChapter }, { bookKey: string; index: number }>({
       query: ({ bookKey, index }) =>
         `/books/${encodeURIComponent(bookKey)}/chapters/${encodeURIComponent(String(index))}`,
     }),

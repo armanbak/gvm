@@ -7,6 +7,7 @@ import {
   DEFAULT_SETTINGS,
   STARTER_CHANNELS,
   YOUTUBE_CATEGORIES,
+  type FollowedChannel,
   type Settings,
   type WatchHistoryItem,
   type YoutubeChannelPage,
@@ -71,6 +72,47 @@ const EMPTY_HOME: YoutubeHome = {
 const STARTER_HOME: YoutubeHome = {
   ...EMPTY_HOME,
   discover: [{ category: SCIENCE, channels: [KURZGESAGT] }],
+}
+
+const OTHER_CHANNEL = STARTER_CHANNELS.find(
+  (channel) => channel.channelId !== KURZGESAGT.channelId,
+)!
+
+const FOLLOWED_KURZGESAGT: FollowedChannel = {
+  ...KURZGESAGT,
+  id: 'follow-1',
+  createdAt: '2026-10-01T10:00:00.000Z',
+}
+
+const FOLLOWED_OTHER: FollowedChannel = {
+  ...OTHER_CHANNEL,
+  id: 'follow-2',
+  createdAt: '2026-10-02T10:00:00.000Z',
+}
+
+const LATEST_SCIENCE: YoutubeVideoSummary = {
+  ...VIDEO,
+  videoId: 'science0001',
+  title: 'Die neueste Wissenschaft',
+  channelId: KURZGESAGT.channelId,
+  channelTitle: KURZGESAGT.title,
+  channelAvatarUrl: KURZGESAGT.avatarUrl,
+}
+
+const LATEST_OTHER: YoutubeVideoSummary = {
+  ...VIDEO,
+  videoId: 'other000001',
+  title: 'Die neueste Nachricht',
+  channelId: OTHER_CHANNEL.channelId,
+  channelTitle: OTHER_CHANNEL.title,
+  channelAvatarUrl: OTHER_CHANNEL.avatarUrl,
+}
+
+const FOLLOWED_HOME: YoutubeHome = {
+  ...EMPTY_HOME,
+  followed: [FOLLOWED_KURZGESAGT, FOLLOWED_OTHER],
+  feed: [LATEST_SCIENCE, LATEST_OTHER],
+  followingCount: 2,
 }
 
 const HISTORY_ITEM: WatchHistoryItem = {
@@ -278,6 +320,61 @@ describe('WatchPage', () => {
     await waitFor(() => {
       expect(screen.queryByRole('heading', { name: 'Science' })).toBeNull()
     })
+  })
+
+  it('switches the home feed to one latest video per channel', async () => {
+    const homeUrls: string[] = []
+    fetchMock.mockImplementation((input) => {
+      const url = requestUrl(input)
+      if (url.includes('/api/youtube/home')) {
+        homeUrls.push(url)
+        return Promise.resolve(jsonResponse(FOLLOWED_HOME))
+      }
+      return defaultFetch(input)
+    })
+    const store = renderPage()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'One per channel' }))
+
+    expect(store.getState().settings.watchFeedLatest).toBe(true)
+    await waitFor(() => expect(homeUrls.some((url) => url.includes('latest=1'))).toBe(true))
+    expect(screen.getByRole('button', { name: 'One per channel' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+  })
+
+  it('keeps only the picked channels in the latest feed', async () => {
+    const homeUrls: string[] = []
+    fetchMock.mockImplementation((input) => {
+      const url = requestUrl(input)
+      if (url.includes('/api/youtube/channels')) {
+        return Promise.resolve(jsonResponse({ channels: [FOLLOWED_KURZGESAGT, FOLLOWED_OTHER] }))
+      }
+      if (url.includes('/api/youtube/home')) {
+        homeUrls.push(url)
+        return Promise.resolve(jsonResponse(FOLLOWED_HOME))
+      }
+      return defaultFetch(input)
+    })
+    const store = renderPage({ watchFeedLatest: true })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'All 2 channels' }))
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: `Hide latest video from ${KURZGESAGT.title}`,
+      }),
+    )
+
+    // The picker stays open through the feed reload, so several channels can
+    // be picked in one go.
+    expect(
+      screen.getByRole('button', { name: `Hide latest video from ${OTHER_CHANNEL.title}` }),
+    ).toBeInTheDocument()
+    expect(store.getState().settings.watchFeedChannelIds).toEqual([OTHER_CHANNEL.channelId])
+    await waitFor(() => expect(homeUrls.at(-1)).toContain(`channels=${OTHER_CHANNEL.channelId}`))
+    expect(await screen.findByText(LATEST_OTHER.title)).toBeInTheDocument()
+    expect(screen.queryByText(LATEST_SCIENCE.title)).toBeNull()
   })
 
   it('deep-links into search and opens a result in the player', async () => {

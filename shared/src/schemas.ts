@@ -305,9 +305,7 @@ export const settingsSchema = z.object({
     )
     .default('queue'),
   playerSpeed: z.union(PLAYER_SPEEDS.map((speed) => z.literal(speed))).default(1),
-  playerSeekSeconds: z
-    .union(PLAYER_SEEK_OPTIONS.map((seconds) => z.literal(seconds)))
-    .default(10),
+  playerSeekSeconds: z.union(PLAYER_SEEK_OPTIONS.map((seconds) => z.literal(seconds))).default(10),
   playerQuality: z.string().trim().min(1).max(24).default('auto'),
   playerUseGlobalLayout: z.boolean().default(true),
   playerSubtitleLayout: z
@@ -320,6 +318,8 @@ export const settingsSchema = z.object({
   playerAutoplayNext: z.boolean().default(false),
   showRelatedVideos: z.boolean().default(true),
   showStarterSuggestions: z.boolean().default(true),
+  watchFeedLatest: z.boolean().default(false),
+  watchFeedChannelIds: z.array(z.string().trim().min(1).max(64)).max(200).default([]),
   ignoredChannelIds: z.array(z.string().trim().min(1).max(64)).max(500).default([]),
   prefetchPersian: z.boolean().default(true),
   prefetchMinLevel: z.enum(CEFR_LEVELS).default('B1'),

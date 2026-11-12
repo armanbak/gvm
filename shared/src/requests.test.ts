@@ -87,6 +87,8 @@ describe('settings shape', () => {
       'theme',
       'themePack',
       'thinkingLevel',
+      'watchFeedChannelIds',
+      'watchFeedLatest',
       'wordsPerPage',
     ])
   })

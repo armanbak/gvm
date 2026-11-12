@@ -9,6 +9,7 @@ import {
 } from '@phosphor-icons/react'
 import {
   STARTER_CHANNELS,
+  type FollowedChannel,
   type WatchHistoryItem,
   type YoutubeHome,
   type YoutubeVideoSummary,
@@ -23,9 +24,12 @@ import {
   historyToVideo,
   watchProgress,
 } from './cards'
+import { LatestChannelPicker } from './LatestChannelPicker'
 
 interface WatchHomeViewProps {
   home: YoutubeHome | undefined
+  /** Followed channels load separately, so filters survive a feed refetch. */
+  channels: FollowedChannel[]
   loading: boolean
   error: boolean
   followedIds: Set<string>
@@ -33,6 +37,12 @@ interface WatchHomeViewProps {
   followingStarter: boolean
   followingStarterBusy: boolean
   refreshing: boolean
+  /** Show one newest upload per selected channel instead of the full feed. */
+  latestOnly: boolean
+  /** Empty means every followed channel is selected. */
+  selectedChannelIds: string[]
+  onSetLatestOnly: (latestOnly: boolean) => void
+  onSelectChannelIds: (ids: string[]) => void
   onPlay: (video: YoutubeVideoSummary, resumeSeconds?: number) => void
   onOpenChannel: (channelId: string) => void
   onOpenChannels: () => void
@@ -51,6 +61,7 @@ interface WatchHomeViewProps {
  */
 export function WatchHomeView({
   home,
+  channels,
   loading,
   error,
   followedIds,
@@ -58,6 +69,10 @@ export function WatchHomeView({
   followingStarter,
   followingStarterBusy,
   refreshing,
+  latestOnly,
+  selectedChannelIds,
+  onSetLatestOnly,
+  onSelectChannelIds,
   onPlay,
   onOpenChannel,
   onOpenChannels,
@@ -76,9 +91,16 @@ export function WatchHomeView({
       channels: shelf.channels.filter((channel) => !ignoredIds.has(channel.channelId)),
     }))
     .filter((shelf) => shelf.channels.length > 0)
-  const followed = home?.followed ?? []
-  const followingCount = home?.followingCount ?? 0
+  const followed = channels.length > 0 ? channels : (home?.followed ?? [])
+  const followingCount = home?.followingCount ?? followed.length
   const starterTotal = home?.starterTotal ?? STARTER_CHANNELS.length
+  const selectedChannels = new Set(selectedChannelIds)
+  // The worker already narrows the latest feed, but a stale selection (for
+  // example an unfollowed channel) must never leak into the grid.
+  const visibleFeed =
+    latestOnly && selectedChannels.size > 0
+      ? feed.filter((video) => video.channelId && selectedChannels.has(video.channelId))
+      : feed
 
   return (
     <div className="mt-4 space-y-6">
@@ -115,7 +137,8 @@ export function WatchHomeView({
           </div>
         </div>
         <p className="mt-3 text-xs font-semibold text-muted">
-          {followingCount} followed · {feed.length} new uploads · {starterTotal} starting points
+          {followingCount} followed · {feed.length} {latestOnly ? 'latest videos' : 'new uploads'} ·{' '}
+          {starterTotal} starting points
         </p>
       </section>
 
@@ -173,7 +196,7 @@ export function WatchHomeView({
         </section>
       )}
 
-      {loading && (
+      {loading && (!latestOnly || followed.length === 0) && (
         <section aria-label="Loading videos">
           <SectionHeader title="Latest from your channels" />
           <VideoSkeleton count={3} />
@@ -213,12 +236,49 @@ export function WatchHomeView({
         </section>
       )}
 
-      {!loading && feed.length > 0 && (
+      {(!loading || latestOnly) && (feed.length > 0 || followed.length > 0) && (
         <section aria-label="Latest from your channels">
           <SectionHeader
             title="Latest from your channels"
+            description={
+              latestOnly
+                ? 'One newest upload from each selected channel.'
+                : 'Everything new from the channels you follow.'
+            }
             action={
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <div
+                  role="group"
+                  aria-label="Feed layout"
+                  className="inline-flex rounded-full border border-border bg-surface p-0.5"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={!latestOnly}
+                    className={[
+                      'rounded-full px-2.5 py-1 text-xs font-semibold transition',
+                      !latestOnly
+                        ? 'bg-accent-soft text-accent-strong'
+                        : 'text-muted hover:text-text',
+                    ].join(' ')}
+                    onClick={() => onSetLatestOnly(false)}
+                  >
+                    All uploads
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={latestOnly}
+                    className={[
+                      'rounded-full px-2.5 py-1 text-xs font-semibold transition',
+                      latestOnly
+                        ? 'bg-accent-soft text-accent-strong'
+                        : 'text-muted hover:text-text',
+                    ].join(' ')}
+                    onClick={() => onSetLatestOnly(true)}
+                  >
+                    One per channel
+                  </button>
+                </div>
                 <span className="hidden items-center gap-1 text-xs font-semibold text-muted sm:inline-flex">
                   <YoutubeLogo size={16} weight="fill" />
                   Public YouTube feed
@@ -239,15 +299,32 @@ export function WatchHomeView({
               </div>
             }
           />
-          <VideoGrid>
-            {feed.map((video) => (
-              <VideoCard key={video.videoId} video={video} onPlay={onPlay} />
-            ))}
-          </VideoGrid>
+          {latestOnly && (
+            <LatestChannelPicker
+              channels={followed}
+              selectedIds={selectedChannelIds}
+              onChange={onSelectChannelIds}
+            />
+          )}
+          {visibleFeed.length > 0 ? (
+            <VideoGrid>
+              {visibleFeed.map((video) => (
+                <VideoCard key={video.videoId} video={video} onPlay={onPlay} />
+              ))}
+            </VideoGrid>
+          ) : loading ? (
+            <VideoSkeleton count={3} />
+          ) : (
+            <p className="rounded-2xl border border-dashed border-border bg-surface-2/60 p-4 text-sm text-muted">
+              {latestOnly
+                ? 'No uploads from the selected channels yet. Pick more channels above or refresh.'
+                : 'No uploads from your channels yet. Try refreshing in a moment.'}
+            </p>
+          )}
         </section>
       )}
 
-      {!loading && feed.length === 0 && history.length === 0 && !error && (
+      {!loading && feed.length === 0 && history.length === 0 && followingCount === 0 && !error && (
         <WatchEmpty
           icon={<YoutubeLogo size={28} weight="duotone" />}
           title="Your home feed is waiting"

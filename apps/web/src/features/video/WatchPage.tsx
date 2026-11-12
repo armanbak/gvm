@@ -90,6 +90,8 @@ import {
   setPlayerSubtitleLayout,
   setShowRelatedVideos,
   setShowStarterSuggestions,
+  setWatchFeedChannelIds,
+  setWatchFeedLatest,
 } from '../settings/settingsSlice'
 import { WatchSearchBar } from './watch/WatchSearchBar'
 import { YouTubePlayer } from './YouTubePlayer'
@@ -283,6 +285,8 @@ export default function WatchPage() {
   const playerAutoplayNext = useAppSelector((state) => state.settings.playerAutoplayNext)
   const showRelatedVideos = useAppSelector((state) => state.settings.showRelatedVideos)
   const showStarterSuggestions = useAppSelector((state) => state.settings.showStarterSuggestions)
+  const watchFeedLatest = useAppSelector((state) => state.settings.watchFeedLatest)
+  const watchFeedChannelIds = useAppSelector((state) => state.settings.watchFeedChannelIds)
   const queue = useAppSelector((state) => state.videoQueue)
 
   const warmView = useCallback((next: WatchView) => {
@@ -387,7 +391,10 @@ export default function WatchPage() {
   const currentQueue = useMemo(() => queueForVideo(queue, videoKey), [queue, videoKey])
   const captionsQuery = useGetCaptionsQuery(youtubeId ?? '', { skip: !youtubeId })
   const relatedQuery = useGetRelatedVideosQuery(youtubeId ?? '', { skip: !youtubeId })
-  const homeQuery = useGetYoutubeHomeQuery(undefined, { skip: view !== 'home' })
+  const homeQuery = useGetYoutubeHomeQuery(
+    watchFeedLatest ? { latestPerChannel: true, channelIds: watchFeedChannelIds } : undefined,
+    { skip: view !== 'home' },
+  )
   const channelsQuery = useListFollowedChannelsQuery()
   const {
     data: savedPlaylists,
@@ -1263,6 +1270,7 @@ export default function WatchPage() {
         {view === 'home' && (
           <WatchHomeView
             home={homeQuery.data}
+            channels={channelsQuery.data?.channels ?? []}
             loading={homeQuery.isLoading}
             error={homeQuery.isError}
             followedIds={followedIds}
@@ -1270,6 +1278,10 @@ export default function WatchPage() {
             followingStarter={followingStarter}
             followingStarterBusy={followStarterState.isLoading}
             refreshing={homeQuery.isFetching}
+            latestOnly={watchFeedLatest}
+            selectedChannelIds={watchFeedChannelIds}
+            onSetLatestOnly={(latestOnly) => dispatch(setWatchFeedLatest(latestOnly))}
+            onSelectChannelIds={(ids) => dispatch(setWatchFeedChannelIds(ids))}
             onPlay={playYoutube}
             onOpenChannel={openChannel}
             onOpenChannels={() => setWatchView('channels')}

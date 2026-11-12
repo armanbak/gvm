@@ -272,14 +272,31 @@ describe('normalizeSettings', () => {
     expect(normalizeSettings({ showRelatedVideos: false }).showRelatedVideos).toBe(false)
     expect(normalizeSettings({ showRelatedVideos: 'no' as never }).showRelatedVideos).toBe(true)
     expect(normalizeSettings({ showStarterSuggestions: false }).showStarterSuggestions).toBe(false)
-    expect(normalizeSettings({ showStarterSuggestions: 'no' as never }).showStarterSuggestions).toBe(
-      true,
-    )
+    expect(
+      normalizeSettings({ showStarterSuggestions: 'no' as never }).showStarterSuggestions,
+    ).toBe(true)
     expect(
       normalizeSettings({
         playerSubtitleLayout: { x: 120, y: -4, fontSize: 80 },
       }).playerSubtitleLayout,
     ).toEqual({ x: 96, y: 4, fontSize: 32 })
+  })
+
+  it('defaults the latest-per-channel feed and cleans its channel list', () => {
+    expect(normalizeSettings({})).toMatchObject({
+      watchFeedLatest: false,
+      watchFeedChannelIds: [],
+    })
+    expect(normalizeSettings({ watchFeedLatest: true }).watchFeedLatest).toBe(true)
+    expect(normalizeSettings({ watchFeedLatest: 'yes' as never }).watchFeedLatest).toBe(false)
+    expect(
+      normalizeSettings({
+        watchFeedChannelIds: [' UC1 ', 'UC1', '', 'UC2', 7 as never],
+      }).watchFeedChannelIds,
+    ).toEqual(['UC1', 'UC2'])
+    expect(normalizeSettings({ watchFeedChannelIds: 'UC1' as never }).watchFeedChannelIds).toEqual(
+      [],
+    )
   })
 
   it('cleans up ignored channels into a unique, trimmed list', () => {

@@ -104,8 +104,23 @@ youtubeRoutes.get('/home', requireUser, async (c) => {
     listHistory(db, userId, 20),
     listFollowedChannels(db, userId),
   ])
+  const latestPerChannel = c.req.query('latest') === '1'
+  // The reader can pick a subset of followed channels for the one-per-channel
+  // feed. Unknown ids are ignored, and an empty list means every channel.
+  const requestedIds = new Set(
+    (c.req.query('channels') ?? '')
+      .split(',')
+      .map((id) => id.trim())
+      .filter((id) => CHANNEL_ID.test(id)),
+  )
+  const feedChannels =
+    latestPerChannel && requestedIds.size > 0
+      ? followed.filter((channel) => requestedIds.has(channel.channelId))
+      : followed
   const feedPages = await Promise.all(
-    followed.slice(0, 16).map(async (channel) => {
+    // One RSS request per channel. Latest mode fetches the selection first, so
+    // a channel picked from a long follow list is never cut off by the cap.
+    feedChannels.slice(0, latestPerChannel ? 24 : 16).map(async (channel) => {
       const key = `rss:${channel.channelId}`
       const cached = await getCachedJson<YoutubeVideoSummary[]>(db, key, FEED_TTL_MS)
       if (cached) return cached
@@ -122,16 +137,27 @@ youtubeRoutes.get('/home', requireUser, async (c) => {
       }
     }),
   )
-  const seen = new Set<string>()
-  const feed = feedPages
-    .flat()
-    .sort((a, b) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? ''))
-    .filter((video) => {
-      if (seen.has(video.videoId)) return false
-      seen.add(video.videoId)
-      return true
-    })
-    .slice(0, 24)
+  const byNewest = (a: YoutubeVideoSummary, b: YoutubeVideoSummary) =>
+    (b.publishedAt ?? '').localeCompare(a.publishedAt ?? '')
+  // Latest mode keeps exactly one video per channel: the RSS page is already
+  // newest-first, so its first entry is the latest upload.
+  const feed = latestPerChannel
+    ? feedPages
+        .map((videos) => videos[0])
+        .filter((video): video is YoutubeVideoSummary => Boolean(video))
+        .sort(byNewest)
+    : (() => {
+        const seen = new Set<string>()
+        return feedPages
+          .flat()
+          .sort(byNewest)
+          .filter((video) => {
+            if (seen.has(video.videoId)) return false
+            seen.add(video.videoId)
+            return true
+          })
+          .slice(0, 24)
+      })()
   const followingIds = new Set(followed.map((channel) => channel.channelId))
   const discover = YOUTUBE_CATEGORIES.map((category) => ({
     category,
