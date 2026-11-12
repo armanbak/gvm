@@ -235,7 +235,18 @@ export const apiSlice = createApi({
       query: (body) => ({ url: '/import/restore', method: 'POST', body }),
       invalidatesTags: ['Words', 'Categories', 'Sections'],
     }),
-    listExistingWords: builder.query<{ words: { key: string; id: string; lemma: string }[] }, void>({
+    listExistingWords: builder.query<
+      {
+        words: {
+          key: string
+          id: string
+          lemma: string
+          sectionIds?: string[]
+          categoryIds?: string[]
+        }[]
+      },
+      void
+    >({
       query: () => '/import/existing',
       providesTags: ['Words'],
     }),

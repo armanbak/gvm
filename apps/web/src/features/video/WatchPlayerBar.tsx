@@ -287,7 +287,7 @@ export function WatchPlayerBar({
           ].join(' ')}
         >
           {showPlayback && (
-            <div className="relative flex items-center gap-2.5">
+            <div className="relative flex flex-wrap items-center gap-2 sm:flex-nowrap sm:gap-2.5">
               <button
                 type="button"
                 className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-[#0b0e14] shadow-[0_10px_26px_-12px_rgba(255,255,255,0.7)] transition-[transform,background-color] hover:bg-[#eef1ff] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#aeb8ff]/60"
@@ -322,7 +322,9 @@ export function WatchPlayerBar({
               >
                 <ArrowClockwise size={18} weight="bold" />
               </button>
-              <div className="flex min-w-0 flex-1 items-center gap-2">
+              {/* On portrait phones the seek rail gets its own full-width row
+                  instead of squeezing the time labels into the buttons. */}
+              <div className="order-last flex w-full min-w-0 items-center gap-2 sm:order-none sm:w-auto sm:flex-1">
                 <span className="w-9 shrink-0 text-right text-[11px] font-semibold leading-none tabular-nums text-white/80">
                   {formatSeconds(shownTime)}
                 </span>
@@ -348,7 +350,7 @@ export function WatchPlayerBar({
 
           <div
             className={[
-              'relative flex items-center gap-1.5 sm:gap-2',
+              'relative flex flex-wrap items-center gap-1.5 sm:gap-2',
               showPlayback ? 'mt-2' : '',
             ].join(' ')}
           >
@@ -365,45 +367,48 @@ export function WatchPlayerBar({
                 <span className="hidden sm:inline">Move</span>
               </button>
             )}
-            <div className="flex-1" />
-            <button
-              type="button"
-              className={ACTION_BUTTON}
-              aria-label="Settings"
-              aria-expanded={settingsOpen}
-              onClick={() => setSettingsOpen(true)}
-            >
-              <SlidersHorizontal size={16} weight="bold" />
-              <span className="hidden sm:inline">Settings</span>
-            </button>
-            {active && (
+            {/* Keep the control cluster together so it wraps below Move on a
+                narrow phone rather than overlapping it. */}
+            <div className="ml-auto flex flex-wrap items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
                 className={ACTION_BUTTON}
-                aria-label="Hide player bar"
-                onClick={() => {
-                  setSettingsOpen(false)
-                  setBarHidden(true)
-                }}
+                aria-label="Settings"
+                aria-expanded={settingsOpen}
+                onClick={() => setSettingsOpen(true)}
               >
-                <EyeSlash size={16} weight="bold" />
-                <span className="hidden sm:inline">Hide bar</span>
+                <SlidersHorizontal size={16} weight="bold" />
+                <span className="hidden sm:inline">Settings</span>
               </button>
-            )}
-            <button
-              type="button"
-              className={ACCENT_ACTION_BUTTON}
-              disabled={!supported}
-              aria-label={active ? 'Exit fullscreen' : 'Fullscreen'}
-              onClick={onToggleFullscreen}
-            >
-              {active ? (
-                <ArrowsInSimple size={16} weight="bold" />
-              ) : (
-                <ArrowsOutSimple size={16} weight="bold" />
+              {active && (
+                <button
+                  type="button"
+                  className={ACTION_BUTTON}
+                  aria-label="Hide player bar"
+                  onClick={() => {
+                    setSettingsOpen(false)
+                    setBarHidden(true)
+                  }}
+                >
+                  <EyeSlash size={16} weight="bold" />
+                  <span className="hidden sm:inline">Hide bar</span>
+                </button>
               )}
-              <span className="hidden sm:inline">{active ? 'Exit' : 'Fullscreen'}</span>
-            </button>
+              <button
+                type="button"
+                className={ACCENT_ACTION_BUTTON}
+                disabled={!supported}
+                aria-label={active ? 'Exit fullscreen' : 'Fullscreen'}
+                onClick={onToggleFullscreen}
+              >
+                {active ? (
+                  <ArrowsInSimple size={16} weight="bold" />
+                ) : (
+                  <ArrowsOutSimple size={16} weight="bold" />
+                )}
+                <span className="hidden sm:inline">{active ? 'Exit' : 'Fullscreen'}</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

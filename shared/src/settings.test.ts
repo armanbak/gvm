@@ -260,6 +260,7 @@ describe('normalizeSettings', () => {
       playerQuality: 'auto',
       playerUseGlobalLayout: true,
       playerAutoplayNext: false,
+      showRelatedVideos: true,
       playerSubtitleLayout: { x: 50, y: 84, fontSize: 18 },
     })
     expect(normalizeSettings({ playerSpeed: 1.5 }).playerSpeed).toBe(1.5)
@@ -267,6 +268,8 @@ describe('normalizeSettings', () => {
     expect(normalizeSettings({ playerQuality: ' 720p ' }).playerQuality).toBe('720p')
     expect(normalizeSettings({ playerQuality: '' as never }).playerQuality).toBe('auto')
     expect(normalizeSettings({ playerAutoplayNext: true }).playerAutoplayNext).toBe(true)
+    expect(normalizeSettings({ showRelatedVideos: false }).showRelatedVideos).toBe(false)
+    expect(normalizeSettings({ showRelatedVideos: 'no' as never }).showRelatedVideos).toBe(true)
     expect(
       normalizeSettings({
         playerSubtitleLayout: { x: 120, y: -4, fontSize: 80 },

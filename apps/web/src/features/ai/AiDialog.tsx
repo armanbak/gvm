@@ -3,9 +3,12 @@ import * as Dialog from '@radix-ui/react-dialog'
 import { Sparkle } from '@phosphor-icons/react'
 import {
   aiWordToWord,
+  entriesFromAiWords,
+  entryKey,
   GEMINI_MODELS,
   normalizeGermanLemma,
   type AiWord,
+  type ImportTarget,
   type Word,
   type WordType,
 } from '@wortschatz/shared'
@@ -13,10 +16,16 @@ import { useAppSelector } from '../../app/hooks'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { SelectField, TextArea, TextField } from '../../components/ui/FormField'
 import { Toast } from '../../components/ui/Toast'
-import { detailsFor, messageFor, type AiFailureDetails } from '../account/apiError'
+import {
+  detailsFor,
+  isMissingSectionError,
+  messageFor,
+  type AiFailureDetails,
+} from '../account/apiError'
 import {
   useCreateWordMutation,
   useGenerateWordsMutation,
+  useImportCommitMutation,
   useLazyListExistingWordsQuery,
 } from '../api/apiSlice'
 import { AiResults } from './AiResults'
@@ -30,7 +39,6 @@ import {
 } from './batchFetch'
 import { BatchProblems } from './BatchProblems'
 import { contextNoteFor } from './contextMeaning'
-import { splitByLemma } from './lemmaDuplicates'
 
 export interface AiDialogProps {
   open: boolean
@@ -122,6 +130,7 @@ export function AiDialog({
   const batchSizeSetting = clampBatchSize(useAppSelector((state) => state.settings.aiBatchSize))
   const [generate, generateState] = useGenerateWordsMutation()
   const [createWord, createState] = useCreateWordMutation()
+  const [commitImport, commitState] = useImportCommitMutation()
   const [fetchExistingWords] = useLazyListExistingWordsQuery()
 
   const [text, setText] = useState(initial ?? '')
@@ -129,7 +138,7 @@ export function AiDialog({
   const [results, setResults] = useState<AiWord[]>([])
   const [selected, setSelected] = useState(0)
   /** What the save run does when the library already has this lemma. */
-  const [duplicateMode, setDuplicateMode] = useState<'skip' | 'add'>('skip')
+  const [duplicateMode, setDuplicateMode] = useState<'skip' | 'add' | 'replace' | 'link'>('skip')
   const [error, setError] = useState<AiFailureDetails | null>(null)
   const [copied, setCopied] = useState(false)
   const [progress, setProgress] = useState<{
@@ -184,7 +193,12 @@ export function AiDialog({
 
   const isSave = mode === 'save'
   const which = task ?? (isSave ? 'generate' : 'regenerate')
-  const busy = generateState.isLoading || createState.isLoading || saving || progress !== null
+  const busy =
+    generateState.isLoading ||
+    createState.isLoading ||
+    commitState.isLoading ||
+    saving ||
+    progress !== null
 
   /**
    * One batch at a time so a failure only loses its own ten words, never the
@@ -368,26 +382,51 @@ export function AiDialog({
     savingRef.current = true
     setSaving(true)
     try {
-      // By default a lemma the library already has is skipped, but the save
-      // panel lets the reader choose to keep a second copy (a different sense,
-      // a different article). The check is best-effort: a failure must not
-      // block a save the user explicitly asked for.
-      let toSave = results
-      let skippedLemmas: string[] = []
-      if (duplicateMode === 'skip') {
-        let existingLemmas: string[] = []
-        try {
-          // Force a fresh read: a word saved moments ago must not look new again.
-          const existing = await fetchExistingWords(undefined, true).unwrap()
-          existingLemmas = (existing.words ?? []).map((entry) => entry.lemma)
-        } catch {
-          /* offline or endpoint unavailable: save without the library comparison */
-        }
-        const split = splitByLemma(results, (answer) => answer.lemma, existingLemmas)
-        toSave = split.unique
-        skippedLemmas = split.duplicates.map((answer) => answer.lemma)
+      // The save panel decides what a library duplicate means: skip it, keep
+      // another copy, replace the stored entry, or reuse it (link it into the
+      // selected section/category). The check is best-effort: a failure must
+      // not block a save the user explicitly asked for.
+      let existingByKey = new Map<
+        string,
+        { id: string; lemma: string; sectionIds?: string[]; categoryIds?: string[] }
+      >()
+      try {
+        // Force a fresh read: a word saved moments ago must not look new again.
+        const existing = await fetchExistingWords(undefined, false).unwrap()
+        existingByKey = new Map((existing.words ?? []).map((entry) => [entry.key, entry]))
+      } catch {
+        /* offline or endpoint unavailable: save without the library comparison */
       }
-      if (skippedLemmas.length > 0) onDuplicatesSkipped?.(skippedLemmas)
+
+      const target: ImportTarget | undefined = sectionIds[0]
+        ? { sectionId: sectionIds[0] }
+        : categoryIds[0]
+          ? { categoryId: categoryIds[0] }
+          : undefined
+
+      /** Writes a duplicate through the import commit path, which can update
+       * the stored word and add the missing section link in one step. */
+      async function commitDuplicate(
+        answer: AiWord,
+        existingId: string,
+        choice: 'replace' | 'linkOnly',
+      ): Promise<void> {
+        const entry = entriesFromAiWords([answer])[0]!
+        try {
+          await commitImport({
+            items: [{ entry, choice, existingId }],
+            ...(target ? { target } : {}),
+          }).unwrap()
+        } catch (err) {
+          // A section deleted in another tab must not lose a replacement:
+          // retry the content update without the missing target.
+          if (choice === 'replace' && target && isMissingSectionError(err)) {
+            await commitImport({ items: [{ entry, choice, existingId }] }).unwrap()
+            return
+          }
+          throw err
+        }
+      }
 
       // Every result gets its own attempt: one failure no longer blocks the
       // rest, and the report names exactly which words failed and why.
@@ -395,9 +434,59 @@ export function AiDialog({
       // with an explicit notice instead of a blanket 404.
       const remaining: AiWord[] = []
       const failedSaves: { lemma: string; message: string }[] = []
+      const skippedLemmas: string[] = []
       let saved = 0
       let libraryFallback = false
-      for (const answer of toSave) {
+      for (const answer of results) {
+        const existing = existingByKey.get(entryKey(answer))
+        if (existing && duplicateMode !== 'add') {
+          if (duplicateMode === 'skip') {
+            skippedLemmas.push(answer.lemma)
+            continue
+          }
+          if (duplicateMode === 'link') {
+            // "Use the existing word" only makes sense when there is a place
+            // to link it to. If it already sits there, it is a plain skip.
+            if (!target) {
+              skippedLemmas.push(answer.lemma)
+              continue
+            }
+            const alreadyFiled = target.sectionId
+              ? existing.sectionIds?.includes(target.sectionId)
+              : target.categoryId
+                ? existing.categoryIds?.includes(target.categoryId)
+                : false
+            if (alreadyFiled) {
+              skippedLemmas.push(answer.lemma)
+              continue
+            }
+            try {
+              await commitDuplicate(answer, existing.id, 'linkOnly')
+              saved += 1
+            } catch (err) {
+              failedSaves.push({
+                lemma: answer.lemma,
+                message: messageFor(err, 'That word could not be added to this place.'),
+              })
+              remaining.push(answer)
+            }
+            continue
+          }
+          // Replace: the stored entry takes the freshly generated content and
+          // keeps its place in the library.
+          try {
+            await commitDuplicate(answer, existing.id, 'replace')
+            saved += 1
+          } catch (err) {
+            failedSaves.push({
+              lemma: answer.lemma,
+              message: messageFor(err, 'That word could not be replaced.'),
+            })
+            remaining.push(answer)
+          }
+          continue
+        }
+
         let word: Word
         try {
           word = aiWordToWord(answer, contextNoteFor(answer, context, cue))
@@ -438,6 +527,7 @@ export function AiDialog({
           remaining.push(answer)
         }
       }
+      if (skippedLemmas.length > 0) onDuplicatesSkipped?.(skippedLemmas)
       if (failedSaves.length === 0) {
         onSaved?.()
         onOpenChange(false)
@@ -659,12 +749,22 @@ export function AiDialog({
             <label className="mt-3 flex flex-wrap items-center gap-2 text-sm">
               <span className="muted-label">If a word already exists</span>
               <select
-                className="field max-w-52"
+                className="field max-w-60"
                 value={duplicateMode}
-                onChange={(event) => setDuplicateMode(event.target.value as 'skip' | 'add')}
+                onChange={(event) =>
+                  setDuplicateMode(
+                    event.target.value as 'skip' | 'add' | 'replace' | 'link',
+                  )
+                }
               >
                 <option value="skip">Skip it</option>
                 <option value="add">Add another copy</option>
+                <option value="replace">Replace the existing word</option>
+                <option value="link">
+                  {sectionIds.length > 0 || categoryIds.length > 0
+                    ? 'Use the existing word here'
+                    : 'Use the existing word'}
+                </option>
               </select>
             </label>
           )}
@@ -712,10 +812,10 @@ export function AiDialog({
                 <button
                   type="button"
                   className="btn btn-primary flex-1"
-                  disabled={createState.isLoading}
+                  disabled={createState.isLoading || commitState.isLoading}
                   onClick={() => void save()}
                 >
-                  {createState.isLoading
+                  {createState.isLoading || commitState.isLoading
                     ? 'Saving…'
                     : (saveLabel ??
                       `Save ${results.length} word${results.length === 1 ? '' : 's'}`)}

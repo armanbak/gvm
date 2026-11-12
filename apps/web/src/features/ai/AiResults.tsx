@@ -102,22 +102,20 @@ export function AiResults({
 
         if (!selectable) {
           return (
-            <li key={`${word.lemma}-${index}`} className="card">
+            <li key={`${word.lemma}-${index}`} className="card relative">
               {onRemove && (
-                <div className="mb-1 flex justify-end">
-                  <button
-                    type="button"
-                    className="icon-btn h-9 w-9"
-                    aria-label={
-                      removeLabel ? removeLabel(word, index) : `Discard meaning for ${word.lemma}`
-                    }
-                    onClick={() => onRemove(index)}
-                  >
-                    <X size={18} />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  className="icon-btn absolute right-2 top-2 h-8 w-8"
+                  aria-label={
+                    removeLabel ? removeLabel(word, index) : `Discard meaning for ${word.lemma}`
+                  }
+                  onClick={() => onRemove(index)}
+                >
+                  <X size={17} />
+                </button>
               )}
-              {card}
+              <div className={onRemove ? 'pr-8' : undefined}>{card}</div>
             </li>
           )
         }

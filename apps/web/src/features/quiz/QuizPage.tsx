@@ -56,10 +56,13 @@ export default function QuizPage({ embedded = false }: { embedded?: boolean }) {
   const prepCount = useMemo(() => verbPrepSources(words).length, [words])
 
   function start(next: Mode): void {
+    // Practice covers the whole scope: every noun or verb in the selected
+    // section/category becomes a question, not just the first ten.
+    const sources = next === 'verbprep' ? verbPrepSources(words) : []
     const built =
       next === 'articles'
-        ? buildArticleQuestions(words, 10)
-        : buildVerbPrepQuestions(verbPrepSources(words), 10)
+        ? buildArticleQuestions(words, words.length)
+        : buildVerbPrepQuestions(sources, sources.length)
     setQuestions(built)
     setMode(next)
     setCurrent(0)

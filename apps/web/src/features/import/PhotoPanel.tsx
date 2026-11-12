@@ -1,11 +1,9 @@
 import { useMemo, useState } from 'react'
 import { CheckSquare, Sparkle, Square, TextT } from '@phosphor-icons/react'
 import {
-  EXTRACT_COLORS,
   EXTRACT_MARKING_LABELS,
   EXTRACT_MARKINGS,
   type AiExtractItem,
-  type ExtractColor,
   type ExtractMarking,
 } from '@wortschatz/shared'
 import { SelectField } from '../../components/ui/FormField'
@@ -15,24 +13,6 @@ import { useExtractWordsMutation } from '../api/apiSlice'
 import { AiDialog } from '../ai/AiDialog'
 import { downscaleImage, type ImageProblem } from '../review/imageDownscale'
 import { TextDropzone } from '../review/TextDropzone'
-
-const COLOR_LABELS: Record<ExtractColor, string> = {
-  yellow: 'Gelb',
-  green: 'Grün',
-  blue: 'Blau',
-  pink: 'Rosa',
-  purple: 'Violett',
-  orange: 'Orange',
-}
-
-const COLOR_SWATCHES: Record<ExtractColor, string> = {
-  yellow: '#facc15',
-  green: '#4ade80',
-  blue: '#60a5fa',
-  pink: '#f472b6',
-  purple: '#c084fc',
-  orange: '#fb923c',
-}
 
 const MARKING_OPTIONS = EXTRACT_MARKINGS.map((value) => ({
   value,
@@ -55,7 +35,6 @@ export function PhotoPanel() {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [photo, setPhoto] = useState<{ data: string; previewUrl: string } | null>(null)
   const [marking, setMarking] = useState<ExtractMarking>('all')
-  const [color, setColor] = useState<ExtractColor>('yellow')
   const [items, setItems] = useState<AiExtractItem[] | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [error, setError] = useState<string | null>(null)
@@ -95,7 +74,6 @@ export function PhotoPanel() {
       const answer = await extract({
         image: { mimeType: 'image/jpeg', data: photo.data },
         marking,
-        markingColor: marking === 'highlight' ? color : undefined,
       }).unwrap()
       setItems(answer.extraction.words)
       setSelected(new Set(answer.extraction.words.map((item) => item.word)))
@@ -130,37 +108,12 @@ export function PhotoPanel() {
           onClear={clearPhoto}
         />
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <SelectField
-            label="Welche Markierung?"
-            value={marking}
-            options={MARKING_OPTIONS}
-            onChange={(value) => setMarking(value as ExtractMarking)}
-          />
-          {marking === 'highlight' && (
-            <div>
-              <span className="muted-label">Farbe</span>
-              <div className="flex flex-wrap gap-2 pt-1" role="radiogroup" aria-label="Markierungsfarbe">
-                {EXTRACT_COLORS.map((value) => (
-                  <button
-                    key={value}
-                    type="button"
-                    role="radio"
-                    aria-checked={value === color}
-                    aria-label={COLOR_LABELS[value]}
-                    title={COLOR_LABELS[value]}
-                    className={[
-                      'h-8 w-8 rounded-pill border-2 transition-transform',
-                      value === color ? 'scale-110 border-text' : 'border-transparent',
-                    ].join(' ')}
-                    style={{ backgroundColor: COLOR_SWATCHES[value] }}
-                    onClick={() => setColor(value)}
-                  />
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
+        <SelectField
+          label="Welche Markierung?"
+          value={marking}
+          options={MARKING_OPTIONS}
+          onChange={(value) => setMarking(value as ExtractMarking)}
+        />
 
         <div className="flex flex-wrap gap-2">
           <button

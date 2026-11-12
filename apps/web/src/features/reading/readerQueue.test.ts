@@ -4,6 +4,7 @@ import {
   clearReaderQueue,
   loadReaderQueue,
   removeReaderQueue,
+  toggleReaderQueue,
 } from './readerQueue'
 
 function memoryStorage(): Storage {
@@ -47,6 +48,22 @@ describe('reader queue', () => {
     addReaderQueue('zwei')
     expect(removeReaderQueue('eins')).toEqual(['zwei'])
     clearReaderQueue()
+    expect(loadReaderQueue()).toEqual([])
+  })
+
+  it('removes a case-insensitive match too', () => {
+    clearReaderQueue()
+    addReaderQueue('der Bahnhof')
+    expect(removeReaderQueue('DER BAHNHOF')).toEqual([])
+  })
+
+  it('toggles an entry off on the second tap', () => {
+    clearReaderQueue()
+    expect(toggleReaderQueue('der Bahnhof')).toEqual({
+      queue: ['der Bahnhof'],
+      added: true,
+    })
+    expect(toggleReaderQueue('der bahnhof')).toEqual({ queue: [], added: false })
     expect(loadReaderQueue()).toEqual([])
   })
 })

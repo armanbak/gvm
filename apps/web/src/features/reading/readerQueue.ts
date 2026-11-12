@@ -49,7 +49,30 @@ export function addReaderQueue(text: string): string[] {
 }
 
 export function removeReaderQueue(text: string): string[] {
-  return persist(loadReaderQueue().filter((entry) => entry !== text))
+  const wanted = text.trim().toLocaleLowerCase('de')
+  return persist(
+    loadReaderQueue().filter((entry) => entry.toLocaleLowerCase('de') !== wanted),
+  )
+}
+
+/**
+ * One tap adds a word/phrase, the next tap on the same text removes it again.
+ * The queue itself is case-insensitive so "Bahnhof" and "bahnhof" stay one
+ * entry, matching the reader's highlight.
+ */
+export function toggleReaderQueue(text: string): { queue: string[]; added: boolean } {
+  const clean = text.trim()
+  if (!clean) return { queue: loadReaderQueue(), added: false }
+  const wanted = clean.toLocaleLowerCase('de')
+  const current = loadReaderQueue()
+  const existing = current.findIndex((entry) => entry.toLocaleLowerCase('de') === wanted)
+  if (existing >= 0) {
+    return {
+      queue: persist(current.filter((_, index) => index !== existing)),
+      added: false,
+    }
+  }
+  return { queue: persist([clean, ...current]), added: true }
 }
 
 export function clearReaderQueue(): void {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CheckCircle, Sparkle, XCircle } from '@phosphor-icons/react'
+import { CheckCircle, ListPlus, Sparkle, Trash, X, XCircle } from '@phosphor-icons/react'
 import {
   CEFR_LEVELS,
   type AiReadingResponse,
@@ -12,6 +12,12 @@ import {
   useGenerateReadingTextMutation,
 } from '../api/apiSlice'
 import { AiDialog } from '../ai/AiDialog'
+import {
+  clearReaderQueue,
+  loadReaderQueue,
+  removeReaderQueue,
+  toggleReaderQueue,
+} from './readerQueue'
 
 const LEVEL_OPTIONS = CEFR_LEVELS.map((level) => ({ value: level, label: level }))
 
@@ -77,17 +83,22 @@ export function PracticeReader() {
   const [passage, setPassage] = useState<AiReadingResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [bubble, setBubble] = useState<Bubble | null>(null)
-  const [highlighted, setHighlighted] = useState<Set<string>>(new Set())
+  const [queue, setQueue] = useState<string[]>(() => loadReaderQueue())
+  const [queueOpen, setQueueOpen] = useState(false)
   const [answers, setAnswers] = useState<Record<number, number>>({})
   const [submitted, setSubmitted] = useState(false)
   const [aiWord, setAiWord] = useState<string | null>(null)
+  const [aiFromQueue, setAiFromQueue] = useState(false)
   const requestId = useRef(0)
 
   const tokens = useMemo(() => (passage ? tokenize(passage.text) : []), [passage])
+  const highlighted = useMemo(
+    () => new Set(queue.map((entry) => entry.toLocaleLowerCase('de'))),
+    [queue],
+  )
 
   useEffect(() => {
     setBubble(null)
-    setHighlighted(new Set())
     setAnswers({})
     setSubmitted(false)
   }, [passage])
@@ -110,10 +121,24 @@ export function PracticeReader() {
     if (!passage) return
     const word = normalizeWord(token.text)
     if (!word) return
+    // One tap collects the word and shows its meaning; the next tap on the
+    // same word removes it from the reading list again, like Watch.
+    const toggled = toggleReaderQueue(word)
+    setQueue(toggled.queue)
+    if (!toggled.added) {
+      // Invalidate a translation still in flight for this word, so it cannot
+      // pop the bubble back open after the word was removed.
+      requestId.current += 1
+      setBubble((current) =>
+        current && current.word.toLocaleLowerCase('de') === word.toLocaleLowerCase('de')
+          ? null
+          : current,
+      )
+      return
+    }
     const sentence = sentenceAround(passage.text, token.start)
     const id = requestId.current + 1
     requestId.current = id
-    setHighlighted((current) => new Set(current).add(word.toLocaleLowerCase('de')))
     setBubble({ word, sentence, persian: null, note: null, loading: true, error: null })
     try {
       const answer = await translateWord({ selection: word, context: sentence }).unwrap()
@@ -188,10 +213,85 @@ export function PracticeReader() {
 
       {passage && (
         <div className="space-y-4 border-t border-border pt-4">
-          <div>
-            <h3 className="text-md font-bold">{passage.title}</h3>
-            <p className="muted-label">{passage.level}</p>
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h3 className="text-md font-bold">{passage.title}</h3>
+              <p className="muted-label">{passage.level}</p>
+            </div>
+            <button
+              type="button"
+              className="icon-btn relative h-9 w-9 shrink-0"
+              aria-label={`Leseliste (${queue.length})`}
+              aria-pressed={queueOpen}
+              onClick={() => setQueueOpen((open) => !open)}
+            >
+              <ListPlus size={18} />
+              {queue.length > 0 && (
+                <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-strong px-1 text-[10px] font-bold text-white">
+                  {queue.length > 9 ? '9+' : queue.length}
+                </span>
+              )}
+            </button>
           </div>
+
+          {queueOpen && (
+            <div className="card space-y-2" aria-labelledby="practice-queue-heading">
+              <div className="flex items-center justify-between gap-2">
+                <h4 id="practice-queue-heading" className="text-md font-bold">
+                  Leseliste
+                </h4>
+                <span className="muted-label">{queue.length} gesammelt</span>
+              </div>
+              {queue.length === 0 ? (
+                <p className="text-base text-muted">
+                  Tippe beim Lesen auf ein Wort. Es landet hier, bis du es in die Wortliste
+                  übernimmst. Ein zweiter Tipp entfernt es wieder.
+                </p>
+              ) : (
+                <>
+                  <ul className="divide-y divide-border">
+                    {queue.map((entry) => (
+                      <li key={entry} className="flex items-center gap-2 py-1.5">
+                        <span className="min-w-0 flex-1 break-words">{entry}</span>
+                        <button
+                          type="button"
+                          className="icon-btn h-8 w-8"
+                          aria-label={`${entry} entfernen`}
+                          onClick={() => setQueue(removeReaderQueue(entry))}
+                        >
+                          <X size={15} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => {
+                        setAiFromQueue(true)
+                        setAiWord(queue.join('\n'))
+                      }}
+                    >
+                      <Sparkle size={16} weight="bold" />
+                      Alle mit KI ausarbeiten
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      onClick={() => {
+                        clearReaderQueue()
+                        setQueue([])
+                      }}
+                    >
+                      <Trash size={16} />
+                      Leeren
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
 
           <p className="text-lg leading-relaxed" lang="de">
             {tokens.map((token, index) => {
@@ -239,7 +339,10 @@ export function PracticeReader() {
               <button
                 type="button"
                 className="btn btn-outline mt-2"
-                onClick={() => setAiWord(bubble.word)}
+                onClick={() => {
+                  setAiFromQueue(false)
+                  setAiWord(bubble.word)
+                }}
               >
                 In die Wortliste
               </button>
@@ -340,6 +443,12 @@ export function PracticeReader() {
         }}
         mode="save"
         initial={aiWord ?? ''}
+        onSaved={() => {
+          if (!aiFromQueue) return
+          clearReaderQueue()
+          setQueue([])
+          setAiFromQueue(false)
+        }}
         saveLabel="In die Wortliste speichern"
       />
     </section>

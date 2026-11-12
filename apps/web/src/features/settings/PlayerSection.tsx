@@ -27,6 +27,7 @@ import {
   setPlayerSpeed,
   setPlayerSubtitleLayout,
   setPlayerUseGlobalLayout,
+  setShowRelatedVideos,
   setPrefetchLookaheadMinutes,
   setPrefetchMinLevel,
   setPrefetchPersian,
@@ -135,11 +136,16 @@ export function PlayerSection() {
           Speed and quality changes inside the player last for this browser session; these are the
           values a new session starts with.
         </p>
-        <div className="mt-3">
+        <div className="mt-3 space-y-2">
           <Toggle
             label="Autoplay the next video in the queue"
             checked={settings.playerAutoplayNext}
             onChange={(checked) => dispatch(setPlayerAutoplayNext(checked))}
+          />
+          <Toggle
+            label="Show related videos beside the player"
+            checked={settings.showRelatedVideos}
+            onChange={(checked) => dispatch(setShowRelatedVideos(checked))}
           />
         </div>
       </section>

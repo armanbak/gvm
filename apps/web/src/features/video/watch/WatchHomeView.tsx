@@ -79,141 +79,44 @@ export function WatchHomeView({
   const followed = home?.followed ?? []
   const followingCount = home?.followingCount ?? 0
   const starterTotal = home?.starterTotal ?? STARTER_CHANNELS.length
-  const featuredHistory = history[0] ?? null
-  const featuredVideo = featuredHistory ? historyToVideo(featuredHistory) : (feed[0] ?? null)
-  const featuredResume = featuredHistory?.positionSeconds ?? 0
-  const featuredProgress = featuredHistory ? watchProgress(featuredHistory) : null
-  const collage = (
-    discover.flatMap((shelf) => shelf.channels).length > 0
-      ? discover.flatMap((shelf) => shelf.channels)
-      : STARTER_CHANNELS.filter((channel) => !ignoredIds.has(channel.channelId))
-  ).slice(0, 5)
 
   return (
     <div className="mt-4 space-y-6">
-      <section className="relative overflow-hidden rounded-[28px] border border-border bg-surface p-5 shadow-sm sm:p-7">
-        {featuredVideo?.thumbnailUrl && (
-          <img
-            src={featuredVideo.thumbnailUrl}
-            alt=""
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 h-full w-full scale-105 object-cover opacity-20 blur-[1px]"
-          />
-        )}
-        <span className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-accent-soft blur-2xl" />
-        <div className="relative grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-center">
-          <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-3 py-1 text-xs font-bold uppercase tracking-[0.12em] text-accent-strong">
-              <Sparkle size={14} weight="fill" />
+      <section className="rounded-2xl border border-border bg-surface p-4 shadow-sm sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.12em] text-accent-strong">
+              <Sparkle size={13} weight="fill" />
               Dein YouTube auf Deutsch
             </span>
-            <h2 className="mt-3 max-w-2xl text-[28px] font-bold leading-[1.12] tracking-tight sm:text-[34px]">
+            <h2 className="mt-2 max-w-2xl text-xl font-bold leading-tight tracking-tight sm:text-2xl">
               Watch, understand, and keep the words.
             </h2>
-            <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-muted">
+            <p className="mt-1 max-w-xl text-sm leading-relaxed text-muted">
               German videos with captions: tap a word to learn it, and pick up where you stopped.
             </p>
-            <div className="mt-4 flex flex-wrap gap-2">
-              <button type="button" className="btn btn-primary" onClick={() => onOpenSearch()}>
-                <Compass size={18} weight="bold" />
-                Search YouTube
-              </button>
-              {!followingStarter && (
-                <button
-                  type="button"
-                  className="btn btn-outline"
-                  disabled={followingStarterBusy}
-                  onClick={onFollowStarter}
-                >
-                  <Sparkle size={18} weight="bold" />
-                  {followingStarterBusy ? 'Adding channels…' : 'Follow the starter pack'}
-                </button>
-              )}
-            </div>
-            <p className="mt-3 text-xs font-semibold text-muted">
-              {followingCount} followed · {feed.length} new uploads · {starterTotal} starting points
-            </p>
           </div>
-
-          <div>
-            {featuredVideo ? (
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn btn-primary" onClick={() => onOpenSearch()}>
+              <Compass size={17} weight="bold" />
+              Search YouTube
+            </button>
+            {!followingStarter && (
               <button
                 type="button"
-                onClick={() => onPlay(featuredVideo, featuredResume)}
-                aria-label={`${featuredResume > 0 ? 'Resume' : 'Watch'} ${featuredVideo.title}`}
-                className="group relative block w-full overflow-hidden rounded-2xl border border-white/10 bg-black/30 text-left shadow-lg"
+                className="btn btn-outline"
+                disabled={followingStarterBusy}
+                onClick={onFollowStarter}
               >
-                <img
-                  src={featuredVideo.thumbnailUrl}
-                  alt=""
-                  className="aspect-video w-full object-cover transition duration-500 group-hover:scale-[1.03]"
-                />
-                <span className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-black/5" />
-                <span className="absolute inset-0 flex items-center justify-center">
-                  <span className="flex h-14 w-14 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm transition group-hover:scale-110 group-hover:bg-red-600">
-                    <PlayCircle size={34} weight="fill" />
-                  </span>
-                </span>
-                <span className="absolute inset-x-0 bottom-0 block p-4 pb-5 text-white">
-                  <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/65">
-                    {featuredResume > 0 ? 'Continue watching' : 'Fresh from your feed'}
-                  </span>
-                  <span className="mt-1 line-clamp-2 block text-sm font-bold leading-snug">
-                    {featuredVideo.title}
-                  </span>
-                  <span className="mt-1 block truncate text-xs text-white/70">
-                    {featuredVideo.channelTitle}
-                  </span>
-                  {featuredProgress !== null && (
-                    <span className="mt-2 block h-1 overflow-hidden rounded-full bg-white/25">
-                      <span
-                        className="block h-full rounded-full bg-red-500"
-                        style={{ width: `${Math.round(featuredProgress * 100)}%` }}
-                      />
-                    </span>
-                  )}
-                </span>
+                <Sparkle size={17} weight="bold" />
+                {followingStarterBusy ? 'Adding channels…' : 'Follow the starter pack'}
               </button>
-            ) : (
-              <div className="flex flex-col justify-center rounded-2xl border border-border/70 bg-surface/80 p-4 backdrop-blur-sm">
-                <div className="flex -space-x-3">
-                  {collage.map((channel) => (
-                    <span
-                      key={channel.channelId}
-                      className="h-10 w-10 overflow-hidden rounded-full border-2 border-surface bg-surface-2 shadow-sm"
-                      title={channel.title}
-                    >
-                      {channel.avatarUrl ? (
-                        <img
-                          src={channel.avatarUrl}
-                          alt=""
-                          className="h-full w-full object-cover"
-                          loading="lazy"
-                        />
-                      ) : (
-                        <span className="flex h-full w-full items-center justify-center text-xs font-bold text-muted">
-                          {channel.title.slice(0, 1)}
-                        </span>
-                      )}
-                    </span>
-                  ))}
-                </div>
-                <p className="mt-3 text-sm font-bold">Curated German channels</p>
-                <p className="text-xs leading-relaxed text-muted">
-                  News, science, history and everyday knowledge — all public.
-                </p>
-                <button
-                  type="button"
-                  className="mt-3 inline-flex items-center gap-1 self-start text-xs font-semibold text-accent-strong hover:underline"
-                  onClick={onOpenChannels}
-                >
-                  Browse channels
-                  <ArrowRight size={13} weight="bold" />
-                </button>
-              </div>
             )}
           </div>
         </div>
+        <p className="mt-3 text-xs font-semibold text-muted">
+          {followingCount} followed · {feed.length} new uploads · {starterTotal} starting points
+        </p>
       </section>
 
       {error && (

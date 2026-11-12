@@ -8,6 +8,7 @@ import { requireUser } from '../middleware/guards'
 import { commitImport, restoreImport } from '../repositories/importCommit'
 import { getDb } from '../repositories/db'
 import * as t from '../repositories/schema'
+import { wordCategoryMap, wordSectionMap } from '../repositories/words'
 import type { AppEnv } from '../types'
 
 /** Bodies this big are a paste bug, not a backup: reject before parsing them. */
@@ -41,9 +42,16 @@ importRoutes.post('/restore', requireUser, async (c) => {
   return c.json(result, 200, { 'Cache-Control': 'no-store' })
 })
 
-/** Keys of everything already in the library, so the review screen can flag clashes. */
+/**
+ * Keys of everything already in the library, so the review screen can flag
+ * clashes. Section and category links come along: the AI dialog uses them to
+ * offer "use the existing word" only when it is not already filed in the
+ * selected place.
+ */
 importRoutes.get('/existing', requireUser, async (c) => {
-  const rows = await getDb(c.env)
+  const db = getDb(c.env)
+  const userId = c.get('userId')!
+  const rows = await db
     .select({
       id: t.words.id,
       type: t.words.type,
@@ -51,11 +59,18 @@ importRoutes.get('/existing', requireUser, async (c) => {
       details: t.words.detailsJson,
     })
     .from(t.words)
-    .where(eq(t.words.userId, c.get('userId')!))
+    .where(eq(t.words.userId, userId))
+  const ids = rows.map((row) => row.id)
+  const [sections, categories] = await Promise.all([
+    wordSectionMap(db, userId, ids),
+    wordCategoryMap(db, userId, ids),
+  ])
   const words = rows.map((row) => ({
     id: row.id,
     key: wordKey({ type: row.type, lemma: row.lemma, details: JSON.parse(row.details) }),
     lemma: row.lemma,
+    sectionIds: sections.get(row.id) ?? [],
+    categoryIds: categories.get(row.id) ?? [],
   }))
   return c.json({ words }, 200, { 'Cache-Control': 'no-store' })
 })

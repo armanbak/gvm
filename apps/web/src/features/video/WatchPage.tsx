@@ -88,6 +88,7 @@ import {
   setIgnoredChannels,
   setPlayerAutoplayNext,
   setPlayerSubtitleLayout,
+  setShowRelatedVideos,
 } from '../settings/settingsSlice'
 import { WatchSearchBar } from './watch/WatchSearchBar'
 import { YouTubePlayer } from './YouTubePlayer'
@@ -257,6 +258,7 @@ export default function WatchPage() {
   const playerUseGlobalLayout = useAppSelector((state) => state.settings.playerUseGlobalLayout)
   const playerSubtitleLayout = useAppSelector((state) => state.settings.playerSubtitleLayout)
   const playerAutoplayNext = useAppSelector((state) => state.settings.playerAutoplayNext)
+  const showRelatedVideos = useAppSelector((state) => state.settings.showRelatedVideos)
   const queue = useAppSelector((state) => state.videoQueue)
 
   const [searchParams, setSearchParams] = useSearchParams()
@@ -734,10 +736,10 @@ export default function WatchPage() {
   const handleEnded = useCallback(() => {
     if (!youtubeId) return
     historySaverRef.current(youtubeId)
-    if (!autoplay) return
+    if (!autoplay || !showRelatedVideos) return
     const next = visibleRelated.find((video) => video.videoId !== youtubeId)
     if (next) playYoutube(next, 0)
-  }, [autoplay, visibleRelated, youtubeId, playYoutube])
+  }, [autoplay, showRelatedVideos, visibleRelated, youtubeId, playYoutube])
 
   /* ------------------------------------------------------------------ sources */
 
@@ -1590,7 +1592,9 @@ export default function WatchPage() {
               <div
                 className={[
                   'mt-4 grid gap-5',
-                  focusMode ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_340px]',
+                  focusMode || !showRelatedVideos
+                    ? 'grid-cols-1'
+                    : 'lg:grid-cols-[minmax(0,1fr)_340px]',
                 ].join(' ')}
               >
                 <div className="min-w-0 space-y-4">
@@ -1766,37 +1770,54 @@ export default function WatchPage() {
                   <QueuePanel key={videoKey ?? 'no-video'} videoKey={videoKey} />
                 </div>
 
-                {!focusMode && (
+                {!focusMode && showRelatedVideos && (
                   <aside className="min-w-0 space-y-3">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <h2 className="text-lg font-bold">Related videos</h2>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={autoplay}
-                        onClick={() => {
-                          const next = !autoplay
-                          setAutoplay(next)
-                          dispatch(setPlayerAutoplayNext(next))
-                        }}
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted"
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={[
-                            'relative h-5 w-9 rounded-full transition-colors',
-                            autoplay ? 'bg-accent' : 'bg-border',
-                          ].join(' ')}
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={autoplay}
+                          onClick={() => {
+                            const next = !autoplay
+                            setAutoplay(next)
+                            dispatch(setPlayerAutoplayNext(next))
+                          }}
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted"
                         >
                           <span
+                            aria-hidden="true"
                             className={[
-                              'absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all',
-                              autoplay ? 'left-[18px]' : 'left-0.5',
+                              'relative h-5 w-9 rounded-full transition-colors',
+                              autoplay ? 'bg-accent' : 'bg-border',
                             ].join(' ')}
-                          />
-                        </span>
-                        Autoplay
-                      </button>
+                          >
+                            <span
+                              className={[
+                                'absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all',
+                                autoplay ? 'left-[18px]' : 'left-0.5',
+                              ].join(' ')}
+                            />
+                          </span>
+                          Autoplay
+                        </button>
+                        <button
+                          type="button"
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-muted hover:text-danger"
+                          aria-label="Remove recommendations"
+                          onClick={() => {
+                            dispatch(setShowRelatedVideos(false))
+                            setNotice(
+                              'Recommendations are hidden. Turn them back on in Settings → Video.',
+                            )
+                          }}
+                          title="Remove recommendations"
+                        >
+                          <X size={13} weight="bold" />
+                          Remove
+                        </button>
+                      </div>
                     </div>
                     {relatedQuery.isFetching && (
                       <div className="space-y-3">

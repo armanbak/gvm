@@ -318,6 +318,7 @@ export const settingsSchema = z.object({
     })
     .default({ x: 50, y: 84, fontSize: 18 }),
   playerAutoplayNext: z.boolean().default(false),
+  showRelatedVideos: z.boolean().default(true),
   ignoredChannelIds: z.array(z.string().trim().min(1).max(64)).max(500).default([]),
   prefetchPersian: z.boolean().default(true),
   prefetchMinLevel: z.enum(CEFR_LEVELS).default('B1'),
