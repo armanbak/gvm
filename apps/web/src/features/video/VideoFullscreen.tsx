@@ -149,10 +149,11 @@ export function VideoFullscreen({ children, label }: VideoFullscreenProps) {
       role={active ? 'dialog' : 'presentation'}
       onClose={() => setPseudo(false)}
       className={[
-        // No `relative` here: it would beat the `fixed` utility in the
-        // generated stylesheet and leave pseudo-fullscreen sized to the page
-        // instead of the viewport. The children provide their own positioning.
         'video-frame m-0 w-full max-w-none border-0 bg-transparent p-0',
+        // Outside fullscreen the dialog needs `relative` to stay in the page
+        // flow (the browser otherwise positions it absolutely). Inside
+        // fullscreen that same utility would beat `fixed`, so drop it there.
+        active || pseudo ? '' : 'relative',
         active ? 'video-fullscreen flex flex-col bg-black' : '',
         pseudo ? 'video-pseudo-fullscreen fixed inset-0 z-[200] flex flex-col bg-black' : '',
       ]
