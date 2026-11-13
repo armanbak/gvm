@@ -36,6 +36,9 @@ export function AudioRecorder({
   const [phase, setPhase] = useState<'idle' | 'recording' | 'processing'>('idle')
   const [elapsed, setElapsed] = useState(0)
   const [error, setError] = useState<string | null>(null)
+  const [errorDetail, setErrorDetail] = useState<string | null>(null)
+  const [policyBlocked, setPolicyBlocked] = useState(false)
+  const [embedded, setEmbedded] = useState(false)
   const recorderRef = useRef<MediaRecorder | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const chunksRef = useRef<Blob[]>([])
@@ -47,6 +50,22 @@ export function AudioRecorder({
 
   // Keep the latest value visible to the stop handler without re-binding it.
   recordingRef.current = recording
+
+  // A document keeps the Permissions-Policy it was loaded with, so a tab left
+  // open across a deploy can stay blocked until it is reloaded. Chromium
+  // exposes the verdict; other browsers simply skip the hint.
+  useEffect(() => {
+    const inFrame = window.self !== window.top
+    setEmbedded(inFrame)
+    const featurePolicy = (
+      document as Document & { featurePolicy?: { allowsFeature(feature: string): boolean } }
+    ).featurePolicy
+    try {
+      if (featurePolicy && !featurePolicy.allowsFeature('microphone')) setPolicyBlocked(true)
+    } catch {
+      // Deprecated API; no hint when it is unavailable.
+    }
+  }, [])
 
   useEffect(() => {
     return () => {
@@ -75,11 +94,13 @@ export function AudioRecorder({
     setPhase('idle')
     setElapsed(0)
     setError(null)
+    setErrorDetail(null)
   }
 
   async function start(): Promise<void> {
     if (disabled) return
     setError(null)
+    setErrorDetail(null)
     if (recordingRef.current) clear()
     if (typeof window !== 'undefined' && window.isSecureContext === false) {
       setError(
@@ -124,6 +145,7 @@ export function AudioRecorder({
     } catch (problem) {
       releaseRecorder()
       setError(microphoneErrorMessage(problem))
+      setErrorDetail(await microphoneFailureDetails(problem))
     }
   }
 
@@ -175,6 +197,7 @@ export function AudioRecorder({
   async function upload(file: File | undefined): Promise<void> {
     if (!file || disabled) return
     setError(null)
+    setErrorDetail(null)
     const mimeType = normalizeMime(file.type || mimeFromName(file.name))
     if (!mimeType) {
       setError('Choose a WebM, Ogg, MP4, M4A, MP3 or WAV recording.')
@@ -218,6 +241,30 @@ export function AudioRecorder({
           </p>
         )}
       </div>
+
+      {policyBlocked && (
+        <div className="mt-3 rounded-control border border-danger/40 bg-surface-2 p-3 text-sm">
+          <p className="font-semibold text-danger">
+            {embedded
+              ? 'This page is embedded in an app that blocks the microphone.'
+              : 'This tab is still using an old microphone policy.'}
+          </p>
+          <p className="mt-1 text-muted">
+            {embedded
+              ? 'Open the app in a browser tab to record — or upload a recording below.'
+              : 'Reload the page to pick up the current policy, then try again.'}
+          </p>
+          {!embedded && (
+            <button
+              type="button"
+              className="btn btn-outline mt-2"
+              onClick={() => window.location.reload()}
+            >
+              Reload page
+            </button>
+          )}
+        </div>
+      )}
 
       {phase === 'recording' ? (
         <button type="button" className="btn btn-danger mt-3 w-full" onClick={stop}>
@@ -301,6 +348,9 @@ export function AudioRecorder({
                 If no microphone appears, check the input device in your system sound settings.
               </li>
             </ol>
+            {errorDetail && (
+              <p className="mt-2 break-words font-mono text-xs leading-relaxed">{errorDetail}</p>
+            )}
           </details>
         </div>
       )}
@@ -344,6 +394,57 @@ function normalizeMime(type: string): SpeechAudioMimeType | null {
     default:
       return null
   }
+}
+
+/**
+ * Everything a blocked learner (or a bug report) needs to tell the layers
+ * apart: the concrete DOMException, the site-permission verdict, whether the
+ * loaded document's Permissions-Policy allows the mic, and where it ran.
+ */
+export async function microphoneFailureDetails(problem: unknown): Promise<string> {
+  const name =
+    typeof problem === 'object' && problem !== null && 'name' in problem
+      ? String((problem as { name?: unknown }).name)
+      : 'unknown'
+  const message =
+    typeof problem === 'object' && problem !== null && 'message' in problem
+      ? String((problem as { message?: unknown }).message)
+      : ''
+
+  let permission = 'unavailable'
+  try {
+    permission =
+      typeof navigator !== 'undefined'
+        ? (await navigator.permissions.query({ name: 'microphone' as PermissionName })).state
+        : 'unavailable'
+  } catch {
+    // Safari and older browsers do not expose the microphone permission name.
+  }
+
+  let policy = 'unavailable'
+  const featurePolicy =
+    typeof document !== 'undefined'
+      ? (document as Document & { featurePolicy?: { allowsFeature(feature: string): boolean } })
+          .featurePolicy
+      : undefined
+  try {
+    policy = featurePolicy ? String(featurePolicy.allowsFeature('microphone')) : 'unavailable'
+  } catch {
+    // Deprecated API; keep the line usable when it is missing.
+  }
+
+  const embedded =
+    typeof window !== 'undefined' && typeof window.top !== 'undefined'
+      ? window.self !== window.top
+      : false
+  return [
+    `error: ${name}${message ? ` — ${message}` : ''}`,
+    `site permission: ${permission}`,
+    `page policy: ${policy}`,
+    `secure context: ${typeof window !== 'undefined' ? window.isSecureContext : 'unavailable'}`,
+    `embedded: ${embedded}`,
+    `origin: ${typeof location !== 'undefined' ? location.origin : 'unavailable'}`,
+  ].join(' · ')
 }
 
 /** Turn a getUserMedia failure into an instruction the learner can act on. */
