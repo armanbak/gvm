@@ -254,7 +254,7 @@ describe('QueuePanel auto-fetch', () => {
     expect(aiCalls).toHaveLength(0)
   })
 
-  it('collapses the meanings section without losing the results', async () => {
+  it('keeps save available while the meanings list is collapsed', async () => {
     const items = [item('Haus', 1), item('Baum', 2)]
     localStorage.setItem(
       RESULTS_STORAGE_KEY,
@@ -266,7 +266,8 @@ describe('QueuePanel auto-fetch', () => {
     expect(screen.getAllByText('Ein Gebäude, in dem Menschen wohnen.')).toHaveLength(2)
 
     fireEvent.click(screen.getByRole('button', { name: 'Collapse meanings' }))
-    expect(screen.queryByRole('button', { name: 'Save 2 words' })).toBeNull()
+    // The list folds away, but saving stays one click away at the top.
+    expect(screen.getByRole('button', { name: 'Save 2 words' })).toBeInTheDocument()
     expect(screen.queryAllByText('Ein Gebäude, in dem Menschen wohnen.')).toHaveLength(0)
 
     fireEvent.click(screen.getByRole('button', { name: 'Expand meanings' }))

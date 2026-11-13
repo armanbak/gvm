@@ -691,8 +691,19 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
               </button>
             </div>
           </div>
+          <button
+            type="button"
+            className="btn btn-primary mt-3 w-full"
+            disabled={busy}
+            onClick={() => void saveAll()}
+          >
+            <Checks size={18} weight="bold" />
+            {busy
+              ? 'Saving…'
+              : `Save ${results.length} ${results.length === 1 ? 'word' : 'words'}`}
+          </button>
           {meaningsOpen && (
-            <>
+            <div className="mt-3">
               <AiResults
                 words={results.map((r) => r.word)}
                 selectable={false}
@@ -708,18 +719,7 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
                   return item?.cue ?? item?.sentence ?? null
                 }}
               />
-              <button
-                type="button"
-                className="btn btn-primary mt-3 w-full"
-                disabled={busy}
-                onClick={() => void saveAll()}
-              >
-                <Checks size={18} weight="bold" />
-                {busy
-                  ? 'Saving…'
-                  : `Save ${results.length} ${results.length === 1 ? 'word' : 'words'}`}
-              </button>
-            </>
+            </div>
           )}
         </div>
       )}
