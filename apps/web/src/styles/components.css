@@ -578,7 +578,8 @@
    * projected the pill across scroll containers and could animate in from the
    * bottom of the page; a local CSS entrance is deterministic at any scroll.
    */
-  .nav-pill-enter {
+  .nav-pill-enter,
+  .segment-pill-enter {
     animation: nav-pill-in 200ms var(--ease-enter) both;
   }
 

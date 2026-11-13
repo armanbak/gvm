@@ -1,4 +1,3 @@
-import { motion } from 'framer-motion'
 import { useId } from 'react'
 
 export interface SegmentOption<T extends string> {
@@ -50,11 +49,7 @@ export function SegmentedControl<T extends string>({
             ].join(' ')}
           >
             {active && (
-              <motion.span
-                layoutId={`${group}-highlight`}
-                className="segment-pill absolute inset-0 rounded-full bg-accent shadow-sm"
-                transition={{ type: 'spring', stiffness: 480, damping: 38 }}
-              />
+              <span className="segment-pill segment-pill-enter absolute inset-0 rounded-full bg-accent shadow-sm" />
             )}
             <span className="relative z-10">{option.label}</span>
           </button>
