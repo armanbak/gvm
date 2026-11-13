@@ -3,6 +3,12 @@
  * artwork is the same mark as `LogoMark`, rasterised through the Playwright
  * browser that the e2e suite already ships, so the app and its icons agree.
  *
+ * The Android splash screen is built from the maskable icon, so that variant
+ * draws the mark on an accent circle inside an opaque background-coloured
+ * square. Chrome's WebAPK pipeline pads maskable art before applying the
+ * adaptive mask; the circle therefore fills the visible mask on a circular
+ * launcher and the background-coloured corners disappear into the splash.
+ *
  * Run: node scripts/icons.mjs
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -42,23 +48,36 @@ const BOOK = `
 
 /**
  * @param {number} size edge length in pixels
- * @param {'rounded'|'maskable'} style rounded card for normal icons, edge to
- *   edge artwork for the maskable one so any launcher shape stays legible
+ * @param {'rounded'|'circle'|'full'|'maskable'} style rounded card for the
+ *   favicons, a circular badge for the home-screen icons, edge-to-edge for
+ *   iOS, and an accent circle on an opaque square for the maskable icon.
+ *
+ * The maskable variant is what Chrome puts on the Android splash screen, and
+ * WebAPK pads it before masking. Drawing the circle at radius 29 and the book
+ * at 1.12 of its usual size fills the mask while keeping every stroke inside
+ * the safe zone; the background-coloured corners vanish into the splash.
  */
 function artwork(size, style) {
-  const plate =
-    style === 'maskable'
-      ? `<rect width="64" height="64" fill="${COLORS.accent}"/>`
-      : `<rect width="64" height="64" rx="14" fill="${COLORS.accent}"/>`
-  const mark =
-    style === 'maskable'
-      ? `<g transform="translate(32 32) scale(0.86) translate(-32 -32)">${BOOK}</g>`
-      : BOOK
+  const scale = { rounded: 1, circle: 1.25, full: 1.12, maskable: 1.12 }[style]
+  let plate
+  if (style === 'maskable') {
+    plate = `<rect width="64" height="64" fill="${COLORS.background}"/><circle cx="32" cy="32" r="29" fill="${COLORS.accent}"/>`
+  } else if (style === 'circle') {
+    plate = `<circle cx="32" cy="32" r="31" fill="${COLORS.accent}"/>`
+  } else if (style === 'full') {
+    plate = `<rect width="64" height="64" fill="${COLORS.accent}"/>`
+  } else {
+    plate = `<rect width="64" height="64" rx="14" fill="${COLORS.accent}"/>`
+  }
+  const mark = `<g transform="translate(32 32) scale(${scale}) translate(-32 -32)">${BOOK}</g>`
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 64 64">${plate}${mark}</svg>`
 }
 
 const MANIFEST = {
-  name: 'Wortschatz',
+  // The installed Android splash screen prints `name` under the icon. Keep it
+  // blank (a zero-width space, because the field must be non-empty) so only
+  // the mark shows; `short_name` still labels the launcher.
+  name: '\u200B',
   short_name: 'Wortschatz',
   description: 'German vocabulary manager for Persian-speaking learners.',
   icons: [
@@ -76,10 +95,10 @@ const browser = await chromium.launch()
 const page = await browser.newPage()
 
 for (const [name, size, style] of [
-  ['icon-192.png', 192, 'rounded'],
-  ['icon-512.png', 512, 'rounded'],
+  ['icon-192.png', 192, 'circle'],
+  ['icon-512.png', 512, 'circle'],
   ['maskable-512.png', 512, 'maskable'],
-  ['apple-touch-icon.png', 180, 'maskable'],
+  ['apple-touch-icon.png', 180, 'full'],
   ['favicon-32.png', 32, 'rounded'],
 ]) {
   await page.setViewportSize({ width: size, height: size })
@@ -92,6 +111,9 @@ for (const [name, size, style] of [
 await browser.close()
 
 writeFileSync(resolve(iconDir, 'favicon.svg'), artwork(64, 'rounded'))
-writeFileSync(resolve(publicDir, 'manifest.webmanifest'), `${JSON.stringify(MANIFEST, null, 2)}\n`)
+writeFileSync(
+  resolve(publicDir, 'manifest.webmanifest'),
+  `${JSON.stringify(MANIFEST, null, 2).replace('"\u200B"', '"\\u200B"')}\n`,
+)
 
 console.log('[icons] wrote', 'manifest.webmanifest', 'and 6 files under icons/')

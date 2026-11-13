@@ -499,6 +499,11 @@ INVALID_ARGUMENT` once arrays nest three deep (words → meanings →
 - **`theme_color` follows the light background** (`#f6f4ef`), matching the
   `<meta name="theme-color">` the page already ships rather than the accent,
   so the installed window and the browser chrome agree.
+- **The Android splash shows the mark alone.** Chrome builds the installed
+  splash from the maskable icon and prints the manifest `name` underneath, so
+  that icon draws the book on an accent circle inside a splash-coloured square
+  (the circle survives the adaptive mask) and `name` is a zero-width space,
+  while `short_name` keeps the launcher labelled "Wortschatz".
 
 ## Reading and exam preparation
 
