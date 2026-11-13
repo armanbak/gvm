@@ -10,6 +10,7 @@ import { COMPARE_SYSTEM_PROMPT, compareTaskBlock } from './aiCompare'
 import { EXTRACT_SYSTEM_PROMPT, extractTaskBlock, type ExtractMarking } from './aiExtract'
 import { READING_SYSTEM_PROMPT, readingTaskBlock } from './aiReadingPractice'
 import { WRITING_SYSTEM_PROMPT, writingTaskBlock } from './aiWriting'
+import { SPEAKING_SYSTEM_PROMPT, speakingTaskBlock } from './aiSpeaking'
 import type { ExampleLength, LemmaForm, PromptVersion, ThinkingLevel } from './settings'
 
 /**
@@ -634,6 +635,7 @@ export type AiTask =
   | 'extract_words'
   | 'reading_text'
   | 'writing_prompt'
+  | 'speaking_prompt'
   | 'speak_review'
 
 export interface TaskParams {
@@ -845,6 +847,7 @@ export function taskBlock(task: AiTask, params: TaskParams = {}): string {
     task === 'extract_words' ||
     task === 'reading_text' ||
     task === 'writing_prompt' ||
+    task === 'speaking_prompt' ||
     task === 'speak_review'
   )
     return text
@@ -963,6 +966,8 @@ function baseTaskBlock(task: AiTask, params: TaskParams): string {
       return readingTaskBlock(params.level ?? 'B1', params.theme ?? '')
     case 'writing_prompt':
       return writingTaskBlock(params.level ?? 'B1', params.theme ?? '')
+    case 'speaking_prompt':
+      return speakingTaskBlock(params.level ?? 'B1', params.theme ?? '')
     case 'speak_review': {
       if (params.speechMode === 'pronunciation') {
         return `TASK: Evaluate this read-aloud pronunciation check for a German learner at level ${params.level ?? 'B1'}. Compare the recording with the target sentence, comment on audible pronunciation and fluency, and mark any words the learner changed. TARGET SENTENCE: ${(params.speechTarget ?? '').trim() || '(none)'} The recording is attached.`
@@ -985,6 +990,7 @@ export function systemPromptFor(task: AiTask, promptVersion: PromptVersion = 'de
   if (task === 'extract_words') return EXTRACT_SYSTEM_PROMPT
   if (task === 'reading_text') return READING_SYSTEM_PROMPT
   if (task === 'writing_prompt') return WRITING_SYSTEM_PROMPT
+  if (task === 'speaking_prompt') return SPEAKING_SYSTEM_PROMPT
   if (task === 'speak_review') return SPEAK_SYSTEM_PROMPT
   if (task === 'persian_only') return PERSIAN_ONLY_SYSTEM_PROMPT
   if (task === 'persian_batch') return PERSIAN_BATCH_SYSTEM_PROMPT

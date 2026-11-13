@@ -81,12 +81,20 @@ export function AudioRecorder({
     if (disabled) return
     setError(null)
     if (recordingRef.current) clear()
+    if (typeof window !== 'undefined' && window.isSecureContext === false) {
+      setError(
+        'Microphone access needs a secure page. Open the app over HTTPS or on localhost, then try again — or upload a recording.',
+      )
+      return
+    }
     if (
       typeof navigator === 'undefined' ||
       !navigator.mediaDevices?.getUserMedia ||
       typeof MediaRecorder === 'undefined'
     ) {
-      setError('This browser cannot record audio. Upload a recording instead.')
+      setError(
+        'This browser cannot record audio here. Use a current Chrome, Edge, Firefox or Safari over HTTPS, or upload a recording.',
+      )
       return
     }
     try {
@@ -113,9 +121,9 @@ export function AudioRecorder({
         setElapsed(seconds)
         if (seconds >= MAX_SPEECH_SECONDS) stop()
       }, 250)
-    } catch {
+    } catch (problem) {
       releaseRecorder()
-      setError('Microphone access was denied. Allow it in the browser, or upload a recording.')
+      setError(microphoneErrorMessage(problem))
     }
   }
 
@@ -272,9 +280,29 @@ export function AudioRecorder({
       )}
 
       {error && (
-        <p role="alert" className="mt-2 text-sm text-danger">
-          {error}
-        </p>
+        <div className="mt-2 space-y-2">
+          <p role="alert" className="text-sm text-danger">
+            {error}
+          </p>
+          <details className="text-sm text-muted">
+            <summary className="cursor-pointer font-semibold text-text">
+              Microphone still blocked?
+            </summary>
+            <ol className="mt-2 list-decimal space-y-1 pl-5">
+              <li>
+                Open this page over HTTPS or on localhost; browsers disable recording on plain HTTP.
+              </li>
+              <li>
+                Click the lock or microphone icon in the address bar, set Microphone to Allow, then
+                reload the page.
+              </li>
+              <li>Close other apps or tabs that are using the microphone, then try again.</li>
+              <li>
+                If no microphone appears, check the input device in your system sound settings.
+              </li>
+            </ol>
+          </details>
+        </div>
       )}
     </div>
   )
@@ -315,6 +343,34 @@ function normalizeMime(type: string): SpeechAudioMimeType | null {
       return 'audio/wav'
     default:
       return null
+  }
+}
+
+/** Turn a getUserMedia failure into an instruction the learner can act on. */
+export function microphoneErrorMessage(problem: unknown): string {
+  const name =
+    typeof problem === 'object' && problem !== null && 'name' in problem
+      ? String((problem as { name?: unknown }).name)
+      : ''
+  switch (name) {
+    case 'NotAllowedError':
+    case 'PermissionDeniedError':
+      return 'Microphone access is blocked. Click the lock or microphone icon in the address bar, set Microphone to Allow, then try again. If the page is embedded in another app or your browser manages permissions centrally, allow the microphone there too — or upload a recording.'
+    case 'NotFoundError':
+    case 'DevicesNotFoundError':
+      return 'No microphone was found. Connect a microphone or headset, then try again — or upload a recording.'
+    case 'NotReadableError':
+    case 'TrackStartError':
+      return 'The microphone is busy in another app or tab. Close the other recording app, then try again — or upload a recording.'
+    case 'SecurityError':
+      return 'The browser blocked microphone access for security reasons. Open the app over HTTPS or on localhost and allow the microphone — or upload a recording.'
+    case 'OverconstrainedError':
+    case 'ConstraintNotSatisfiedError':
+      return 'No microphone matched the browser’s audio settings. Choose another input device in your system sound settings, then try again — or upload a recording.'
+    case 'AbortError':
+      return 'The microphone stopped before recording started. Try again — or upload a recording.'
+    default:
+      return 'The microphone could not start. Check this site’s microphone permission in the browser, then try again — or upload a recording.'
   }
 }
 

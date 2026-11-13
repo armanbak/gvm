@@ -16,14 +16,18 @@ describe('new AI tasks', () => {
     expect(parsed.success).toBe(true)
   })
 
-  it('requires a level for reading and writing prompts', () => {
+  it('requires a level for reading, writing and speaking prompts', () => {
     expect(aiRequestSchema.safeParse({ task: 'reading_text' }).success).toBe(false)
     expect(aiRequestSchema.safeParse({ task: 'writing_prompt' }).success).toBe(false)
+    expect(aiRequestSchema.safeParse({ task: 'speaking_prompt' }).success).toBe(false)
     expect(
       aiRequestSchema.safeParse({ task: 'reading_text', examLevel: 'B1' }).success,
     ).toBe(true)
     expect(
       aiRequestSchema.safeParse({ task: 'writing_prompt', examLevel: 'B1' }).success,
+    ).toBe(true)
+    expect(
+      aiRequestSchema.safeParse({ task: 'speaking_prompt', examLevel: 'B1' }).success,
     ).toBe(true)
   })
 
@@ -47,5 +51,9 @@ describe('new AI tasks', () => {
     expect(reading).toContain('Reisen')
     const writing = fullPrompt('writing_prompt', { level: 'B2' })
     expect(writing).toContain('CEFR level B2')
+    const speaking = fullPrompt('speaking_prompt', { level: 'A2', theme: 'Reisen' })
+    expect(speaking).toContain('CEFR level A2')
+    expect(speaking).toContain('Reisen')
+    expect(speaking).toContain('Sprechen')
   })
 })

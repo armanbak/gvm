@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
-import { Microphone, Sparkle } from '@phosphor-icons/react'
+import { Clock, Microphone, Sparkle, Timer } from '@phosphor-icons/react'
 import {
   EXAM_LEVELS,
   EXAM_PROVIDERS,
@@ -9,6 +9,7 @@ import {
   MAX_SPEECH_TARGET_CHARS,
   type AiSpeechInvalid,
   type AiSpeechResponse,
+  type AiSpeakingPrompt,
   type ExamLevel,
   type ExamProvider,
   type SpeechMode,
@@ -18,8 +19,8 @@ import { EmptyState } from '../../components/ui/EmptyState'
 import { SelectField, TextArea, TextField } from '../../components/ui/FormField'
 import { SegmentedControl } from '../../components/ui/SegmentedControl'
 import { Spinner } from '../../components/ui/Spinner'
-import { detailsFor } from '../account/apiError'
-import { useSpeakReviewMutation } from '../api/apiSlice'
+import { detailsFor, messageFor } from '../account/apiError'
+import { useGenerateSpeakingPromptMutation, useSpeakReviewMutation } from '../api/apiSlice'
 import { AudioRecorder, type LocalRecording } from './AudioRecorder'
 import { SpeakingResult } from './SpeakingResult'
 
@@ -47,6 +48,7 @@ type Status = 'idle' | 'loading' | 'ready' | 'error'
 export function SpeakingCheck() {
   const defaultModel = useAppSelector((state) => state.settings.defaultModel)
   const [speak, speakState] = useSpeakReviewMutation()
+  const [generatePrompt, promptState] = useGenerateSpeakingPromptMutation()
   const reduceMotion = useReducedMotion() ?? false
 
   const [mode, setMode] = useState<SpeechMode>('presentation')
@@ -60,14 +62,57 @@ export function SpeakingCheck() {
   const [speech, setSpeech] = useState<AiSpeechResponse | null>(null)
   const [invalid, setInvalid] = useState<AiSpeechInvalid[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [prompt, setPrompt] = useState<AiSpeakingPrompt | null>(null)
+  const [promptError, setPromptError] = useState<string | null>(null)
+  const [remaining, setRemaining] = useState(0)
+  const [timerRunning, setTimerRunning] = useState(false)
+
+  // Sprechen countdown: one second at a time, stopped exactly at zero.
+  useEffect(() => {
+    if (!timerRunning) return
+    const interval = setInterval(() => {
+      setRemaining((current) => (current > 0 ? current - 1 : 0))
+    }, 1000)
+    return () => clearInterval(interval)
+  }, [timerRunning])
+
+  useEffect(() => {
+    if (remaining === 0 && timerRunning) setTimerRunning(false)
+  }, [remaining, timerRunning])
 
   const busy = status === 'loading' || speakState.isLoading
   const trimmedTarget = target.trim()
   const canCheck =
     !busy && recording !== null && (mode === 'presentation' || trimmedTarget.length > 0)
 
+  async function makePrompt(): Promise<void> {
+    if (promptState.isLoading) return
+    setPromptError(null)
+    try {
+      const answer = await generatePrompt({
+        examLevel: level,
+        speakingTopic: topic.trim() || undefined,
+        model,
+      }).unwrap()
+      setPrompt(answer.speaking)
+      setRemaining(answer.speaking.minutes * 60)
+      setTimerRunning(true)
+      setSpeech(null)
+      setStatus('idle')
+      setError(null)
+    } catch (failure) {
+      setPromptError(
+        messageFor(
+          failure,
+          'Das Sprechtraining konnte nicht erstellt werden. Versuch es noch einmal.',
+        ),
+      )
+    }
+  }
+
   async function check(): Promise<void> {
     if (!canCheck || !recording) return
+    setTimerRunning(false)
     setStatus('loading')
     setError(null)
     try {
@@ -81,7 +126,7 @@ export function SpeakingCheck() {
         },
         speechMode: mode,
         ...(mode === 'presentation'
-          ? { examTheme: topic.trim() || undefined }
+          ? { examTheme: prompt?.topic ?? (topic.trim() || undefined) }
           : { speechTarget: trimmedTarget }),
         examLevel: level,
         examProvider: provider,
@@ -102,6 +147,8 @@ export function SpeakingCheck() {
     setError(null)
     setRecording(null)
     setStatus('idle')
+    setTimerRunning(false)
+    if (prompt) setRemaining(prompt.minutes * 60)
   }
 
   return (
@@ -127,6 +174,7 @@ export function SpeakingCheck() {
               setSpeech(null)
               setStatus('idle')
               setError(null)
+              if (next === 'pronunciation') setTimerRunning(false)
             }}
           />
           <p className="text-sm text-muted">
@@ -150,14 +198,94 @@ export function SpeakingCheck() {
             onChange={(value) => setProvider(value as ExamProvider)}
           />
 
-          {mode === 'presentation' ? (
-            <TextField
-              label="Topic (optional)"
-              value={topic}
-              onChange={setTopic}
-              placeholder="Mein Lieblingshobby, Umwelt, Wohnen …"
-            />
-          ) : (
+          {mode === 'presentation' && (
+            <div className="rounded-control border border-border bg-surface-2 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="flex items-center gap-2 font-semibold">
+                  <Clock size={18} weight="bold" />
+                  Sprechen practice prompt
+                </p>
+                {prompt && (
+                  <p
+                    className={[
+                      'flex items-center gap-1 font-mono text-lg font-bold',
+                      remaining === 0 ? 'text-danger' : 'text-text',
+                    ].join(' ')}
+                    role="timer"
+                    aria-label={`${formatClock(remaining)} remaining`}
+                  >
+                    <Timer size={18} weight="bold" />
+                    {formatClock(remaining)}
+                  </p>
+                )}
+              </div>
+              <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_auto]">
+                <TextField
+                  label="Theme (optional)"
+                  value={topic}
+                  onChange={setTopic}
+                  maxLength={120}
+                  placeholder="Mein Lieblingshobby, Umwelt, Wohnen …"
+                />
+                <div className="flex items-end">
+                  <button
+                    type="button"
+                    className="btn btn-outline w-full"
+                    disabled={promptState.isLoading}
+                    onClick={() => void makePrompt()}
+                  >
+                    {promptState.isLoading ? (
+                      <Spinner size={16} />
+                    ) : (
+                      <Sparkle size={16} weight="bold" />
+                    )}
+                    {promptState.isLoading ? 'Writing…' : 'Generate topic'}
+                  </button>
+                </div>
+              </div>
+              {promptError && (
+                <p role="alert" className="mt-2 text-sm text-danger">
+                  {promptError}
+                </p>
+              )}
+              {prompt && (
+                <div className="mt-3 space-y-2 border-t border-border pt-3" lang="de">
+                  <p className="font-bold">{prompt.topic}</p>
+                  <p className="text-base">{prompt.situation}</p>
+                  <ul className="list-disc space-y-1 pl-5 text-base">
+                    {prompt.points.map((point, index) => (
+                      <li key={index}>{point}</li>
+                    ))}
+                  </ul>
+                  <p className="text-sm text-muted">
+                    Speak for about {prompt.minutes} minutes. The timer started when the topic was
+                    generated.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      onClick={() => setTimerRunning((running) => !running)}
+                    >
+                      {timerRunning ? 'Pause timer' : 'Start timer'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      onClick={() => {
+                        setRemaining(prompt.minutes * 60)
+                        setTimerRunning(false)
+                      }}
+                    >
+                      Reset timer
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {mode === 'pronunciation' && (
             <TextArea
               label="Sentence to read"
               value={target}
@@ -227,4 +355,10 @@ export function SpeakingCheck() {
       </div>
     </div>
   )
+}
+
+function formatClock(totalSeconds: number): string {
+  const minutes = Math.floor(totalSeconds / 60)
+  const seconds = totalSeconds % 60
+  return `${minutes}:${seconds.toString().padStart(2, '0')}`
 }

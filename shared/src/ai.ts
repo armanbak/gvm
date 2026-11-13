@@ -457,6 +457,7 @@ export const AI_TASKS = [
   'extract_words',
   'reading_text',
   'writing_prompt',
+  'speaking_prompt',
   'speak_review',
 ] as const
 export type AiTaskName = (typeof AI_TASKS)[number]
@@ -548,6 +549,8 @@ export const aiRequestSchema = z
     readingTopic: z.string().trim().max(120).optional(),
     /** Writing practice: optional theme for the generated exam prompt. */
     writingTopic: z.string().trim().max(120).optional(),
+    /** Speaking practice: optional theme for the generated presentation prompt. */
+    speakingTopic: z.string().trim().max(120).optional(),
     /** Speaking practice: presentation or read-aloud pronunciation check. */
     speechMode: z.enum(SPEECH_MODES).optional(),
     /** Pronunciation practice: the sentence the learner was asked to read. */
@@ -637,6 +640,9 @@ export const aiRequestSchema = z
       needs(Boolean(value.readingLevel ?? value.examLevel), 'Choose a level.', 'readingLevel')
     }
     if (value.task === 'writing_prompt') {
+      needs(Boolean(value.examLevel), 'Choose a level.', 'examLevel')
+    }
+    if (value.task === 'speaking_prompt') {
       needs(Boolean(value.examLevel), 'Choose a level.', 'examLevel')
     }
     if (value.task === 'speak_review') {

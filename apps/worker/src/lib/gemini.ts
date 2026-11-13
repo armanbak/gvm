@@ -6,6 +6,7 @@ import {
   aiGrammarResponseSchema,
   aiReadingResponseSchema,
   aiSpeechResponseSchema,
+  aiSpeakingPromptSchema,
   aiWritingPromptSchema,
   aiInvalidWordSchema,
   aiResponseSchemaFor,
@@ -39,6 +40,7 @@ import {
   type AiReadingResponse,
   type AiSpeechInvalid,
   type AiSpeechResponse,
+  type AiSpeakingPrompt,
   type AiWritingPrompt,
   type AiInvalidWord,
   type AiResponse,
@@ -115,6 +117,7 @@ export type GeminiResult =
   | { ok: true; data: AiExtractResponse; invalid: []; slot: AiSlot }
   | { ok: true; data: AiReadingResponse; invalid: []; slot: AiSlot }
   | { ok: true; data: AiWritingPrompt; invalid: []; slot: AiSlot }
+  | { ok: true; data: AiSpeakingPrompt; invalid: []; slot: AiSlot }
   | { ok: true; data: AiSpeechResponse; invalid: AiSpeechInvalid[]; slot: AiSlot }
   | { ok: false; error: AiErrorInfo; slot?: AiSlot }
 
@@ -432,6 +435,7 @@ async function attemptGemini(
   | { ok: true; data: AiExtractResponse; invalid: [] }
   | { ok: true; data: AiReadingResponse; invalid: [] }
   | { ok: true; data: AiWritingPrompt; invalid: [] }
+  | { ok: true; data: AiSpeakingPrompt; invalid: [] }
   | { ok: true; data: AiSpeechResponse; invalid: AiSpeechInvalid[] }
   | { ok: false; error: AiErrorInfo; aborted?: boolean }
 > {
@@ -442,6 +446,7 @@ async function attemptGemini(
   const isExtract = options.task === 'extract_words'
   const isReading = options.task === 'reading_text'
   const isWritingPrompt = options.task === 'writing_prompt'
+  const isSpeakingPrompt = options.task === 'speaking_prompt'
   const isSpeech = options.task === 'speak_review'
   const isExamGuide = options.task === 'exam_guide'
   const isExamQuestions = options.task === 'exam_questions'
@@ -457,6 +462,7 @@ async function attemptGemini(
     isExtract ||
     isReading ||
     isWritingPrompt ||
+    isSpeakingPrompt ||
     isSpeech ||
     isExam
   // Word tasks run cool and think a little: exact Persian choices need
@@ -487,15 +493,17 @@ async function attemptGemini(
           ? TRANSLATION_TIMEOUT_MS
           : isReading
             ? READING_TIMEOUT_MS
-            : isSpeech
-              ? SPEECH_TIMEOUT_MS
-              : isStructured
-                ? REVIEW_TIMEOUT_MS
-                : isPersianOnly
-                  ? PERSIAN_ONLY_TIMEOUT_MS
-                  : isPersianBatch
-                    ? PERSIAN_BATCH_TIMEOUT_MS
-                    : TIMEOUT_MS,
+            : isSpeakingPrompt
+              ? READING_TIMEOUT_MS
+              : isSpeech
+                ? SPEECH_TIMEOUT_MS
+                : isStructured
+                  ? REVIEW_TIMEOUT_MS
+                  : isPersianOnly
+                    ? PERSIAN_ONLY_TIMEOUT_MS
+                    : isPersianBatch
+                      ? PERSIAN_BATCH_TIMEOUT_MS
+                      : TIMEOUT_MS,
   )
   const fetchImpl = options.fetchImpl ?? fetch
   const release = (): void => {
@@ -529,23 +537,26 @@ async function attemptGemini(
                     ? geminiSchemaFrom(aiExtractResponseSchema)
                     : isReading
                       ? geminiSchemaFrom(aiReadingResponseSchema)
-                      : isSpeech
-                        ? geminiSchemaFrom(aiSpeechResponseSchema)
-                        : isWritingPrompt
-                          ? geminiSchemaFrom(aiWritingPromptSchema)
-                          : isExamGuide
-                            ? geminiSchemaFrom(aiExamGuideSchema)
-                            : isExamQuestions
-                              ? geminiSchemaFrom(aiExamPackSchema)
-                              : isPersianOnly
-                                ? geminiSchemaFrom(persianOnlyResponseSchema)
-                                : isPersianBatch
-                                  ? geminiSchemaFrom(persianBatchResponseSchema)
-                                  : geminiResponseSchema(),
+                      : isSpeakingPrompt
+                        ? geminiSchemaFrom(aiSpeakingPromptSchema)
+                        : isSpeech
+                          ? geminiSchemaFrom(aiSpeechResponseSchema)
+                          : isWritingPrompt
+                            ? geminiSchemaFrom(aiWritingPromptSchema)
+                            : isExamGuide
+                              ? geminiSchemaFrom(aiExamGuideSchema)
+                              : isExamQuestions
+                                ? geminiSchemaFrom(aiExamPackSchema)
+                                : isPersianOnly
+                                  ? geminiSchemaFrom(persianOnlyResponseSchema)
+                                  : isPersianBatch
+                                    ? geminiSchemaFrom(persianBatchResponseSchema)
+                                    : geminiResponseSchema(),
           ...(isWordTask ? { temperature, thinkingConfig: { thinkingLevel } } : {}),
-          // Reading practice is a short original text, not a reasoning task.
-          // Low thinking keeps the answer well inside the page's patience.
-          ...(isReading ? { thinkingConfig: { thinkingLevel: 'low' } } : {}),
+          // Reading practice and generated prompts are short original texts,
+          // not reasoning tasks. Low thinking keeps the answer well inside the
+          // page's patience.
+          ...(isReading || isSpeakingPrompt ? { thinkingConfig: { thinkingLevel: 'low' } } : {}),
           ...(isPersianOnly
             ? { maxOutputTokens: PERSIAN_ONLY_MAX_OUTPUT_TOKENS }
             : isPersianBatch
@@ -607,9 +618,11 @@ async function attemptGemini(
                         ? 'The AI answer was cut off. Try again or ask for a shorter text.'
                         : isWritingPrompt
                           ? 'The AI answer was cut off. Try again.'
-                          : isSpeech
-                            ? 'The examiner answer was cut off. Try a shorter recording.'
-                            : 'The AI answer was cut off. Retry with fewer words per request.',
+                          : isSpeakingPrompt
+                            ? 'The AI answer was cut off. Try again.'
+                            : isSpeech
+                              ? 'The examiner answer was cut off. Try a shorter recording.'
+                              : 'The AI answer was cut off. Retry with fewer words per request.',
         },
       }
     }
@@ -660,6 +673,12 @@ async function attemptGemini(
 
   if (isWritingPrompt) {
     const parsed = aiWritingPromptSchema.safeParse(json)
+    if (parsed.success) return { ok: true, data: parsed.data, invalid: [] }
+    return { ok: false, error: mapGeminiError({ malformed: true }) }
+  }
+
+  if (isSpeakingPrompt) {
+    const parsed = aiSpeakingPromptSchema.safeParse(json)
     if (parsed.success) return { ok: true, data: parsed.data, invalid: [] }
     return { ok: false, error: mapGeminiError({ malformed: true }) }
   }

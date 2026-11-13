@@ -215,7 +215,7 @@ export default function ReviewPage() {
         description={
           mode === 'writing'
             ? 'Write German or photograph it — the examiner marks every mistake and grades it.'
-            : 'Speak German — record a presentation or read a sentence and get an examiner’s transcript and feedback.'
+            : 'Speak German — generate an exam topic with a timer, record a presentation or read a sentence, and get an examiner’s transcript and feedback.'
         }
       />
 

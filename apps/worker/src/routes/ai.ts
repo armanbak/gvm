@@ -103,7 +103,7 @@ aiRoutes.post('/', requireUser, async (c) => {
         grammar: input.grammar,
         provider: input.examProvider,
         level: input.readingLevel ?? input.examLevel,
-        theme: input.examTheme ?? input.readingTopic ?? input.writingTopic,
+        theme: input.examTheme ?? input.readingTopic ?? input.writingTopic ?? input.speakingTopic,
         module: input.examModule,
         questionCount: input.questionCount,
         marking: input.marking,
@@ -158,6 +158,13 @@ aiRoutes.post('/', requireUser, async (c) => {
   if (input.task === 'writing_prompt') {
     return c.json(
       { writing: result.data, invalid: result.invalid, slot: result.slot },
+      200,
+      { 'Cache-Control': 'no-store' },
+    )
+  }
+  if (input.task === 'speaking_prompt') {
+    return c.json(
+      { speaking: result.data, invalid: result.invalid, slot: result.slot },
       200,
       { 'Cache-Control': 'no-store' },
     )

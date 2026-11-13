@@ -16,6 +16,7 @@ import type {
   AiReviewResponse,
   AiSpeechInvalid,
   AiSpeechResponse,
+  AiSpeakingPrompt,
   AiWritingPrompt,
   AiSlot,
   AiWord,
@@ -667,6 +668,12 @@ export const apiSlice = createApi({
     >({
       query: (body) => ({ url: '/ai', method: 'POST', body: { task: 'writing_prompt', ...body } }),
     }),
+    generateSpeakingPrompt: builder.mutation<
+      { speaking: AiSpeakingPrompt; invalid?: []; slot?: AiSlot },
+      { examLevel: string; speakingTopic?: string; model?: string }
+    >({
+      query: (body) => ({ url: '/ai', method: 'POST', body: { task: 'speaking_prompt', ...body } }),
+    }),
 
     /* ---------- saved reading texts ---------- */
     listSavedReadingTexts: builder.query<{ saved: SavedReadingText[] }, void>({
@@ -829,6 +836,7 @@ export const {
   useExtractWordsMutation,
   useGenerateReadingTextMutation,
   useGenerateWritingPromptMutation,
+  useGenerateSpeakingPromptMutation,
   useListSavedReadingTextsQuery,
   useGetSavedReadingTextQuery,
   useSaveReadingTextMutation,

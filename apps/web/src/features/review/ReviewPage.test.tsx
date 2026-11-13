@@ -183,4 +183,54 @@ describe('ReviewPage', () => {
       audio: { mimeType: 'audio/webm', data: 'AQID' },
     })
   })
+
+  it('generates a speaking topic and sends it to the examiner', async () => {
+    aiResponse = { speech: SPEECH }
+    const speakingPrompt = {
+      topic: 'Mein Lieblingsort',
+      situation: 'Du hältst eine kurze Präsentation in deinem Deutschkurs.',
+      points: ['Beschreibe den Ort.', 'Berichte von deinen Erfahrungen.'],
+      minutes: 3,
+    }
+    Object.defineProperty(URL, 'createObjectURL', {
+      value: vi.fn(() => 'blob:recording'),
+      configurable: true,
+    })
+    Object.defineProperty(URL, 'revokeObjectURL', { value: vi.fn(), configurable: true })
+
+    const bodies: unknown[] = []
+    fetchMock.mockImplementation((input, init) => {
+      const request = input instanceof Request ? input : new Request(String(input), init)
+      const method = init?.method ?? request.method
+      if (request.url.includes('/api/ai') && method === 'POST') {
+        return request.text().then((text) => {
+          const body = text ? (JSON.parse(text) as { task?: string }) : null
+          bodies.push(body)
+          return json(body?.task === 'speaking_prompt' ? { speaking: speakingPrompt } : aiResponse)
+        })
+      }
+      return Promise.resolve(json({}))
+    })
+
+    renderPage()
+    fireEvent.click(screen.getByRole('radio', { name: 'Sprechen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Generate topic' }))
+
+    expect(await screen.findByText('Mein Lieblingsort')).toBeInTheDocument()
+    expect(screen.getByRole('timer')).toHaveTextContent('3:00')
+
+    const file = new File([new Uint8Array([1, 2, 3])], 'talk.webm', { type: 'audio/webm' })
+    fireEvent.change(screen.getByLabelText(/upload a recording/i), {
+      target: { files: [file] },
+    })
+    expect(await screen.findByLabelText('Your recording')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Check my speaking' }))
+
+    expect(await screen.findByLabelText('Speaking result')).toBeInTheDocument()
+    const speakBody = bodies.find((body) => (body as { task?: string }).task === 'speak_review')
+    expect(speakBody).toMatchObject({
+      task: 'speak_review',
+      examTheme: 'Mein Lieblingsort',
+    })
+  })
 })
