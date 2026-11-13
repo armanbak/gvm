@@ -3,6 +3,7 @@
  * defaults without pulling the whole validation layer into the initial bundle.
  */
 import { CEFR_LEVELS, type CefrLevel } from './constants'
+import { DEFAULT_MODEL_ID } from './models'
 
 export type ThemeChoice = 'light' | 'dark' | 'system'
 
@@ -345,7 +346,7 @@ export const DEFAULT_SETTINGS: Settings = {
   motion: 'full',
   showPersian: true,
   highlightColor: 'yellow',
-  defaultModel: 'gemini-3.8-flash',
+  defaultModel: DEFAULT_MODEL_ID,
   askForProofread: false,
   lemmaForm: 'input',
   flexibleFields: true,

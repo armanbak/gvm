@@ -25,7 +25,7 @@ const values = (row, columns) => `(${columns.map((column) => q(row[column])).joi
 const DEFAULT_SETTINGS = JSON.stringify({
   theme: 'system',
   showPersian: true,
-  defaultModel: 'gemini-3.8-flash',
+  defaultModel: 'gemini-3.5-flash-lite',
   askForProofread: false,
 })
 

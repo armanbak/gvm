@@ -147,7 +147,7 @@ describe('QueuePanel auto-fetch', () => {
       words: ['Haus', 'Baum', 'Wasser'],
       contexts: ['Ein Satz.', 'Ein Satz.', 'Ein Satz.'],
       cues: ['Ein Satz.', 'Ein Satz.', 'Ein Satz.'],
-      model: 'gemini-3.8-flash',
+      model: 'gemini-3.5-flash-lite',
       batchIndex: 0,
       batchCount: 1,
     })

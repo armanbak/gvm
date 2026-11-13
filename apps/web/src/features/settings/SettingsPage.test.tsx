@@ -98,7 +98,7 @@ describe('SettingsPage', () => {
 
     openTab('AI')
     expect(screen.getByRole('heading', { name: 'AI' })).toBeInTheDocument()
-    expect(screen.getByLabelText('Default model')).toHaveValue('gemini-3.8-flash')
+    expect(screen.getByLabelText('Default model')).toHaveValue('gemini-3.5-flash-lite')
 
     openTab('Account')
     expect(screen.getByText('Your data')).toBeInTheDocument()

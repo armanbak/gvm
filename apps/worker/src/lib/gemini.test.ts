@@ -109,7 +109,7 @@ describe('runGemini', () => {
     }
 
     const [url, init] = fetchImpl.mock.calls[0]!
-    expect(url).toContain('/models/gemini-3.8-flash:generateContent')
+    expect(url).toContain('/models/gemini-3.5-flash-lite:generateContent')
     expect(new Headers(init.headers).get('x-goog-api-key')).toBe('k-one')
     const body = JSON.parse(String(init.body)) as {
       systemInstruction: { parts: { text: string }[] }

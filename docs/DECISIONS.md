@@ -54,8 +54,9 @@ brief was ambiguous, the simplest sensible option was taken and recorded here.
 
 ## AI integration
 
-- **Model ids** are `gemini-3.8-flash`, `gemini-3.7-flash`, `gemini-3.6-flash`,
-  `gemini-3.5-flash`, `gemini-3.5-flash-lite`, defined once in `shared/models.ts`.
+- **Model ids** are `gemini-4-hydrogen`, `gemini-3.8-flash`, `gemini-3.7-flash`,
+  `gemini-3.6-flash`, `gemini-3.5-flash`, `gemini-3.5-flash-lite`, defined once
+  in `shared/models.ts`. The default is `gemini-3.5-flash-lite`.
 - The **wire schema for Gemini is flat** (one `details` object with every
   type-specific field nullable) instead of a discriminated union, because Gemini's
   `responseSchema` only understands plain JSON Schema and has no `oneOf`. Strictness
