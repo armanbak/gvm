@@ -15,6 +15,9 @@ describe('health and security headers', () => {
     expect(res.headers.get('x-frame-options')).toBe('DENY')
     expect(res.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin')
     expect(res.headers.get('content-security-policy')).toContain("default-src 'self'")
+    // Spoken review records with getUserMedia, which a `microphone=()` header
+    // would disable even after the learner allows the site permission.
+    expect(res.headers.get('permissions-policy')).toContain('microphone=(self)')
   })
 })
 

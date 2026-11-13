@@ -11,13 +11,17 @@ import type { MiddlewareHandler } from 'hono'
  * embed requires a Referer for client identification and shows
  * "Error 153: Video player configuration error" when the header is
  * `same-origin` or `no-referrer` (it strips the cross-origin Referer).
+ *
+ * The microphone must stay `(self)`: an empty allowlist would disable
+ * getUserMedia for the app's own review page, and a browser-level site
+ * permission cannot override the response header.
  */
 const HEADERS: Record<string, string> = {
   'Content-Security-Policy':
     "default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://i.ytimg.com https://i9.ytimg.com https://yt3.googleusercontent.com https://yt3.ggpht.com https://www.gutenberg.org; connect-src 'self' https://www.youtube-nocookie.com https://www.youtube.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://www.youtube-nocookie.com https://www.youtube.com; frame-ancestors 'none'",
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
-  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), interest-cohort=()',
+  'Permissions-Policy': 'camera=(), microphone=(self), geolocation=(), interest-cohort=()',
   'X-Frame-Options': 'DENY',
 }
 
