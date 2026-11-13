@@ -16,10 +16,11 @@ import { getUserById } from '../repositories/users'
 import type { AppEnv } from '../types'
 
 /**
- * Review requests carry a downscaled photo as base64: cap the whole body well
- * below the platform limit before parsing it, like the import route does.
+ * Review requests carry a downscaled photo as base64; spoken practice carries
+ * a compressed recording. Cap the whole body well below the platform limit
+ * before parsing it, like the import route does.
  */
-const MAX_AI_REQUEST_BYTES = 3_000_000
+const MAX_AI_REQUEST_BYTES = 4_500_000
 
 /**
  * The only place the Gemini key is read. The browser sends a task; it never sees
@@ -38,7 +39,7 @@ aiRoutes.post('/', requireUser, async (c) => {
     throw new HttpError(
       413,
       'too_large',
-      'That photo or text is too large. Try a smaller photo or a shorter text.',
+      'That photo, text or recording is too large. Try a smaller photo, a shorter text or a shorter recording.',
     )
   }
   const input = parseJsonText(rawText, aiRequestSchema)
@@ -94,6 +95,10 @@ aiRoutes.post('/', requireUser, async (c) => {
         entries: input.entries,
         text: input.text,
         image: input.image,
+        audio: input.audio,
+        speechMode: input.speechMode,
+        speechTarget: input.speechTarget,
+        hasAudio: input.audio !== undefined,
         targetLevel: input.targetLevel,
         grammar: input.grammar,
         provider: input.examProvider,
@@ -158,6 +163,13 @@ aiRoutes.post('/', requireUser, async (c) => {
     )
   }
   if (!('words' in result.data)) {
+    if ('transcript' in result.data) {
+      return c.json(
+        { speech: result.data, invalid: result.invalid, slot: result.slot },
+        200,
+        { 'Cache-Control': 'no-store' },
+      )
+    }
     if ('quiz' in result.data) {
       return c.json({ grammar: result.data, invalid: result.invalid, slot: result.slot }, 200, {
         'Cache-Control': 'no-store',

@@ -18,10 +18,8 @@ import {
   WORD_TYPES,
 } from './constants'
 import { type Word, wordSchema } from './schemas'
-import {
-  aiImageSchema,
-  MAX_REVIEW_TEXT_CHARS,
-} from './aiReview'
+import { aiImageSchema, MAX_REVIEW_TEXT_CHARS } from './aiReview'
+import { aiAudioSchema, MAX_SPEECH_TARGET_CHARS, SPEECH_MODES } from './aiSpeech'
 import { MAX_GRAMMAR_TOPIC_CHARS } from './aiGrammar'
 import { EXTRACT_COLORS, EXTRACT_MARKINGS } from './aiExtract'
 import { EXAM_LEVELS, EXAM_MODULES, EXAM_PROVIDERS } from './aiExam'
@@ -459,6 +457,7 @@ export const AI_TASKS = [
   'extract_words',
   'reading_text',
   'writing_prompt',
+  'speak_review',
 ] as const
 export type AiTaskName = (typeof AI_TASKS)[number]
 
@@ -549,6 +548,12 @@ export const aiRequestSchema = z
     readingTopic: z.string().trim().max(120).optional(),
     /** Writing practice: optional theme for the generated exam prompt. */
     writingTopic: z.string().trim().max(120).optional(),
+    /** Speaking practice: presentation or read-aloud pronunciation check. */
+    speechMode: z.enum(SPEECH_MODES).optional(),
+    /** Pronunciation practice: the sentence the learner was asked to read. */
+    speechTarget: z.string().trim().max(MAX_SPEECH_TARGET_CHARS).optional(),
+    /** A browser recording, sent inline to Gemini for spoken practice. */
+    audio: aiAudioSchema.optional(),
   })
   .superRefine((value, ctx) => {
     const needs = (ok: boolean, message: string, path: string) => {
@@ -629,14 +634,18 @@ export const aiRequestSchema = z
       needs(value.image !== undefined, 'A photo is required.', 'image')
     }
     if (value.task === 'reading_text') {
-      needs(
-        Boolean(value.readingLevel ?? value.examLevel),
-        'Choose a level.',
-        'readingLevel',
-      )
+      needs(Boolean(value.readingLevel ?? value.examLevel), 'Choose a level.', 'readingLevel')
     }
     if (value.task === 'writing_prompt') {
       needs(Boolean(value.examLevel), 'Choose a level.', 'examLevel')
+    }
+    if (value.task === 'speak_review') {
+      needs(value.audio !== undefined, 'A recording is required.', 'audio')
+      needs(
+        value.speechMode !== 'pronunciation' || Boolean(value.speechTarget?.trim()),
+        'The sentence to read is required.',
+        'speechTarget',
+      )
     }
   })
 export type AiRequest = z.infer<typeof aiRequestSchema>

@@ -19,6 +19,7 @@ import { Spinner } from '../../components/ui/Spinner'
 import { detailsFor, messageFor } from '../account/apiError'
 import { useGenerateWritingPromptMutation, useReviewTextMutation } from '../api/apiSlice'
 import { ReviewResult } from './ReviewResult'
+import { SpeakingCheck } from './SpeakingCheck'
 import { TextDropzone } from './TextDropzone'
 import { downscaleImage, type ImageProblem } from './imageDownscale'
 import {
@@ -41,6 +42,13 @@ const PHOTO_PROBLEMS: Record<ImageProblem, string> = {
 }
 
 type Status = 'idle' | 'loading' | 'ready' | 'error'
+
+type PracticeMode = 'writing' | 'speaking'
+
+const PRACTICE_OPTIONS: { value: PracticeMode; label: string }[] = [
+  { value: 'writing', label: 'Schreiben' },
+  { value: 'speaking', label: 'Sprechen' },
+]
 
 function formatClock(totalSeconds: number): string {
   const minutes = Math.floor(totalSeconds / 60)
@@ -66,6 +74,7 @@ export default function ReviewPage() {
   const reduceMotion = useReducedMotion() ?? false
 
   const [text, setText] = useState('')
+  const [mode, setMode] = useState<PracticeMode>('writing')
   const [level, setLevel] = useState('B1')
   const [model, setModel] = useState(defaultModel)
   const [photo, setPhoto] = useState<Photo | null>(null)
@@ -199,12 +208,41 @@ export default function ReviewPage() {
     setTimerRunning(false)
   }
 
-  return (
+  const header = (
     <>
       <PageHeader
         title="Text Check"
-        description="Write German or photograph it — the examiner marks every mistake and grades it."
+        description={
+          mode === 'writing'
+            ? 'Write German or photograph it — the examiner marks every mistake and grades it.'
+            : 'Speak German — record a presentation or read a sentence and get an examiner’s transcript and feedback.'
+        }
       />
+
+      <div className="mb-4">
+        <SegmentedControl
+          name="review-practice"
+          label="Practice skill"
+          options={PRACTICE_OPTIONS}
+          value={mode}
+          onChange={setMode}
+        />
+      </div>
+    </>
+  )
+
+  if (mode === 'speaking') {
+    return (
+      <>
+        {header}
+        <SpeakingCheck />
+      </>
+    )
+  }
+
+  return (
+    <>
+      {header}
 
       {status !== 'ready' && (
         <motion.form

@@ -24,6 +24,11 @@ categories and sections, with Learn, Quiz and Verb-group practice built on top.
   A2–C1, each with original practice questions, key vocabulary and Redemittel,
   saved as reusable JSON. Clearly labelled practice material, not official
   exam questions.
+- **Text Check** — write or photograph German and get a corrected text plus a
+  Goethe/telc/ÖSD-style grade calibrated to the chosen level. The matching
+  **Sprechen** tab records a short presentation or a read-aloud sentence and
+  returns a faithful transcript, examiner feedback and concrete pronunciation
+  fixes. The recording is sent to Gemini once and is never stored.
 - **AI** — Gemini writes or proof-reads an entry; every answer goes through a
   review step first.
 - **Appearance studio** — five neutral theme packs, ten accent palettes

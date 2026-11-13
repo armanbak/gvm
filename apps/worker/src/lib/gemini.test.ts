@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   CLASSIC_SYSTEM_PROMPT,
   REVIEW_SYSTEM_PROMPT,
+  SPEAK_SYSTEM_PROMPT,
   SYSTEM_PROMPT,
   taskBlock,
   type AiWord,
@@ -230,6 +231,78 @@ describe('runGemini', () => {
       contents: { parts: Record<string, unknown>[] }[]
     }
     expect(body.contents[0]?.parts).toHaveLength(1)
+  })
+
+  it('sends the speaking prompt with the recording inline and validates the answer', async () => {
+    const speech = {
+      transcript: 'Ich koche gern weil es entspannt mich.',
+      summary: 'Klare Aussprache, ein Grammatikfehler.',
+      grade: { score: 78, examGrade: 3, cefr: 'B1', verdict: 'Solide B1-Leistung.' },
+      sections: [{ kind: 'pronunciation', comment: 'Die Endungen sind oft zu kurz.', cefr: 'B1' }],
+      issues: [
+        {
+          category: 'grammar',
+          heard: 'weil es entspannt mich',
+          suggestion: 'weil es mich entspannt',
+          explanation: 'Im Nebensatz steht das konjugierte Verb am Ende.',
+          severity: 'medium',
+        },
+        { category: 'grammar', heard: '', suggestion: 'x' },
+      ],
+      followUps: ['Warum kochst du gern?'],
+    }
+    const fetchImpl = responder(
+      () =>
+        new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: JSON.stringify(speech) }] } }],
+          }),
+        ),
+    )
+    const result = await runGemini(
+      options({
+        task: 'speak_review',
+        params: {
+          speechMode: 'pronunciation',
+          speechTarget: 'Ich koche gern.',
+          hasAudio: true,
+          audio: { mimeType: 'audio/webm', data: 'aGVsbG8=' },
+          level: 'B1',
+        },
+        fetchImpl,
+      }),
+    )
+
+    expect(result.ok).toBe(true)
+    if (result.ok && 'transcript' in result.data) {
+      expect(result.data.transcript).toBe(speech.transcript)
+      // The malformed second finding is reported, not fatal.
+      expect(result.data.issues).toHaveLength(1)
+      expect(result.invalid).toHaveLength(1)
+    } else {
+      expect.unreachable('expected a speech answer')
+    }
+
+    const [, init] = fetchImpl.mock.calls[0]!
+    const body = JSON.parse(String(init.body)) as {
+      systemInstruction: { parts: { text: string }[] }
+      contents: { parts: Record<string, unknown>[] }[]
+      generationConfig: {
+        responseSchema?: Record<string, unknown>
+        temperature?: number
+        thinkingConfig?: { thinkingLevel?: string }
+      }
+    }
+    expect(body.systemInstruction.parts[0]?.text).toBe(SPEAK_SYSTEM_PROMPT)
+    expect(body.contents[0]?.parts).toHaveLength(2)
+    expect(body.contents[0]?.parts[1]).toMatchObject({
+      inlineData: { mimeType: 'audio/webm', data: 'aGVsbG8=' },
+    })
+    expect(JSON.stringify(body.contents[0]?.parts[0])).toContain('TARGET SENTENCE: Ich koche gern.')
+    expect(JSON.stringify(body.generationConfig.responseSchema)).toContain('transcript')
+    // Examiner behaviour never shifts under a word-generation setting.
+    expect(body.generationConfig.temperature).toBeUndefined()
+    expect(body.generationConfig.thinkingConfig).toBeUndefined()
   })
 
   it('pins a batch index to its own key slot, cycling when outnumbered', async () => {
@@ -982,7 +1055,12 @@ describe('runGemini', () => {
                   parts: [
                     {
                       text: JSON.stringify({
-                        words: [{ word: 'sich für etwas interessieren', context: 'Ich interessiere mich für Musik.' }],
+                        words: [
+                          {
+                            word: 'sich für etwas interessieren',
+                            context: 'Ich interessiere mich für Musik.',
+                          },
+                        ],
                       }),
                     },
                   ],

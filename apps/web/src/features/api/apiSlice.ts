@@ -9,10 +9,13 @@ import type {
   AiGrammarResponse,
   AiImage,
   AiInvalidWord,
+  AiAudio,
   AiReadingResponse,
   AiRequest,
   AiReviewInvalid,
   AiReviewResponse,
+  AiSpeechInvalid,
+  AiSpeechResponse,
   AiWritingPrompt,
   AiSlot,
   AiWord,
@@ -57,6 +60,7 @@ import type {
   SaveReadingTextInput,
   Section,
   Settings,
+  SpeechMode,
   ShelfBook,
   StoredWord,
   TranslationResponse,
@@ -507,6 +511,20 @@ export const apiSlice = createApi({
     >({
       query: (body) => ({ url: '/ai', method: 'POST', body: { task: 'review_text', ...body } }),
     }),
+    speakReview: builder.mutation<
+      { speech: AiSpeechResponse; invalid?: AiSpeechInvalid[]; slot?: AiSlot },
+      {
+        audio: AiAudio
+        speechMode: SpeechMode
+        speechTarget?: string
+        examTheme?: string
+        examLevel: ExamLevel
+        examProvider: ExamProvider
+        model?: string
+      }
+    >({
+      query: (body) => ({ url: '/ai', method: 'POST', body: { task: 'speak_review', ...body } }),
+    }),
     explainGrammar: builder.mutation<
       { grammar: AiGrammarResponse; invalid?: AiGrammarInvalid[]; slot?: AiSlot },
       { grammar: string; targetLevel?: string; model?: string }
@@ -784,6 +802,7 @@ export const {
   useUpdateLibraryVideoMutation,
   useDeleteLibraryVideoMutation,
   useReviewTextMutation,
+  useSpeakReviewMutation,
   useExplainGrammarMutation,
   useListGrammarQuery,
   useGetGrammarQuery,

@@ -68,7 +68,7 @@ brief was ambiguous, the simplest sensible option was taken and recorded here.
   `anyOf: [T, { type: "null" }]` unions become `nullable: true`, and
   `additionalProperties` / `default` / `$schema` / `minItems` / `maxItems` are
   dropped. The last two are dropped because the API answers `400
-  INVALID_ARGUMENT` once arrays nest three deep (words → meanings →
+INVALID_ARGUMENT` once arrays nest three deep (words → meanings →
   examples); the Zod parse afterwards still enforces the real limits.
 - The `Settings` types live in `@wortschatz/shared/settings` (no Zod import) so
   the app shell can read `DEFAULT_SETTINGS` without pulling Zod into the initial
@@ -286,6 +286,30 @@ brief was ambiguous, the simplest sensible option was taken and recorded here.
   `editorState.ts`, and the Grammar/Meanings cards export their own section
   wrappers — the split keeps every source file under the 250-line ceiling
   instead of shaving a line here and there.
+- **Speaking practice is one more task, not a second provider.** `speak_review`
+  uses the same `POST /api/ai`, the same key rotation and the same
+  `generateContent` path as the text examiner. The recording travels as an
+  inline audio part next to the task text; no Live API, no Azure, no second
+  key. The request body cap rises to 4.5 MB and the Gemini timeout to 120 s so
+  a four-minute presentation still fits.
+- **Recordings are transient.** The browser keeps the take in memory only to
+  play it back before sending; nothing is uploaded until _Check my speaking_,
+  and neither the worker nor the database stores the audio. The UI says so
+  beside the recorder.
+- **The transcript is evidence, not a rewrite.** The model is told to keep
+  slips, repetitions and fillers, so every quoted finding can be checked
+  against what was actually said. The response salvages individual findings
+  and reports rejected positions, exactly like the text review.
+- **Pronunciation feedback stays qualitative.** Gemini can describe audible
+  sounds, stress, intonation and rhythm, but it cannot produce a certified
+  phoneme score. The prompt forbids invented measurements, and every result
+  carries a permanent note that this is AI practice, not an official exam
+  assessment.
+- **Schreiben and Sprechen share one page.** Text Check keeps its history and
+  prompt generator in the Schreiben tab; the Sprechen tab is a separate
+  component with its own recorder and result view. Two skill tabs beat a
+  ninth navigation item, and the shared exam level/provider controls stay
+  familiar.
 
 ## Learn, Quiz and Verb groups (web)
 

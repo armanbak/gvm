@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { aiRequestSchema, aiWordSchema } from './ai'
 import { aiReviewResponseSchema } from './aiReview'
+import { aiSpeechResponseSchema } from './aiSpeech'
 import {
   BASE_FORM_RULE,
   CLASSIC_SYSTEM_PROMPT,
@@ -11,6 +12,7 @@ import {
   PERSIAN_BATCH_SYSTEM_PROMPT,
   PERSIAN_ONLY_SYSTEM_PROMPT,
   REVIEW_SYSTEM_PROMPT,
+  SPEAK_SYSTEM_PROMPT,
   STRICT_INPUT_RULE,
   SYSTEM_PROMPT,
   fullPrompt,
@@ -301,6 +303,42 @@ describe('review prompt', () => {
     expect(withText).toContain('Hallo Welt')
     const withPhoto = taskBlock('review_text', { targetLevel: 'B1', hasImage: true })
     expect(withPhoto).toContain('photo')
+  })
+})
+
+describe('speaking prompt', () => {
+  it('shows a full example that validates against the speech schema', () => {
+    const exampleMarker = SPEAK_SYSTEM_PROMPT.indexOf('FULL EXAMPLE')
+    const afterMarker = SPEAK_SYSTEM_PROMPT.slice(exampleMarker)
+    const docStart = afterMarker.indexOf('{')
+    const selfCheck = afterMarker.indexOf('SELF-CHECK BEFORE ANSWERING')
+    const docEnd = afterMarker.slice(0, selfCheck).lastIndexOf('}')
+    const parsed = JSON.parse(afterMarker.slice(docStart, docEnd + 1)) as unknown
+    expect(aiSpeechResponseSchema.safeParse(parsed).success).toBe(true)
+  })
+
+  it('builds a pronunciation task block with the target sentence', () => {
+    const block = taskBlock('speak_review', {
+      speechMode: 'pronunciation',
+      speechTarget: 'Ich koche gern.',
+      level: 'B1',
+    })
+    expect(block).toContain('B1')
+    expect(block).toContain('Ich koche gern.')
+    expect(block).toContain('TARGET SENTENCE')
+    expect(systemPromptFor('speak_review')).toBe(SPEAK_SYSTEM_PROMPT)
+  })
+
+  it('builds a presentation task block with the provider and topic', () => {
+    const block = taskBlock('speak_review', {
+      speechMode: 'presentation',
+      provider: 'osd',
+      level: 'B2',
+      theme: 'Umwelt',
+    })
+    expect(block).toContain('ÖSD')
+    expect(block).toContain('Umwelt')
+    expect(block).toContain('B2')
   })
 })
 

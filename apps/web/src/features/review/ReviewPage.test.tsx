@@ -34,6 +34,15 @@ const REVIEW = {
   ],
 }
 
+const SPEECH = {
+  transcript: 'Ich koche gern, weil es mich entspannt.',
+  summary: 'Klare Aussprache, ein Grammatikfehler.',
+  grade: { score: 82, examGrade: 2, cefr: 'B1', verdict: 'Gute B1-Leistung.' },
+  sections: [{ kind: 'pronunciation', comment: 'Die Endungen sind oft zu kurz.', cefr: 'B1' }],
+  issues: [],
+  followUps: ['Warum kochst du gern?'],
+}
+
 let aiResponse: unknown = { review: REVIEW }
 let aiStatus = 200
 
@@ -126,5 +135,52 @@ describe('ReviewPage', () => {
 
     expect(await screen.findByText('Note 3')).toBeInTheDocument()
     expect(bodies[0]).toMatchObject({ task: 'review_text', targetLevel: 'C1' })
+  })
+
+  it('switches to speaking practice and checks an uploaded recording', async () => {
+    aiResponse = { speech: SPEECH }
+    Object.defineProperty(URL, 'createObjectURL', {
+      value: vi.fn(() => 'blob:recording'),
+      configurable: true,
+    })
+    Object.defineProperty(URL, 'revokeObjectURL', { value: vi.fn(), configurable: true })
+
+    const bodies: unknown[] = []
+    fetchMock.mockImplementation((input, init) => {
+      const request = input instanceof Request ? input : new Request(String(input), init)
+      const method = init?.method ?? request.method
+      if (request.url.includes('/api/ai') && method === 'POST') {
+        return request
+          .text()
+          .then((text) => {
+            bodies.push(text ? JSON.parse(text) : null)
+          })
+          .then(() => json(aiResponse, aiStatus))
+      }
+      return Promise.resolve(json({}))
+    })
+
+    renderPage()
+    fireEvent.click(screen.getByRole('radio', { name: 'Sprechen' }))
+    expect(screen.queryByLabelText('German text')).not.toBeInTheDocument()
+
+    const file = new File([new Uint8Array([1, 2, 3])], 'talk.webm', { type: 'audio/webm' })
+    fireEvent.change(screen.getByLabelText(/upload a recording/i), {
+      target: { files: [file] },
+    })
+
+    expect(await screen.findByLabelText('Your recording')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Check my speaking' }))
+
+    expect(await screen.findByLabelText('Speaking result')).toBeInTheDocument()
+    expect(await screen.findByText('Note 2')).toBeInTheDocument()
+    expect(screen.getByText('Transkript')).toBeInTheDocument()
+    expect(bodies[0]).toMatchObject({
+      task: 'speak_review',
+      speechMode: 'presentation',
+      examLevel: 'B1',
+      examProvider: 'goethe',
+      audio: { mimeType: 'audio/webm', data: 'AQID' },
+    })
   })
 })

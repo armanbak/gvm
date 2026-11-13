@@ -5,6 +5,7 @@ import {
   aiExtractResponseSchema,
   aiGrammarResponseSchema,
   aiReadingResponseSchema,
+  aiSpeechResponseSchema,
   aiWritingPromptSchema,
   aiInvalidWordSchema,
   aiResponseSchemaFor,
@@ -21,6 +22,7 @@ import {
   salvageExamPack,
   salvageGrammar,
   salvageReview,
+  salvageSpeech,
   salvageTranslation,
   stripJsonFences,
   systemPromptFor,
@@ -35,6 +37,8 @@ import {
   type AiGrammarInvalid,
   type AiGrammarResponse,
   type AiReadingResponse,
+  type AiSpeechInvalid,
+  type AiSpeechResponse,
   type AiWritingPrompt,
   type AiInvalidWord,
   type AiResponse,
@@ -58,6 +62,8 @@ const REVIEW_TIMEOUT_MS = 60_000
 const EXAM_GUIDE_TIMEOUT_MS = 120_000
 /** A question pack is smaller but still needs room for a dozen answers. */
 const EXAM_QUESTIONS_TIMEOUT_MS = 90_000
+/** Audio takes longer to ingest than text; a four-minute talk still needs room. */
+const SPEECH_TIMEOUT_MS = 120_000
 /** One reader passage: short input, short answer. */
 const TRANSLATION_TIMEOUT_MS = 30_000
 /** A generated reading passage is short; switch to the fallback model sooner. */
@@ -109,6 +115,7 @@ export type GeminiResult =
   | { ok: true; data: AiExtractResponse; invalid: []; slot: AiSlot }
   | { ok: true; data: AiReadingResponse; invalid: []; slot: AiSlot }
   | { ok: true; data: AiWritingPrompt; invalid: []; slot: AiSlot }
+  | { ok: true; data: AiSpeechResponse; invalid: AiSpeechInvalid[]; slot: AiSlot }
   | { ok: false; error: AiErrorInfo; slot?: AiSlot }
 
 export interface GeminiOptions {
@@ -425,6 +432,7 @@ async function attemptGemini(
   | { ok: true; data: AiExtractResponse; invalid: [] }
   | { ok: true; data: AiReadingResponse; invalid: [] }
   | { ok: true; data: AiWritingPrompt; invalid: [] }
+  | { ok: true; data: AiSpeechResponse; invalid: AiSpeechInvalid[] }
   | { ok: false; error: AiErrorInfo; aborted?: boolean }
 > {
   const isReview = options.task === 'review_text'
@@ -434,6 +442,7 @@ async function attemptGemini(
   const isExtract = options.task === 'extract_words'
   const isReading = options.task === 'reading_text'
   const isWritingPrompt = options.task === 'writing_prompt'
+  const isSpeech = options.task === 'speak_review'
   const isExamGuide = options.task === 'exam_guide'
   const isExamQuestions = options.task === 'exam_questions'
   const isExam = isExamGuide || isExamQuestions
@@ -448,6 +457,7 @@ async function attemptGemini(
     isExtract ||
     isReading ||
     isWritingPrompt ||
+    isSpeech ||
     isExam
   // Word tasks run cool and think a little: exact Persian choices need
   // determinism plus room for nuance. Review and grammar keep the model
@@ -477,13 +487,15 @@ async function attemptGemini(
           ? TRANSLATION_TIMEOUT_MS
           : isReading
             ? READING_TIMEOUT_MS
-            : isStructured
-              ? REVIEW_TIMEOUT_MS
-              : isPersianOnly
-                ? PERSIAN_ONLY_TIMEOUT_MS
-                : isPersianBatch
-                  ? PERSIAN_BATCH_TIMEOUT_MS
-                  : TIMEOUT_MS,
+            : isSpeech
+              ? SPEECH_TIMEOUT_MS
+              : isStructured
+                ? REVIEW_TIMEOUT_MS
+                : isPersianOnly
+                  ? PERSIAN_ONLY_TIMEOUT_MS
+                  : isPersianBatch
+                    ? PERSIAN_BATCH_TIMEOUT_MS
+                    : TIMEOUT_MS,
   )
   const fetchImpl = options.fetchImpl ?? fetch
   const release = (): void => {
@@ -517,17 +529,19 @@ async function attemptGemini(
                     ? geminiSchemaFrom(aiExtractResponseSchema)
                     : isReading
                       ? geminiSchemaFrom(aiReadingResponseSchema)
-                      : isWritingPrompt
-                        ? geminiSchemaFrom(aiWritingPromptSchema)
-                        : isExamGuide
-                  ? geminiSchemaFrom(aiExamGuideSchema)
-                  : isExamQuestions
-                    ? geminiSchemaFrom(aiExamPackSchema)
-                    : isPersianOnly
-                      ? geminiSchemaFrom(persianOnlyResponseSchema)
-                      : isPersianBatch
-                        ? geminiSchemaFrom(persianBatchResponseSchema)
-                        : geminiResponseSchema(),
+                      : isSpeech
+                        ? geminiSchemaFrom(aiSpeechResponseSchema)
+                        : isWritingPrompt
+                          ? geminiSchemaFrom(aiWritingPromptSchema)
+                          : isExamGuide
+                            ? geminiSchemaFrom(aiExamGuideSchema)
+                            : isExamQuestions
+                              ? geminiSchemaFrom(aiExamPackSchema)
+                              : isPersianOnly
+                                ? geminiSchemaFrom(persianOnlyResponseSchema)
+                                : isPersianBatch
+                                  ? geminiSchemaFrom(persianBatchResponseSchema)
+                                  : geminiResponseSchema(),
           ...(isWordTask ? { temperature, thinkingConfig: { thinkingLevel } } : {}),
           // Reading practice is a short original text, not a reasoning task.
           // Low thinking keeps the answer well inside the page's patience.
@@ -593,7 +607,9 @@ async function attemptGemini(
                         ? 'The AI answer was cut off. Try again or ask for a shorter text.'
                         : isWritingPrompt
                           ? 'The AI answer was cut off. Try again.'
-                          : 'The AI answer was cut off. Retry with fewer words per request.',
+                          : isSpeech
+                            ? 'The examiner answer was cut off. Try a shorter recording.'
+                            : 'The AI answer was cut off. Retry with fewer words per request.',
         },
       }
     }
@@ -648,6 +664,14 @@ async function attemptGemini(
     return { ok: false, error: mapGeminiError({ malformed: true }) }
   }
 
+  if (isSpeech) {
+    // The transcript and grade must be intact; single findings are salvaged so
+    // one malformed quote does not throw away the examiner's whole answer.
+    const salvaged = salvageSpeech(json)
+    if (salvaged) return { ok: true, data: salvaged.speech, invalid: salvaged.invalid }
+    return { ok: false, error: mapGeminiError({ malformed: true }) }
+  }
+
   if (isExamGuide) {
     // One weak theme must not throw away the other nine: keep every valid one
     // and report exactly which positions failed.
@@ -696,13 +720,18 @@ function buildContents(
   params: TaskParams,
 ): { role: string; parts: Record<string, unknown>[] }[] {
   const image = task === 'review_text' || task === 'extract_words' ? params.image : undefined
+  const audio = task === 'speak_review' ? params.audio : undefined
   const text = taskBlock(task, {
     ...params,
     hasImage: params.hasImage ?? image !== undefined,
+    hasAudio: params.hasAudio ?? audio !== undefined,
   })
   const parts: Record<string, unknown>[] = [{ text }]
   if (image) {
     parts.push({ inlineData: { mimeType: image.mimeType, data: image.data } })
+  }
+  if (audio) {
+    parts.push({ inlineData: { mimeType: audio.mimeType, data: audio.data } })
   }
   return [{ role: 'user', parts }]
 }

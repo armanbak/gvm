@@ -111,7 +111,7 @@ describe('POST /api/ai', () => {
     const cookie = await signUp('ai-too-large')
     const response = await post(
       '/api/ai',
-      { task: 'review_text', text: 'x'.repeat(3_000_001), targetLevel: 'B1' },
+      { task: 'review_text', text: 'x'.repeat(4_500_001), targetLevel: 'B1' },
       {
         cookie,
         headers: aiHeaders('10.0.0.7'),
@@ -120,6 +120,34 @@ describe('POST /api/ai', () => {
     expect(response.status).toBe(413)
     const body = await json<{ error: string; code: string }>(response)
     expect(body.code).toBe('too_large')
+  })
+
+  it('requires a recording for speaking practice', async () => {
+    const cookie = await signUp('ai-speech-validation')
+    const response = await post(
+      '/api/ai',
+      { task: 'speak_review', speechMode: 'presentation' },
+      { cookie, headers: aiHeaders('10.0.0.63') },
+    )
+    expect(response.status).toBe(400)
+    const body = await json<{ issues?: { path: string }[] }>(response)
+    expect(body.issues?.[0]?.path).toBe('audio')
+  })
+
+  it('requires the target sentence for a read-aloud check', async () => {
+    const cookie = await signUp('ai-speech-target')
+    const response = await post(
+      '/api/ai',
+      {
+        task: 'speak_review',
+        speechMode: 'pronunciation',
+        audio: { mimeType: 'audio/webm', data: 'aGVsbG8=' },
+      },
+      { cookie, headers: aiHeaders('10.0.0.64') },
+    )
+    expect(response.status).toBe(400)
+    const body = await json<{ issues?: { path: string }[] }>(response)
+    expect(body.issues?.[0]?.path).toBe('speechTarget')
   })
 
   it('validates a prefetch batch before touching Gemini', async () => {
