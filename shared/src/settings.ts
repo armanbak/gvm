@@ -3,7 +3,7 @@
  * defaults without pulling the whole validation layer into the initial bundle.
  */
 import { CEFR_LEVELS, type CefrLevel } from './constants'
-import { DEFAULT_MODEL_ID } from './models'
+import { DEFAULT_MODEL_ID, isModelId } from './models'
 
 export type ThemeChoice = 'light' | 'dark' | 'system'
 
@@ -226,6 +226,8 @@ export interface Settings {
   /** Color used for saved reader highlights. */
   highlightColor: HighlightColor
   defaultModel: string
+  /** Model the instant Persian bubble and its background prefetch use. */
+  bubbleModel: string
   askForProofread: boolean
   /** How the AI should shape the lemmas it returns: as typed, verbs as infinitive, or everything as base form. */
   lemmaForm: LemmaForm
@@ -347,6 +349,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showPersian: true,
   highlightColor: 'yellow',
   defaultModel: DEFAULT_MODEL_ID,
+  bubbleModel: DEFAULT_MODEL_ID,
   askForProofread: false,
   lemmaForm: 'input',
   flexibleFields: true,
@@ -473,6 +476,9 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
   if (!HIGHLIGHT_COLORS.includes(raw.highlightColor as HighlightColor)) {
     merged.highlightColor = DEFAULT_SETTINGS.highlightColor
   }
+  // A saved model that no longer exists falls back to the fast lite default.
+  const bubbleModel = typeof raw.bubbleModel === 'string' ? raw.bubbleModel.trim() : ''
+  merged.bubbleModel = isModelId(bubbleModel) ? bubbleModel : DEFAULT_SETTINGS.bubbleModel
   // Old browsers and DB rows that never heard of the page size keep working.
   const perPage = raw.wordsPerPage
   if (perPage !== 10 && perPage !== 25 && perPage !== 50 && perPage !== 100 && perPage !== -1) {

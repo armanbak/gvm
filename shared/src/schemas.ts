@@ -32,6 +32,7 @@ import {
   UI_DENSITIES,
   UI_FONTS,
 } from './settings'
+import { DEFAULT_MODEL_ID } from './models'
 
 /** Short opaque ids (ULIDs are 26 chars; we allow any stable string id). */
 export const idSchema = z.string().min(1).max(64)
@@ -271,6 +272,7 @@ export const settingsSchema = z.object({
   showPersian: z.boolean(),
   highlightColor: z.enum(HIGHLIGHT_COLORS).default('yellow'),
   defaultModel: z.string().max(80),
+  bubbleModel: z.string().max(80).default(DEFAULT_MODEL_ID),
   askForProofread: z.boolean(),
   // Defaulted, not required: older apps and backups send only the first four keys.
   verbsToInfinitive: z.boolean().optional(),

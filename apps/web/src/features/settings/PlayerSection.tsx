@@ -10,6 +10,7 @@ import type {
 import {
   CEFR_LEVELS,
   DEFAULT_PLAYER_SUBTITLE_LAYOUT,
+  GEMINI_MODELS,
   PREFETCH_LOOKAHEAD_OPTIONS,
   PLAYER_SEEK_OPTIONS,
   PLAYER_SPEEDS,
@@ -21,6 +22,7 @@ import { Toggle } from '../../components/ui/Toggle'
 import { clearSubtitleLayouts } from '../video/subtitleLayout'
 import {
   setAutoFetchBatchSize,
+  setBubbleModel,
   setPlayerAutoplayNext,
   setPlayerQuality,
   setPlayerSeekSeconds,
@@ -86,6 +88,11 @@ const AUTO_FETCH_OPTIONS = [
 const SPEED_OPTIONS = PLAYER_SPEEDS.map((speed) => ({
   value: String(speed),
   label: `${speed}×`,
+}))
+
+const MODEL_OPTIONS = GEMINI_MODELS.map((model) => ({
+  value: model.id,
+  label: model.label,
 }))
 
 const QUALITY_OPTIONS = [
@@ -283,11 +290,23 @@ export function PlayerSection() {
         <h2 id="settings-player-words" className="muted-label mb-3">
           Word lookup
         </h2>
-        <Toggle
-          label="Prefetch upcoming Persian"
-          checked={settings.prefetchPersian}
-          onChange={(checked) => dispatch(setPrefetchPersian(checked))}
+        <SelectField
+          label="Bubble translation model"
+          value={settings.bubbleModel}
+          options={MODEL_OPTIONS}
+          onChange={(value) => dispatch(setBubbleModel(value))}
         />
+        <p className="mt-1 text-xs text-muted">
+          The instant Persian word bubble and its background prefetch use this model. Lite keeps
+          taps fast; a larger model can give more careful meanings.
+        </p>
+        <div className="mt-3">
+          <Toggle
+            label="Prefetch upcoming Persian"
+            checked={settings.prefetchPersian}
+            onChange={(checked) => dispatch(setPrefetchPersian(checked))}
+          />
+        </div>
         <p className="mt-1 text-xs text-muted">
           Warms upcoming subtitle words so instant taps open from cache. Playback prefetch only runs
           for the instant Persian tap modes above.

@@ -276,7 +276,7 @@ export default function WatchPage() {
   const subtitleOverlayLines = useAppSelector((state) => state.settings.subtitleOverlayLines)
   const subtitleTap = useAppSelector((state) => state.settings.subtitleTap)
   const queueLimit = useAppSelector((state) => state.settings.queueLimit)
-  const defaultModel = useAppSelector((state) => state.settings.defaultModel)
+  const bubbleModel = useAppSelector((state) => state.settings.bubbleModel)
   const playerSpeed = useAppSelector((state) => state.settings.playerSpeed)
   const playerSeekSeconds = useAppSelector((state) => state.settings.playerSeekSeconds)
   const playerQuality = useAppSelector((state) => state.settings.playerQuality)
@@ -1019,7 +1019,7 @@ export default function WatchPage() {
           selection,
           context: sentence,
           cue,
-          model: defaultModel,
+          model: bubbleModel,
         }).unwrap()
         if (!answer.persian) {
           dispatch(persianFailed({ surface: word, sentence, videoKey }))
@@ -1048,7 +1048,7 @@ export default function WatchPage() {
         return { persian: null, persianNote: null, error: persianErrorMessage(error) }
       }
     },
-    [dispatch, generatePersianOnly, defaultModel, videoKey, subtitleTap, fetchWords],
+    [dispatch, generatePersianOnly, bubbleModel, videoKey, subtitleTap, fetchWords],
   )
 
   // Tell background prefetch to stand down while the reader waits for a tap.

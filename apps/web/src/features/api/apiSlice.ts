@@ -290,6 +290,7 @@ export const apiSlice = createApi({
         words: string[]
         contexts: string[]
         cues?: string[]
+        model?: string
         batchIndex?: number
         keyOffset?: number
       }

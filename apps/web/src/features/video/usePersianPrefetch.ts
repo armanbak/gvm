@@ -48,6 +48,7 @@ export function usePersianPrefetch({
   const enabled = useAppSelector((state) => state.settings.prefetchPersian)
   const minLevel = useAppSelector((state) => state.settings.prefetchMinLevel)
   const lookaheadMinutes = useAppSelector((state) => state.settings.prefetchLookaheadMinutes)
+  const model = useAppSelector((state) => state.settings.bubbleModel)
   const queue = useAppSelector((state) => state.videoQueue)
   const [generateBatch] = useGeneratePersianBatchMutation()
   const inFlightRef = useRef(new Set<string>())
@@ -111,6 +112,7 @@ export function usePersianPrefetch({
           words: batch.map((candidate) => candidate.selection),
           contexts: batch.map((candidate) => candidate.sentence),
           cues: batch.map((candidate) => candidate.cue),
+          model,
           batchIndex: nextPrefetchSlot(),
         }).unwrap()
 
@@ -158,6 +160,7 @@ export function usePersianPrefetch({
     generateBatch,
     lookaheadMinutes,
     minLevel,
+    model,
     playing,
     queue,
     tap,

@@ -146,6 +146,9 @@ const settingsSlice = createSlice({
     setDefaultModel(state, action: PayloadAction<string>) {
       state.defaultModel = action.payload
     },
+    setBubbleModel(state, action: PayloadAction<Settings['bubbleModel']>) {
+      state.bubbleModel = action.payload
+    },
     setAskForProofread(state, action: PayloadAction<boolean>) {
       state.askForProofread = action.payload
     },
@@ -317,6 +320,7 @@ export const {
   setShowPersian,
   setHighlightColor,
   setDefaultModel,
+  setBubbleModel,
   setAskForProofread,
   setLemmaForm,
   setFlexibleFields,

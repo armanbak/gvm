@@ -226,24 +226,27 @@ aiRoutes.post('/', requireUser, async (c) => {
   })
 })
 
-/** The model logged for a failure; instant paths ignore the requested model. */
+/** The model logged for a failure; instant paths default to the lite model. */
 function instantModel(input: AiRequest): string {
   return input.task === 'persian_only' || input.task === 'persian_batch'
-    ? PERSIAN_ONLY_MODEL
+    ? (input.model ?? PERSIAN_ONLY_MODEL)
     : (input.model ?? 'default')
 }
 
 /** Stable cache key for the two instant Persian tasks. */
 function instantPersianCacheKey(input: AiRequest): string | null {
   const normalize = (value: string): string => value.trim().toLocaleLowerCase('de')
+  // Two models can answer the same line differently, so the choice is cached
+  // separately instead of serving a lite answer under a stronger model.
+  const model = input.model ?? PERSIAN_ONLY_MODEL
   if (input.task === 'persian_only') {
-    return `persian|${normalize(input.selection ?? '')}|${normalize(input.context ?? '')}|${normalize(input.cue ?? '')}`
+    return `persian|${model}|${normalize(input.selection ?? '')}|${normalize(input.context ?? '')}|${normalize(input.cue ?? '')}`
   }
   if (input.task === 'persian_batch') {
     const words = (input.words ?? []).map(normalize)
     const contexts = (input.contexts ?? []).map(normalize)
     const cues = (input.cues ?? []).map(normalize)
-    return `batch|${JSON.stringify({ words, contexts, cues })}`
+    return `batch|${model}|${JSON.stringify({ words, contexts, cues })}`
   }
   return null
 }

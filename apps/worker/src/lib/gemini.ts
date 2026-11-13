@@ -65,7 +65,7 @@ const READING_TIMEOUT_MS = 25_000
 /**
  * If the user's model is overloaded or too slow, one retry on this stable model
  * beats leaving the page with "nothing came back". It is never used for the
- * instant Persian bubble, which already runs on the lite model.
+ * instant Persian bubble, which already has a fast lite default.
  */
 const FALLBACK_MODEL_ID = 'gemini-3.5-flash'
 /** Instant Persian bubble: tiny JSON answer, so fail fast and let the UI retry. */
@@ -88,8 +88,9 @@ const INTERACTIVE_HEDGE_MS = 350
 let lastGoodInteractiveSlot: number | null = null
 /**
  * The bubble is latency-critical: the lite model answers a one-line JSON
- * payload noticeably faster than the user's full-entry model, and the prompt
- * still carries every exactness rule.
+ * payload noticeably faster than a full-entry model, and the prompt still
+ * carries every exactness rule. It is the default, not a hard pin: the player
+ * settings may choose another offered model.
  */
 export const PERSIAN_ONLY_MODEL = 'gemini-3.5-flash-lite'
 /** The wire schema caps answers at 20 words; extras are reported, not parsed. */
@@ -178,10 +179,11 @@ export async function runGemini(options: GeminiOptions): Promise<GeminiResult> {
   return fallback.ok ? fallback : result
 }
 
-/** The model a run will actually use: instant Persian pins the lite model. */
+/** The model a run will actually use: instant Persian defaults to the lite model. */
 function resolvedModel(options: GeminiOptions): string {
   const isInstantPersian = options.task === 'persian_only' || options.task === 'persian_batch'
-  return isInstantPersian ? PERSIAN_ONLY_MODEL : (options.model ?? DEFAULT_MODEL_ID)
+  if (isInstantPersian) return options.model ?? PERSIAN_ONLY_MODEL
+  return options.model ?? DEFAULT_MODEL_ID
 }
 
 /**
@@ -205,8 +207,8 @@ async function runGeminiOnModel(options: GeminiOptions): Promise<GeminiResult> {
   const keys = splitKeys(options.keys)
   if (keys.length === 0) return { ok: false, error: mapGeminiError({ noKeys: true }) }
 
-  // The instant bubble and background prefetch ignore the user's full-entry
-  // model: lite is the difference between a snappy tap and a visible wait.
+  // The instant bubble and background prefetch default to the lite model, but
+  // the reader may pick another offered model in the player settings.
   const model = resolvedModel(options)
   if (!isModelId(model)) {
     return { ok: false, error: { kind: 'client', status: 400, message: 'Unknown AI model.' } }

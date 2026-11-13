@@ -409,6 +409,23 @@ describe('SettingsPage', () => {
     expect(last.prefetchLookaheadMinutes).toBe(5)
   })
 
+  it('pushes the bubble translation model to the account', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Settings' })
+    openTab('Player')
+
+    fireEvent.change(screen.getByLabelText('Bubble translation model'), {
+      target: { value: 'gemini-3.8-flash' },
+    })
+
+    await waitFor(async () => {
+      const saves = (await mutations()).filter((call) => call.method === 'PUT')
+      expect(saves).toHaveLength(1)
+    })
+    const saves = (await mutations()).filter((call) => call.method === 'PUT')
+    expect((saves[0]?.body as Settings).bubbleModel).toBe('gemini-3.8-flash')
+  })
+
   it('pushes the entry length choices to the account', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })

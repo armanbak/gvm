@@ -69,6 +69,16 @@ describe('normalizeSettings', () => {
     ).toBe(2)
   })
 
+  it('defaults the bubble translation model and keeps offered models', () => {
+    expect(normalizeSettings({}).bubbleModel).toBe(DEFAULT_SETTINGS.bubbleModel)
+    expect(normalizeSettings({ bubbleModel: 'gemini-3.8-flash' }).bubbleModel).toBe(
+      'gemini-3.8-flash',
+    )
+    expect(normalizeSettings({ bubbleModel: 'gpt-4o' as never }).bubbleModel).toBe(
+      DEFAULT_SETTINGS.bubbleModel,
+    )
+  })
+
   it('clamps the batch size into 1-5', () => {
     expect(normalizeSettings({ aiBatchSize: 10 }).aiBatchSize).toBe(5)
     expect(normalizeSettings({ aiBatchSize: 3 }).aiBatchSize).toBe(3)

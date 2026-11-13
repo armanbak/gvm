@@ -34,6 +34,7 @@ describe('settings shape', () => {
       'background',
       'backgroundAnimated',
       'backgroundIntensity',
+      'bubbleModel',
       'cardStyle',
       'classicDesign',
       'contentFontFamily',

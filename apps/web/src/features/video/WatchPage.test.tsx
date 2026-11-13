@@ -896,13 +896,17 @@ describe('WatchPage', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Player settings' })
     expect(within(dialog).getByLabelText('Subtitle type')).toHaveValue('lines')
     expect(within(dialog).getByLabelText('Word tap action')).toHaveValue('queue')
+    const bubbleModel = within(dialog).getByLabelText('Bubble translation model')
+    expect(bubbleModel).toHaveValue(DEFAULT_SETTINGS.bubbleModel)
+    fireEvent.change(bubbleModel, { target: { value: 'gemini-3.8-flash' } })
+    expect(bubbleModel).toHaveValue('gemini-3.8-flash')
+    expect(store.getState().settings.bubbleModel).toBe('gemini-3.8-flash')
     expect(within(dialog).getByLabelText('Playback speed')).toHaveValue('1')
     expect(within(dialog).getByLabelText('Video quality')).toHaveValue('auto')
     expect(within(dialog).getByText('Subtitle lines')).toBeInTheDocument()
     expect(within(dialog).getByText('Show Persian text')).toBeInTheDocument()
     expect(within(dialog).queryByText('Queue limit')).toBeNull()
     expect(within(dialog).queryByText('Auto-fetch full meanings')).toBeNull()
-    expect(within(dialog).queryByText('AI model')).toBeNull()
 
     fireEvent.change(within(dialog).getByLabelText('Subtitle type'), {
       target: { value: 'overlay' },

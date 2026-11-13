@@ -36,6 +36,7 @@ export function useReadingPrefetch({ text, readingKey, frontier }: ReadingPrefet
   const enabled = useAppSelector((state) => state.settings.readingPrefetch)
   const minLevel = useAppSelector((state) => state.settings.readingPrefetchMinLevel)
   const aheadWords = useAppSelector((state) => state.settings.readingPrefetchAheadWords)
+  const model = useAppSelector((state) => state.settings.bubbleModel)
   const [generateBatch] = useGeneratePersianBatchMutation()
   const inFlightRef = useRef(new Set<string>())
   const batchesInFlightRef = useRef(0)
@@ -88,6 +89,7 @@ export function useReadingPrefetch({ text, readingKey, frontier }: ReadingPrefet
           words: batch.map((candidate) => candidate.selection),
           contexts: batch.map((candidate) => candidate.sentence),
           cues: batch.map((candidate) => candidate.cue),
+          model,
           batchIndex: nextPrefetchSlot(),
         }).unwrap()
 
@@ -129,5 +131,5 @@ export function useReadingPrefetch({ text, readingKey, frontier }: ReadingPrefet
     const room = Math.max(0, MAX_IN_FLIGHT_BATCHES - batchesInFlightRef.current)
     if (room === 0) return
     void Promise.all(batches.slice(0, room).map(runBatch))
-  }, [aheadWords, enabled, frontier, generateBatch, minLevel, readingKey, text, tick])
+  }, [aheadWords, enabled, frontier, generateBatch, minLevel, model, readingKey, text, tick])
 }

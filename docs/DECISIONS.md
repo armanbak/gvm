@@ -261,6 +261,12 @@ brief was ambiguous, the simplest sensible option was taken and recorded here.
   slot before hedging. Consecutive subtitle taps therefore land on different
   `GEMINI_API_KEYS` instead of pinning the last key that answered — the same
   spreading bulk `generate` gets from its per-batch offset.
+- **The bubble model is a preference, not a hard pin**: `persian_only` and
+  `persian_batch` default to the lite model, but the player settings can pick
+  another offered Gemini model. The client sends the chosen `bubbleModel` with
+  the tap and the prefetch batch; the worker validates it like every other task
+  and keeps the answer cache keyed by model so a lite answer is never served
+  under a stronger choice.
 - **Errors are mapped once**, in `shared/mapGeminiError`, and reused by both
   sides: upstream status when Gemini gave one, else 502, with 429 reserved for
   quota and our own throttle. The messages are the spec's, byte for byte.

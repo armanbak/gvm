@@ -514,6 +514,73 @@ describe('runGemini', () => {
     expect(body.generationConfig.maxOutputTokens).toBe(400)
   })
 
+  it('uses an explicitly chosen bubble model instead of the lite default', async () => {
+    const singleFetch = responder(
+      () =>
+        new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [{ text: JSON.stringify({ persian: 'شروع کردن', persianNote: null }) }],
+                },
+              },
+            ],
+          }),
+        ),
+    )
+    const done = await runGemini(
+      options({
+        task: 'persian_only',
+        model: 'gemini-3.8-flash',
+        params: { selection: 'anfangen', context: 'Ich fange morgen an' },
+        fetchImpl: singleFetch,
+      }),
+    )
+    expect(done.ok).toBe(true)
+    expect(String(singleFetch.mock.calls[0]![0])).toContain('gemini-3.8-flash')
+    expect(String(singleFetch.mock.calls[0]![0])).not.toContain('gemini-3.5-flash-lite')
+
+    const batchFetch = responder(
+      () =>
+        new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        items: [
+                          {
+                            selection: 'anfangen',
+                            level: 'A2',
+                            persian: 'شروع کردن',
+                            persianNote: null,
+                          },
+                        ],
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        ),
+    )
+    const batch = await runGemini(
+      options({
+        task: 'persian_batch',
+        model: 'gemini-3.8-flash',
+        params: { words: ['anfangen'], contexts: ['Ich fange morgen an'] },
+        fetchImpl: batchFetch,
+      }),
+    )
+    expect(batch.ok).toBe(true)
+    expect(String(batchFetch.mock.calls[0]![0])).toContain('gemini-3.8-flash')
+    expect(String(batchFetch.mock.calls[0]![0])).not.toContain('gemini-3.5-flash-lite')
+  })
+
   it('sends prefetch batches on the lite model with a larger, cool budget', async () => {
     const answer = {
       items: [

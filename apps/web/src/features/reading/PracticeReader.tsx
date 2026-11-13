@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CheckCircle, ListPlus, Sparkle, Trash, X, XCircle } from '@phosphor-icons/react'
 import { CEFR_LEVELS, type AiReadingResponse, type SavedReadingText } from '@wortschatz/shared'
+import { useAppSelector } from '../../app/hooks'
 import { SelectField, TextField } from '../../components/ui/FormField'
 import { Spinner } from '../../components/ui/Spinner'
 import { messageFor } from '../account/apiError'
@@ -49,6 +50,7 @@ interface Bubble {
 export function PracticeReader() {
   const [generate, generateState] = useGenerateReadingTextMutation()
   const [translateWord] = useGeneratePersianOnlyMutation()
+  const bubbleModel = useAppSelector((state) => state.settings.bubbleModel)
   const [saveReading, saveState] = useSaveReadingTextMutation()
   const [deleteReading] = useDeleteReadingTextMutation()
   const { data: savedData } = useListSavedReadingTextsQuery()
@@ -194,7 +196,11 @@ export function PracticeReader() {
     setBubble({ word, sentence, persian: null, note: null, loading: true, error: null })
     beginInteractiveAi()
     try {
-      const answer = await translateWord({ selection: word, context: sentence }).unwrap()
+      const answer = await translateWord({
+        selection: word,
+        context: sentence,
+        model: bubbleModel,
+      }).unwrap()
       if (requestId.current !== id) return
       writePersianCache(readingKey, word, sentence, {
         persian: answer.persian,

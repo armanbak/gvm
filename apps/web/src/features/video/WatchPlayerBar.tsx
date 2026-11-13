@@ -15,12 +15,13 @@ import {
   Trash,
   X,
 } from '@phosphor-icons/react'
-import { type SubtitleMode, type SubtitleTap } from '@wortschatz/shared'
+import { GEMINI_MODELS, type SubtitleMode, type SubtitleTap } from '@wortschatz/shared'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
 import { SelectField } from '../../components/ui/FormField'
 import { Toggle } from '../../components/ui/Toggle'
 import { topLayerTarget } from '../../lib/topLayer'
 import {
+  setBubbleModel,
   setShowPersian,
   setSubtitleFollow,
   setSubtitleLines,
@@ -61,6 +62,11 @@ const SUBTITLE_TAP_OPTIONS: { value: SubtitleTap; label: string }[] = [
 const LINES_OPTIONS = [1, 2, 3, 4, 5].map((value) => ({
   value: String(value),
   label: value === 1 ? '1 line' : `${value} lines`,
+}))
+
+const MODEL_OPTIONS = GEMINI_MODELS.map((model) => ({
+  value: model.id,
+  label: model.label,
 }))
 
 const QUALITY_LABELS: Record<string, string> = {
@@ -466,6 +472,12 @@ export function WatchPlayerBar({
                   value={settings.subtitleTap}
                   options={SUBTITLE_TAP_OPTIONS}
                   onChange={(value) => dispatch(setSubtitleTap(value as SubtitleTap))}
+                />
+                <SelectField
+                  label="Bubble translation model"
+                  value={settings.bubbleModel}
+                  options={MODEL_OPTIONS}
+                  onChange={(value) => dispatch(setBubbleModel(value))}
                 />
                 <SelectField
                   label="Playback speed"
