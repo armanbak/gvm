@@ -437,6 +437,15 @@ describe('WatchPage', () => {
     ).toBeInTheDocument()
   })
 
+  it('scopes the chosen player color theme to the player shell', async () => {
+    renderPage({ playerTheme: 'midnight' }, `/watch?view=player&v=${VIDEO_ID}`)
+
+    expect(await screen.findByRole('heading', { name: 'Deutsch lernen' })).toBeInTheDocument()
+    expect(document.querySelector('[data-player-theme="midnight"]')).not.toBeNull()
+    // The app theme is untouched; only the player shell carries the palette.
+    expect(document.documentElement.dataset.theme).toBeUndefined()
+  })
+
   it('opens related videos from the player shelf', async () => {
     fetchMock.mockImplementation((input) => {
       const url = requestUrl(input)

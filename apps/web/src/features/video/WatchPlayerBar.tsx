@@ -15,13 +15,14 @@ import {
   Trash,
   X,
 } from '@phosphor-icons/react'
-import { GEMINI_MODELS, type SubtitleMode, type SubtitleTap } from '@wortschatz/shared'
+import { GEMINI_MODELS, type PlayerTheme, type SubtitleMode, type SubtitleTap } from '@wortschatz/shared'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
 import { SelectField } from '../../components/ui/FormField'
 import { Toggle } from '../../components/ui/Toggle'
 import { topLayerTarget } from '../../lib/topLayer'
 import {
   setBubbleModel,
+  setPlayerTheme,
   setShowPersian,
   setSubtitleBlur,
   setSubtitleFollow,
@@ -45,6 +46,7 @@ import {
   type SubtitleLayout,
 } from './subtitleLayout'
 import { formatSeconds } from './watch/cards'
+import { PLAYER_THEME_OPTIONS } from './playerThemes'
 
 const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]
 
@@ -479,6 +481,12 @@ export function WatchPlayerBar({
                   value={settings.bubbleModel}
                   options={MODEL_OPTIONS}
                   onChange={(value) => dispatch(setBubbleModel(value))}
+                />
+                <SelectField
+                  label="Player color theme"
+                  value={settings.playerTheme}
+                  options={PLAYER_THEME_OPTIONS}
+                  onChange={(value) => dispatch(setPlayerTheme(value as PlayerTheme))}
                 />
                 <SelectField
                   label="Playback speed"

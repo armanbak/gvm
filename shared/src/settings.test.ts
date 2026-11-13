@@ -271,6 +271,7 @@ describe('normalizeSettings', () => {
     expect(normalizeSettings({})).toMatchObject({
       playerSpeed: 1,
       playerQuality: 'auto',
+      playerTheme: 'app',
       playerUseGlobalLayout: true,
       playerAutoplayNext: false,
       showRelatedVideos: true,
@@ -281,6 +282,8 @@ describe('normalizeSettings', () => {
     expect(normalizeSettings({ playerSpeed: 3 as never }).playerSpeed).toBe(1)
     expect(normalizeSettings({ playerQuality: ' 720p ' }).playerQuality).toBe('720p')
     expect(normalizeSettings({ playerQuality: '' as never }).playerQuality).toBe('auto')
+    expect(normalizeSettings({ playerTheme: 'midnight' }).playerTheme).toBe('midnight')
+    expect(normalizeSettings({ playerTheme: 'neon' as never }).playerTheme).toBe('app')
     expect(normalizeSettings({ playerAutoplayNext: true }).playerAutoplayNext).toBe(true)
     expect(normalizeSettings({ showRelatedVideos: false }).showRelatedVideos).toBe(false)
     expect(normalizeSettings({ showRelatedVideos: 'no' as never }).showRelatedVideos).toBe(true)

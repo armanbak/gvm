@@ -563,6 +563,12 @@ INVALID_ARGUMENT` once arrays nest three deep (words → meanings →
   `tokens.css` and `components.css` do the rest. Components never branch on
   settings, which keeps pages cheap to render and makes every page themeable
   at once.
+- **The player chrome is themed separately from the app.** `playerTheme` writes
+  `data-player-theme` only on the Watch player shell, where `tokens.css`
+  overrides surfaces, text, borders and the accent's soft/strong shades. `app`
+  writes no attribute; the accent hue and the black picture frame stay put, so
+  a dark control deck can sit inside a light workspace without changing the
+  rest of the interface.
 - **The interface and the learning content have separate voices.** `fontFamily`
   and `fontWeight` drive chrome; `contentFontFamily` and `contentFontWeight`
   drive cards, reader text and other study surfaces. A serif learning face

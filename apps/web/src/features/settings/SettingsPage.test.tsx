@@ -188,6 +188,23 @@ describe('SettingsPage', () => {
     expect((saves[0]?.body as Settings).highlightColor).toBe('green')
   })
 
+  it('pushes the player color theme to the account', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Settings' })
+    openTab('Player')
+
+    fireEvent.change(screen.getByLabelText('Player color theme'), {
+      target: { value: 'midnight' },
+    })
+
+    await waitFor(async () => {
+      const saves = (await mutations()).filter((call) => call.method === 'PUT')
+      expect(saves).toHaveLength(1)
+    })
+    const saves = (await mutations()).filter((call) => call.method === 'PUT')
+    expect((saves[0]?.body as Settings).playerTheme).toBe('midnight')
+  })
+
   it('pushes the subtitle-follow preference to the account', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })

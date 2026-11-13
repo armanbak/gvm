@@ -393,6 +393,89 @@
   --text-muted: #b3a192;
 }
 
+/* ------------------------------------------------------------ player themes */
+/* Scoped to the Watch player wrapper: the picture frame stays black while the
+   control deck, seek rail and lines-below panel follow this palette instead of
+   the app theme. Accent hue is inherited; only its soft/strong shades adapt. */
+
+[data-player-theme='midnight'] {
+  color-scheme: dark;
+  --surface: #10141f;
+  --surface-2: #161c2a;
+  --surface-raised: #1b2231;
+  --border: #273044;
+  --border-strong: #36425c;
+  --text: #e8edf8;
+  --text-muted: #9aa6bd;
+  --accent-soft: color-mix(in oklab, var(--accent) 20%, var(--surface));
+  --accent-strong: color-mix(in oklab, var(--accent) 72%, #fff 28%);
+}
+
+[data-player-theme='graphite'] {
+  color-scheme: dark;
+  --surface: #15171b;
+  --surface-2: #1c1f24;
+  --surface-raised: #22262c;
+  --border: #2e333b;
+  --border-strong: #3f4651;
+  --text: #eef0f4;
+  --text-muted: #a2a8b3;
+  --accent-soft: color-mix(in oklab, var(--accent) 20%, var(--surface));
+  --accent-strong: color-mix(in oklab, var(--accent) 72%, #fff 28%);
+}
+
+[data-player-theme='paper'] {
+  color-scheme: light;
+  --surface: #fbfaf7;
+  --surface-2: #f4f1ea;
+  --surface-raised: #ffffff;
+  --border: #e2ddd4;
+  --border-strong: #cfc8bc;
+  --text: #26231e;
+  --text-muted: #6f695f;
+  --accent-soft: color-mix(in oklab, var(--accent) 12%, var(--surface));
+  --accent-strong: color-mix(in oklab, var(--accent) 82%, #000 18%);
+}
+
+[data-player-theme='sand'] {
+  color-scheme: light;
+  --surface: #f6ecda;
+  --surface-2: #eddfc9;
+  --surface-raised: #fbf4e8;
+  --border: #ddcdb2;
+  --border-strong: #c8b08e;
+  --text: #32271a;
+  --text-muted: #7b6b55;
+  --accent-soft: color-mix(in oklab, var(--accent) 12%, var(--surface));
+  --accent-strong: color-mix(in oklab, var(--accent) 82%, #000 18%);
+}
+
+[data-player-theme='ocean'] {
+  color-scheme: dark;
+  --surface: #0e1b21;
+  --surface-2: #14282f;
+  --surface-raised: #1a333c;
+  --border: #26434e;
+  --border-strong: #355965;
+  --text: #e4f2f5;
+  --text-muted: #93adb5;
+  --accent-soft: color-mix(in oklab, var(--accent) 20%, var(--surface));
+  --accent-strong: color-mix(in oklab, var(--accent) 72%, #fff 28%);
+}
+
+[data-player-theme='plum'] {
+  color-scheme: dark;
+  --surface: #1a1320;
+  --surface-2: #241a2c;
+  --surface-raised: #2c2035;
+  --border: #3d2f49;
+  --border-strong: #534061;
+  --text: #f2eaf7;
+  --text-muted: #b3a1c0;
+  --accent-soft: color-mix(in oklab, var(--accent) 20%, var(--surface));
+  --accent-strong: color-mix(in oklab, var(--accent) 72%, #fff 28%);
+}
+
 /* --------------------------------------------------------------- accents */
 
 :root[data-accent='ocean'] {

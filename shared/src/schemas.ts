@@ -26,6 +26,7 @@ import {
   PLAYER_SEEK_OPTIONS,
   PLAYER_SPEEDS,
   PLAYER_SUBTITLE_FONT_MAX,
+  PLAYER_THEMES,
   PLAYER_SUBTITLE_FONT_MIN,
   TEXT_SIZES,
   THEME_PACKS,
@@ -310,6 +311,7 @@ export const settingsSchema = z.object({
   playerSpeed: z.union(PLAYER_SPEEDS.map((speed) => z.literal(speed))).default(1),
   playerSeekSeconds: z.union(PLAYER_SEEK_OPTIONS.map((seconds) => z.literal(seconds))).default(10),
   playerQuality: z.string().trim().min(1).max(24).default('auto'),
+  playerTheme: z.enum(PLAYER_THEMES).default('app'),
   playerUseGlobalLayout: z.boolean().default(true),
   playerSubtitleLayout: z
     .object({

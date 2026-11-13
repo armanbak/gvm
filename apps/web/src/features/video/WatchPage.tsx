@@ -280,6 +280,7 @@ export default function WatchPage() {
   const playerSpeed = useAppSelector((state) => state.settings.playerSpeed)
   const playerSeekSeconds = useAppSelector((state) => state.settings.playerSeekSeconds)
   const playerQuality = useAppSelector((state) => state.settings.playerQuality)
+  const playerTheme = useAppSelector((state) => state.settings.playerTheme)
   const playerUseGlobalLayout = useAppSelector((state) => state.settings.playerUseGlobalLayout)
   const playerSubtitleLayout = useAppSelector((state) => state.settings.playerSubtitleLayout)
   const playerAutoplayNext = useAppSelector((state) => state.settings.playerAutoplayNext)
@@ -1489,7 +1490,10 @@ export default function WatchPage() {
 
           {youtubeId && (
             <>
-              <div className="mt-3 overflow-hidden rounded-2xl border border-border bg-[#0b0d12] shadow-[0_24px_60px_-36px_rgba(0,0,0,0.75)] sm:rounded-3xl">
+              <div
+                className="mt-3 overflow-hidden rounded-2xl border border-border bg-[#0b0d12] shadow-[0_24px_60px_-36px_rgba(0,0,0,0.75)] sm:rounded-3xl"
+                data-player-theme={playerTheme === 'app' ? undefined : playerTheme}
+              >
                 <VideoFullscreen label={displayTitle}>
                   {({ active, supported, toggle }) => (
                     <>
@@ -1947,7 +1951,10 @@ export default function WatchPage() {
 
           {source.kind === 'upload' && (
             <>
-              <div className="mt-3 overflow-hidden rounded-2xl border border-border bg-[#0b0d12] shadow-[0_24px_60px_-36px_rgba(0,0,0,0.75)] sm:rounded-3xl">
+              <div
+                className="mt-3 overflow-hidden rounded-2xl border border-border bg-[#0b0d12] shadow-[0_24px_60px_-36px_rgba(0,0,0,0.75)] sm:rounded-3xl"
+                data-player-theme={playerTheme === 'app' ? undefined : playerTheme}
+              >
                 <VideoFullscreen label={displayTitle}>
                   {({ active, supported, toggle }) => (
                     <>

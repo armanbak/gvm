@@ -155,6 +155,18 @@ export const DEFAULT_PLAYER_SUBTITLE_LAYOUT: PlayerSubtitleLayout = {
   fontSize: 18,
 }
 
+/** Colour palettes the video player chrome can use independently of the app. */
+export const PLAYER_THEMES = [
+  'app',
+  'midnight',
+  'graphite',
+  'paper',
+  'sand',
+  'ocean',
+  'plum',
+] as const
+export type PlayerTheme = (typeof PLAYER_THEMES)[number]
+
 /** How far ahead the background Persian prefetch keeps upcoming words ready. */
 export const PREFETCH_LOOKAHEAD_OPTIONS = [1, 2, 5, 10] as const
 export type PrefetchLookaheadMinutes = (typeof PREFETCH_LOOKAHEAD_OPTIONS)[number]
@@ -285,6 +297,8 @@ export interface Settings {
   playerSeekSeconds: PlayerSeekSeconds
   /** Preferred quality; `auto` lets the embed pick. */
   playerQuality: string
+  /** Colour palette for the player chrome, independent of the app theme. */
+  playerTheme: PlayerTheme
   /** Use one subtitle position everywhere instead of per-video overrides. */
   playerUseGlobalLayout: boolean
   /** Default subtitle placement when no per-video layout exists. */
@@ -377,6 +391,7 @@ export const DEFAULT_SETTINGS: Settings = {
   playerSpeed: 1,
   playerSeekSeconds: 10,
   playerQuality: 'auto',
+  playerTheme: 'app',
   playerUseGlobalLayout: true,
   playerSubtitleLayout: DEFAULT_PLAYER_SUBTITLE_LAYOUT,
   playerAutoplayNext: false,
@@ -562,6 +577,7 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
     typeof raw.playerQuality === 'string' && raw.playerQuality.trim()
       ? raw.playerQuality.trim().slice(0, 24)
       : DEFAULT_SETTINGS.playerQuality
+  merged.playerTheme = pick(PLAYER_THEMES, raw.playerTheme, DEFAULT_SETTINGS.playerTheme)
   if (typeof raw.playerUseGlobalLayout !== 'boolean') {
     merged.playerUseGlobalLayout = DEFAULT_SETTINGS.playerUseGlobalLayout
   }

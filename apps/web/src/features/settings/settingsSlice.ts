@@ -16,6 +16,7 @@ import {
   type PlayerSpeed,
   type PlayerSeekSeconds,
   type PlayerSubtitleLayout,
+  type PlayerTheme,
   type PrefetchLookaheadMinutes,
   type PromptVersion,
   type QueueLimit,
@@ -228,6 +229,9 @@ const settingsSlice = createSlice({
     setPlayerQuality(state, action: PayloadAction<string>) {
       state.playerQuality = action.payload.trim().slice(0, 24) || 'auto'
     },
+    setPlayerTheme(state, action: PayloadAction<PlayerTheme>) {
+      state.playerTheme = action.payload
+    },
     setPlayerUseGlobalLayout(state, action: PayloadAction<boolean>) {
       state.playerUseGlobalLayout = action.payload
     },
@@ -349,6 +353,7 @@ export const {
   setPlayerSpeed,
   setPlayerSeekSeconds,
   setPlayerQuality,
+  setPlayerTheme,
   setPlayerUseGlobalLayout,
   setPlayerSubtitleLayout,
   setPlayerAutoplayNext,

@@ -64,6 +64,7 @@ describe('settings shape', () => {
       'playerSeekSeconds',
       'playerSpeed',
       'playerSubtitleLayout',
+      'playerTheme',
       'playerUseGlobalLayout',
       'prefetchLookaheadMinutes',
       'prefetchMinLevel',

@@ -2,6 +2,7 @@ import type {
   CefrLevel,
   PlayerSeekSeconds,
   PlayerSpeed,
+  PlayerTheme,
   PrefetchLookaheadMinutes,
   QueueLimit,
   SubtitleMode,
@@ -20,6 +21,7 @@ import { SegmentedControl } from '../../components/ui/SegmentedControl'
 import { SelectField } from '../../components/ui/FormField'
 import { Toggle } from '../../components/ui/Toggle'
 import { clearSubtitleLayouts } from '../video/subtitleLayout'
+import { PLAYER_THEME_OPTIONS } from '../video/playerThemes'
 import {
   setAutoFetchBatchSize,
   setBubbleModel,
@@ -27,6 +29,7 @@ import {
   setPlayerQuality,
   setPlayerSeekSeconds,
   setPlayerSpeed,
+  setPlayerTheme,
   setPlayerSubtitleLayout,
   setPlayerUseGlobalLayout,
   setShowRelatedVideos,
@@ -118,6 +121,12 @@ export function PlayerSection() {
         </h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <SelectField
+            label="Player color theme"
+            value={settings.playerTheme}
+            options={PLAYER_THEME_OPTIONS}
+            onChange={(value) => dispatch(setPlayerTheme(value as PlayerTheme))}
+          />
+          <SelectField
             label="Playback speed"
             value={String(settings.playerSpeed)}
             options={SPEED_OPTIONS}
@@ -143,7 +152,8 @@ export function PlayerSection() {
         </div>
         <p className="mt-2 text-xs text-muted">
           Speed and quality changes inside the player last for this browser session; these are the
-          values a new session starts with.
+          values a new session starts with. The player color theme only changes the control deck and
+          subtitle lines — the picture frame stays black.
         </p>
         <div className="mt-3 space-y-2">
           <Toggle
