@@ -123,10 +123,9 @@ export type SubtitleMode = 'overlay' | 'lines'
 
 /**
  * What tapping a subtitle word does: instant Persian (+queue), Persian only,
- * queue only, or look the instant meaning up in the library first and only ask
- * the AI when the word is not there yet.
+ * or queue only.
  */
-export type SubtitleTap = 'persian' | 'persian_only' | 'queue' | 'library_first'
+export type SubtitleTap = 'persian' | 'persian_only' | 'queue'
 
 /** Playback speeds the global player settings can pick from. */
 export const PLAYER_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const
@@ -549,16 +548,12 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
   if (raw.subtitleMode !== 'overlay' && raw.subtitleMode !== 'lines') {
     merged.subtitleMode = DEFAULT_SETTINGS.subtitleMode
   }
-  // The removed 'ask' choice migrates to 'queue'; anything else unknown falls back.
+  // Removed choices ('ask' and 'library_first') migrate to 'queue'; anything
+  // else unknown falls back to the default.
   const tap = (raw as { subtitleTap?: unknown }).subtitleTap
-  if (tap === 'ask') {
+  if (tap === 'ask' || tap === 'library_first') {
     merged.subtitleTap = 'queue'
-  } else if (
-    tap !== 'persian' &&
-    tap !== 'persian_only' &&
-    tap !== 'queue' &&
-    tap !== 'library_first'
-  ) {
+  } else if (tap !== 'persian' && tap !== 'persian_only' && tap !== 'queue') {
     merged.subtitleTap = DEFAULT_SETTINGS.subtitleTap
   }
   if (typeof raw.subtitleFollow !== 'boolean') {

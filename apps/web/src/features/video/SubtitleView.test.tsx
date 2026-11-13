@@ -788,46 +788,6 @@ describe('SubtitleView', () => {
     expect(onExplainPersian).toHaveBeenCalledTimes(1)
   })
 
-  it('shows library-first answers without queueing the word', async () => {
-    const onQueue = vi.fn()
-    const onExplainPersian = vi.fn(async () => ({
-      persian: 'خانه',
-      persianNote: null,
-      error: null,
-      source: 'library' as const,
-    }))
-    function Wrapper() {
-      const [openBubbleKey, setOpenBubbleKey] = useState<string | null>(null)
-      const store = configureStore({
-        reducer: { settings: settingsReducer, videoQueue: queueReducer },
-      })
-      return (
-        <Provider store={store}>
-          <SubtitleView
-            cues={CUES}
-            time={2}
-            mode="overlay"
-            lines={2}
-            tap="library_first"
-            onLookup={() => {}}
-            onQueue={onQueue}
-            onExplainPersian={onExplainPersian}
-            onSeek={() => {}}
-            openBubbleKey={openBubbleKey}
-            onBubbleKeyChange={setOpenBubbleKey}
-            videoKey="yt:test"
-          />
-        </Provider>
-      )
-    }
-    render(<Wrapper />)
-
-    fireEvent.click(screen.getByRole('button', { name: 'Show Persian meaning of Hallo' }))
-    expect(await screen.findByText('خانه')).toBeInTheDocument()
-    expect(screen.getByText('From your library')).toBeInTheDocument()
-    expect(onQueue).not.toHaveBeenCalled()
-  })
-
   it('shows the miss reason with a retry when Persian comes back empty', async () => {
     const onExplainPersian = vi.fn(async () => ({
       persian: null,

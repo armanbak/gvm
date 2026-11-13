@@ -398,6 +398,12 @@
    control deck, seek rail and lines-below panel follow this palette instead of
    the app theme. Accent hue is inherited; only its soft/strong shades adapt. */
 
+[data-player-theme] {
+  /* The app sets its own color on body, so changing --text here must also
+     restate the inherited color for the player chrome and its portals. */
+  color: var(--text);
+}
+
 [data-player-theme='midnight'] {
   color-scheme: dark;
   --surface: #10141f;

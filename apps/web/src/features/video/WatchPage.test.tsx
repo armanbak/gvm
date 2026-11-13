@@ -708,9 +708,17 @@ describe('WatchPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Queue Hallo' }))
     expect(store.getState().videoQueue).toHaveLength(1)
+    expect(
+      screen.getAllByRole('button', { name: 'Remove Hallo from the queue' })[0]!.className,
+    ).toContain('bg-accent')
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Remove Hallo from the queue' })[0]!)
     expect(store.getState().videoQueue).toHaveLength(0)
+    // The highlight disappears on the removal tap, without waiting for the
+    // pointer to leave the word: no remaining background class.
+    const unqueued = screen.getByRole('button', { name: 'Queue Hallo' })
+    expect(unqueued.className).not.toContain('bg-accent')
+    expect(unqueued.className).not.toContain('hover:bg')
 
     fireEvent.click(screen.getByRole('button', { name: 'Queue Hallo' }))
     expect(store.getState().videoQueue).toHaveLength(1)
@@ -921,13 +929,13 @@ describe('WatchPage', () => {
       target: { value: 'overlay' },
     })
     fireEvent.change(within(dialog).getByLabelText('Word tap action'), {
-      target: { value: 'library_first' },
+      target: { value: 'persian_only' },
     })
     fireEvent.change(within(dialog).getByLabelText('Playback speed'), {
       target: { value: '1.5' },
     })
     expect(store.getState().settings.subtitleMode).toBe('overlay')
-    expect(store.getState().settings.subtitleTap).toBe('library_first')
+    expect(store.getState().settings.subtitleTap).toBe('persian_only')
     expect(within(dialog).getByLabelText('Playback speed')).toHaveValue('1.5')
 
     // On-video history is opt-in: one line until the reader asks for more.
@@ -966,71 +974,6 @@ describe('WatchPage', () => {
     expect(screen.getByRole('button', { name: 'Show player bar' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Show player bar' }))
     expect(document.querySelector('.watch-player-bar')).not.toBeNull()
-  })
-
-  it('uses an exact library meaning first without queueing the word', async () => {
-    fetchMock.mockImplementation((input) => {
-      const url = requestUrl(input)
-      if (url.includes('/api/captions/')) {
-        return Promise.resolve(
-          jsonResponse({
-            videoId: VIDEO_ID,
-            title: 'Deutsch lernen',
-            track: {
-              lang: 'de',
-              kind: 'manual',
-              cues: [{ start: 0, end: 4, text: 'Hallo Welt' }],
-            },
-            cached: true,
-          }),
-        )
-      }
-      if (url.includes('/api/words')) {
-        return Promise.resolve(
-          jsonResponse({
-            words: [
-              {
-                id: 'word-1',
-                lemma: 'Hallo',
-                type: 'noun',
-                cefrLevel: 'A1',
-                isImportant: false,
-                knownStatus: 'unknown',
-                notes: null,
-                details: { article: 'das', plural: 'Hallos' },
-                meanings: [
-                  {
-                    isMain: true,
-                    persian: 'سلام',
-                    persianNote: 'درود',
-                    germanExplanation: 'Ein Gruß.',
-                    preposition: null,
-                    prepositionCase: null,
-                    similarWords: [],
-                    examples: [{ de: 'Hallo Welt.' }, { de: 'Hallo, wie geht es dir?' }],
-                  },
-                ],
-                sectionIds: [],
-                createdAt: '2026-10-01T10:00:00.000Z',
-                updatedAt: '2026-10-01T10:00:00.000Z',
-              },
-            ],
-            nextCursor: null,
-          }),
-        )
-      }
-      return defaultFetch(input)
-    })
-    const store = renderPage({ subtitleMode: 'overlay', subtitleTap: 'library_first' })
-    openPlayer()
-    await loadYoutubeVideo()
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Show Persian meaning of Hallo' }))
-    expect(await screen.findByText('سلام')).toBeInTheDocument()
-    // The library note appears as the sentence explanation too.
-    expect(screen.getByText('درود')).toBeInTheDocument()
-    expect(screen.getByText('From your library')).toBeInTheDocument()
-    expect(store.getState().videoQueue).toHaveLength(0)
   })
 
   it('follows the player-reported time instead of its own clock', async () => {

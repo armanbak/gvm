@@ -125,13 +125,13 @@ describe('normalizeSettings', () => {
     expect(normalizeSettings({}).subtitleTap).toBe('queue')
     expect(normalizeSettings({ subtitleTap: 'persian' }).subtitleTap).toBe('persian')
     expect(normalizeSettings({ subtitleTap: 'persian_only' }).subtitleTap).toBe('persian_only')
-    expect(normalizeSettings({ subtitleTap: 'library_first' }).subtitleTap).toBe('library_first')
     expect(normalizeSettings({ subtitleTap: 'queue' }).subtitleTap).toBe('queue')
     expect(normalizeSettings({ subtitleTap: 'tap' as never }).subtitleTap).toBe('queue')
   })
 
-  it('migrates the removed ask tap to queue only', () => {
+  it('migrates removed tap choices to queue only', () => {
     expect(normalizeSettings({ subtitleTap: 'ask' as never }).subtitleTap).toBe('queue')
+    expect(normalizeSettings({ subtitleTap: 'library_first' as never }).subtitleTap).toBe('queue')
   })
 
   it('defaults entry lengths and falls back for unknown values', () => {

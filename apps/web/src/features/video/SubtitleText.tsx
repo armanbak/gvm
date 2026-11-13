@@ -35,7 +35,7 @@ interface SubtitleTextProps {
   sentence: string
   /** Next cue's text: verb and particle often split across the line break. */
   nextCue?: string
-  /** What a tap does: instant Persian (+queue), Persian only, queue only, or library-first. */
+  /** What a tap does: instant Persian (+queue), Persian only, or queue only. */
   tap: SubtitleTap
   onLookup: (selection: string, sentence: string, cue?: string) => void
   onQueue: (
@@ -327,7 +327,7 @@ export function SubtitleText({
 
   /** Hover/focus prefetch: an answer a later tap reuses, so the bubble opens instantly. */
   function prefetchWord(word: string): void {
-    if (tap !== 'persian' && tap !== 'persian_only' && tap !== 'library_first') return
+    if (tap !== 'persian' && tap !== 'persian_only') return
     // In Persian + queue mode a queued word's next tap removes it and shows no
     // bubble, so prefetching that tap would only waste a request.
     if (tap === 'persian') {
@@ -374,12 +374,12 @@ export function SubtitleText({
       onQueue(word, sentence, tappedSeparable(word), text)
       return
     }
-    if (tap === 'persian' || tap === 'persian_only' || tap === 'library_first') {
-      // 'persian' also queues for the full entry; the instant-only choices just
-      // show the bubble. A word that is already queued is removed on tap in
-      // every mode, so the highlight behaves like a toggle. A word removed by
-      // an earlier tap is added again by the next one, even in instant-only
-      // modes where a first tap would not queue anything.
+    if (tap === 'persian' || tap === 'persian_only') {
+      // 'persian' also queues for the full entry; 'persian_only' just shows the
+      // bubble. A word that is already queued is removed on tap in both modes,
+      // so the highlight behaves like a toggle. A word removed by an earlier
+      // tap is added again by the next one, even in instant-only mode where a
+      // first tap would not queue anything.
       if (wasQueued) {
         removedByTapRef.current.add(queueKey)
         onQueue(word, sentence, tappedSeparable(word), text)
@@ -417,7 +417,7 @@ export function SubtitleText({
   }
 
   function wordButton(token: WordToken) {
-    const prefetchable = tap === 'persian' || tap === 'persian_only' || tap === 'library_first'
+    const prefetchable = tap === 'persian' || tap === 'persian_only'
     const surface = token.word.toLocaleLowerCase('de')
     const selection = recombined(token.word).toLocaleLowerCase('de')
     const queued = queuedWords.has(surface) || queuedWords.has(selection)
@@ -427,14 +427,14 @@ export function SubtitleText({
         data-queued={queued ? 'true' : undefined}
         title={queued ? 'In the queue — click to remove' : undefined}
         className={[
-          'rounded px-0.5 font-medium underline underline-offset-4 hover:no-underline',
+          'select-none rounded px-0.5 font-medium underline underline-offset-4',
           queued
             ? tone === 'video'
               ? 'bg-accent/30 decoration-accent decoration-2 hover:bg-accent/45'
               : 'bg-accent/20 decoration-accent decoration-2 hover:bg-accent/30'
             : tone === 'video'
-              ? 'decoration-white/60 decoration-dotted hover:bg-white/20'
-              : 'decoration-dotted decoration-muted hover:bg-surface-2',
+              ? 'decoration-white/60 decoration-dotted hover:decoration-white hover:decoration-solid'
+              : 'decoration-dotted decoration-muted hover:decoration-text hover:decoration-solid',
         ].join(' ')}
         aria-label={
           prefetchable
@@ -576,7 +576,7 @@ function PersianBubble({ bubble, tap, queued, onClose, onRetry, onLookup }: Pers
         maxHeight: 'min(60vh, 24rem)',
         overflowY: 'auto',
       }}
-      className="z-[120] rounded-control border border-border bg-surface p-3 text-left shadow-card"
+      className="z-[120] rounded-control border border-border bg-surface p-3 text-left text-text shadow-card"
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">

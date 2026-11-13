@@ -33,7 +33,6 @@ import {
 } from '@phosphor-icons/react'
 import {
   detectSeparableVerb,
-  normalizeGermanLemma,
   type CaptionCue,
   type LibraryVideo,
   type WatchHistoryItem,
@@ -54,7 +53,6 @@ import {
   useGetCaptionsQuery,
   useGetRelatedVideosQuery,
   useGetYoutubeHomeQuery,
-  useLazyListWordsQuery,
   useListFollowedChannelsQuery,
   useListPlaylistsQuery,
   useSavePlaylistMutation,
@@ -323,7 +321,6 @@ export default function WatchPage() {
   const [searchInput, setSearchInput] = useState(searchQuery)
   const [queueFull, setQueueFull] = useState(false)
   const [generatePersianOnly] = useGeneratePersianOnlyMutation()
-  const [fetchWords] = useLazyListWordsQuery()
   const [playbackRate, setPlaybackRate] = useState(
     () => readPlayerSession().playbackRate ?? playerSpeed,
   )
@@ -976,42 +973,6 @@ export default function WatchPage() {
       const cached = readPersianCache(videoKey, selection, sentence)
       if (cached) return cached
 
-      // Library-first: exact lemma match only. A fuzzy library hit would be a
-      // different word, which is worse than a sentence-aware AI answer.
-      if (subtitleTap === 'library_first') {
-        try {
-          const page = await fetchWords({ q: selection, limit: 20 }).unwrap()
-          const wanted = normalizeGermanLemma(selection)
-          const alternate = wanted.startsWith('sich ') ? wanted.slice(5) : `sich ${wanted}`
-          const hit = page.words.find((entry) => {
-            const lemma = normalizeGermanLemma(entry.lemma)
-            return lemma === wanted || lemma === alternate
-          })
-          const meaning = hit?.meanings.find((entry) => entry.isMain) ?? hit?.meanings[0]
-          if (meaning?.persian) {
-            const result: PersianResult = {
-              persian: meaning.persian,
-              persianNote: meaning.persianNote ?? null,
-              error: null,
-              source: 'library',
-            }
-            writePersianCache(videoKey, selection, sentence, result)
-            dispatch(
-              persianReady({
-                surface: word,
-                persian: meaning.persian,
-                persianNote: meaning.persianNote,
-                sentence,
-                videoKey,
-              }),
-            )
-            return result
-          }
-        } catch {
-          // A library miss (including offline/API errors) falls back to AI.
-        }
-      }
-
       // Queue cache is keyed by the tapped surface form; the AI request carries
       // the recombined infinitive so trennbar verbs translate correctly.
       dispatch(persianLoading({ surface: word, sentence, videoKey }))
@@ -1049,7 +1010,7 @@ export default function WatchPage() {
         return { persian: null, persianNote: null, error: persianErrorMessage(error) }
       }
     },
-    [dispatch, generatePersianOnly, bubbleModel, videoKey, subtitleTap, fetchWords],
+    [dispatch, generatePersianOnly, bubbleModel, videoKey],
   )
 
   // Tell background prefetch to stand down while the reader waits for a tap.

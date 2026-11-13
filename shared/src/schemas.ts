@@ -301,11 +301,12 @@ export const settingsSchema = z.object({
     .default(1),
   subtitleFollow: z.boolean().default(true),
   subtitleBlur: z.boolean().default(true),
-  // Legacy 'ask' taps migrate to 'queue' so old DB rows and clients keep validating.
+  // Removed 'ask' and 'library_first' taps migrate to 'queue' so old DB rows
+  // and clients keep validating.
   subtitleTap: z
     .preprocess(
-      (v) => (v === 'ask' ? 'queue' : v),
-      z.enum(['persian', 'persian_only', 'queue', 'library_first']),
+      (v) => (v === 'ask' || v === 'library_first' ? 'queue' : v),
+      z.enum(['persian', 'persian_only', 'queue']),
     )
     .default('queue'),
   playerSpeed: z.union(PLAYER_SPEEDS.map((speed) => z.literal(speed))).default(1),

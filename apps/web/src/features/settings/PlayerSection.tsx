@@ -62,7 +62,6 @@ const SUBTITLE_LINES_OPTIONS = [
 const SUBTITLE_TAP_OPTIONS: { value: SubtitleTap; label: string }[] = [
   { value: 'persian', label: 'Persian + queue' },
   { value: 'persian_only', label: 'Persian only' },
-  { value: 'library_first', label: 'Library → AI' },
   { value: 'queue', label: 'Queue only' },
 ]
 
