@@ -124,7 +124,16 @@ aiRoutes.post('/', requireUser, async (c) => {
   // long-term persistence.
   const cacheKey = instantPersianCacheKey(input)
   const result = cacheKey
-    ? await cachedAiRequest(cacheKey, run, (value) => value.ok && hasPersianAnswer(value))
+    ? await cachedAiRequest(
+        cacheKey,
+        run,
+        (value) =>
+          value.ok &&
+          // A fallback model answered this tap: keep the answer for the user,
+          // but never serve it later under the model they actually chose.
+          value.model === (input.model ?? PERSIAN_ONLY_MODEL) &&
+          hasPersianAnswer(value),
+      )
     : await run()
   // Lets the client's DevTools show whether the wait was Gemini or our route.
   c.header('Server-Timing', `gemini;dur=${Date.now() - startedAt}`)

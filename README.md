@@ -63,9 +63,11 @@ want something to look at.
 
 ### Gemini key (optional)
 
-Copy `.dev.vars.example` to `.dev.vars` and put one or more comma-separated
-keys in `GEMINI_API_KEYS`, then restart `npm run dev`. Without a key the app
-still works; only the AI buttons reply with
+Copy `.dev.vars.example` to `.dev.vars` and put one or more keys in
+`GEMINI_API_KEYS`, separated by commas, semicolons or whitespace, then restart
+`npm run dev`. Instant Persian lookups rotate across the keys, and a key that
+hits a quota or auth error rests briefly instead of being retried on every tap.
+Without a key the app still works; only the AI buttons reply with
 `No Gemini API keys are configured on the server.`
 
 For a deployed Worker:

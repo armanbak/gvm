@@ -252,10 +252,20 @@ INVALID_ARGUMENT` once arrays nest three deep (words → meanings →
   `Word[]`, so the browser still sees `needsReview`/`reviewNote` and can show
   the model's own caveat before anything is written.
 - **Keys never leave the worker**: `runGemini` starts from a slot in the
-  comma-separated `GEMINI_API_KEYS` secret, walks the remaining keys on quota
-  for batched and interactive work, hedges a slow interactive lookup, and
-  aborts a hung call after 45 s so it cannot pin the isolate. The key never
-  leaves the worker — not in a log, not in an error, not in the response.
+  comma/semicolon/whitespace-separated `GEMINI_API_KEYS` secret (duplicates are
+  ignored), walks the remaining keys on quota for batched and interactive work,
+  hedges a slow interactive lookup, and aborts a hung call after 45 s so it
+  cannot pin the isolate. The key never leaves the worker — not in a log, not in
+  an error, not in the response.
+- **Quota health is remembered per key and model.** A quota failure rests that
+  pair for a minute or Google's `retryDelay`, while an auth rejection rests it
+  for ten minutes. Later requests start on a healthy key and skip cooling keys
+  while any remain; if every key is cooling the whole ring is tried anyway,
+  because a cooldown is a hint rather than a guarantee. The memory is
+  isolate-local, like the answer cache and the rate limiter.
+- **Background prefetch may fail over, but only to one more key.** Prefetch has
+  its own rate-limit bucket and a two-key attempt cap, so warming upcoming
+  subtitles cannot exhaust the key ring before the reader's next tap.
 - **Instant bubbles rotate keys per request**: the `persian_only` task carries
   an incrementing `keyOffset`, and the worker uses it as the interactive start
   slot before hedging. Consecutive subtitle taps therefore land on different
@@ -266,7 +276,10 @@ INVALID_ARGUMENT` once arrays nest three deep (words → meanings →
   another offered Gemini model. The client sends the chosen `bubbleModel` with
   the tap and the prefetch batch; the worker validates it like every other task
   and keeps the answer cache keyed by model so a lite answer is never served
-  under a stronger choice.
+  under a stronger choice. When the chosen model exhausts its keys on quota or
+  fails upstream, one retry on the stable model can still answer the tap; the
+  successful result names the model that actually answered, so the route never
+  caches that fallback under the requested model.
 - **Errors are mapped once**, in `shared/mapGeminiError`, and reused by both
   sides: upstream status when Gemini gave one, else 502, with 429 reserved for
   quota and our own throttle. The messages are the spec's, byte for byte.

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   CLASSIC_SYSTEM_PROMPT,
   REVIEW_SYSTEM_PROMPT,
@@ -7,7 +7,14 @@ import {
   taskBlock,
   type AiWord,
 } from '@wortschatz/shared'
-import { pickKey, pickKeyForSlot, runGemini, splitKeys, type GeminiOptions } from './gemini'
+import {
+  clearKeyHealth,
+  pickKey,
+  pickKeyForSlot,
+  runGemini,
+  splitKeys,
+  type GeminiOptions,
+} from './gemini'
 
 const NOUN_ANSWER = {
   words: [
@@ -70,9 +77,19 @@ describe('pickKeyForSlot', () => {
     expect(pickKeyForSlot(undefined, 0)).toBeNull()
     expect(splitKeys(' , ')).toEqual([])
   })
+
+  it('accepts commas, semicolons, whitespace and duplicates', () => {
+    expect(splitKeys(' k0, k1;k2\nk3 ')).toEqual(['k0', 'k1', 'k2', 'k3'])
+    expect(splitKeys('"k0", \'k1\', k0')).toEqual(['k0', 'k1'])
+    expect(splitKeys(';; , \n')).toEqual([])
+  })
 })
 
 describe('runGemini', () => {
+  beforeEach(() => {
+    clearKeyHealth()
+  })
+
   it('reports a missing key before touching the network', async () => {
     const fetchImpl = responder(() => new Response('{}'))
     const result = await runGemini(options({ keys: undefined, fetchImpl }))
@@ -423,6 +440,9 @@ describe('runGemini', () => {
     const exhausted = await runGemini(options({ keys: 'k0,k1', keyIndex: 0, fetchImpl: quota }))
     expect(exhausted.ok).toBe(false)
     expect(exhausted.ok === false && exhausted.error.kind).toBe('quota')
+    expect(exhausted.ok === false && exhausted.error.message).toContain(
+      'All 2 configured Gemini keys hit their limit',
+    )
     expect(quota).toHaveBeenCalledTimes(2)
     expect(exhausted.ok === false && exhausted.slot).toMatchObject({ count: 2, tried: [0, 1] })
 
@@ -430,6 +450,173 @@ describe('runGemini', () => {
     const bad = await runGemini(options({ keys: 'k0,k1', keyIndex: 0, fetchImpl: malformed }))
     expect(bad.ok === false && bad.error.kind).toBe('malformed')
     expect(malformed).toHaveBeenCalledTimes(1)
+  })
+
+  it('explains that a single configured key cannot fail over', async () => {
+    const quota = responder(() => new Response('quota exceeded', { status: 429 }))
+    const result = await runGemini(options({ keys: 'k0', fetchImpl: quota }))
+    expect(result.ok).toBe(false)
+    expect(result.ok === false && result.error.message).toContain('Only one Gemini key is configured')
+  })
+
+  it('rests a quota-limited key, skips it next time, and restores it after the cooldown', async () => {
+    vi.useFakeTimers()
+    try {
+      const success = new Response(
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text: JSON.stringify(NOUN_ANSWER) }] } }],
+        }),
+      )
+      const seen: string[] = []
+      const fetchImpl = responder((_, init) => {
+        const key = new Headers(init.headers).get('x-goog-api-key') ?? ''
+        seen.push(key)
+        if (key === 'k0') return new Response('quota exceeded', { status: 429 })
+        return success.clone()
+      })
+      const call = () => runGemini(options({ keys: 'k0,k1', keyIndex: 0, fetchImpl }))
+
+      expect((await call()).ok).toBe(true)
+      expect(seen).toEqual(['k0', 'k1'])
+
+      seen.length = 0
+      expect((await call()).ok).toBe(true)
+      // k0 is cooling: the next batch starts directly on k1.
+      expect(seen).toEqual(['k1'])
+
+      await vi.advanceTimersByTimeAsync(61_000)
+      seen.length = 0
+      expect((await call()).ok).toBe(true)
+      expect(seen).toEqual(['k0', 'k1'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not start an instant bubble on a cooling key', async () => {
+    const success = new Response(
+      JSON.stringify({
+        candidates: [
+          {
+            content: {
+              parts: [{ text: JSON.stringify({ persian: 'شروع کردن', persianNote: null }) }],
+            },
+          },
+        ],
+      }),
+    )
+    const seen: string[] = []
+    const fetchImpl = responder((_, init) => {
+      const key = new Headers(init.headers).get('x-goog-api-key') ?? ''
+      seen.push(key)
+      if (key === 'k0') return new Response('quota exceeded', { status: 429 })
+      return success.clone()
+    })
+    const call = () =>
+      runGemini(
+        options({
+          keys: 'k0,k1',
+          task: 'persian_only',
+          keyOffset: 0,
+          params: { selection: 'anfangen', context: 'Ich fange morgen an' },
+          fetchImpl,
+        }),
+      )
+
+    expect((await call()).ok).toBe(true)
+    expect(seen).toEqual(['k0', 'k1'])
+
+    seen.length = 0
+    expect((await call()).ok).toBe(true)
+    // k0 answered quota on the lite model, so the next tap starts on k1.
+    expect(seen).toEqual(['k1'])
+  })
+
+  it('keeps quota cooldowns per model so another model can still use the key', async () => {
+    const success = new Response(
+      JSON.stringify({
+        candidates: [{ content: { parts: [{ text: JSON.stringify(NOUN_ANSWER) }] } }],
+      }),
+    )
+    const seen: string[] = []
+    const fetchImpl = responder((url, init) => {
+      const key = new Headers(init.headers).get('x-goog-api-key') ?? ''
+      seen.push(key)
+      if (String(url).includes('/models/gemini-3.5-flash-lite:') && key === 'k0') {
+        return new Response('quota exceeded', { status: 429 })
+      }
+      return success.clone()
+    })
+
+    const lite = await runGemini(
+      options({ keys: 'k0,k1', model: 'gemini-3.5-flash-lite', keyIndex: 0, fetchImpl }),
+    )
+    expect(lite.ok).toBe(true)
+    expect(seen).toEqual(['k0', 'k1'])
+
+    seen.length = 0
+    const stronger = await runGemini(
+      options({ keys: 'k0,k1', model: 'gemini-3.8-flash', keyIndex: 0, fetchImpl }),
+    )
+    expect(stronger.ok).toBe(true)
+    expect(stronger.ok && stronger.model).toBe('gemini-3.8-flash')
+    expect(seen).toEqual(['k0'])
+  })
+
+  it('caps prefetch failover at two keys', async () => {
+    const seen: string[] = []
+    const quota = responder((url, init) => {
+      if (String(url).includes('/models/gemini-3.5-flash-lite:')) {
+        seen.push(new Headers(init.headers).get('x-goog-api-key') ?? '')
+      }
+      return new Response('quota exceeded', { status: 429 })
+    })
+    const result = await runGemini(
+      options({
+        keys: 'k0,k1,k2',
+        task: 'persian_batch',
+        keyIndex: 0,
+        params: { words: ['anfangen'], contexts: ['Ich fange morgen an'] },
+        fetchImpl: quota,
+      }),
+    )
+    expect(result.ok).toBe(false)
+    expect(seen).toEqual(['k0', 'k1'])
+    expect(result.ok === false && result.slot).toMatchObject({ count: 3, tried: [0, 1] })
+  })
+
+  it('retries an exhausted instant lookup on the stable fallback model', async () => {
+    const success = new Response(
+      JSON.stringify({
+        candidates: [
+          {
+            content: {
+              parts: [{ text: JSON.stringify({ persian: 'شروع کردن', persianNote: null }) }],
+            },
+          },
+        ],
+      }),
+    )
+    const seen: string[] = []
+    const fetchImpl = responder((url) => {
+      seen.push(String(url))
+      if (String(url).includes('/models/gemini-3.5-flash-lite:')) {
+        return new Response('quota exceeded', { status: 429 })
+      }
+      return success.clone()
+    })
+    const result = await runGemini(
+      options({
+        keys: 'k0',
+        task: 'persian_only',
+        params: { selection: 'anfangen', context: 'Ich fange morgen an' },
+        fetchImpl,
+      }),
+    )
+    expect(result.ok).toBe(true)
+    expect(result.ok && result.model).toBe('gemini-3.5-flash')
+    expect(seen).toHaveLength(2)
+    expect(seen[1]).toContain('/models/gemini-3.5-flash:')
   })
 
   it('fails the Persian bubble over to the next keys on quota', async () => {

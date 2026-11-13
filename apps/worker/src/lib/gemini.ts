@@ -72,8 +72,8 @@ const TRANSLATION_TIMEOUT_MS = 30_000
 const READING_TIMEOUT_MS = 25_000
 /**
  * If the user's model is overloaded or too slow, one retry on this stable model
- * beats leaving the page with "nothing came back". It is never used for the
- * instant Persian bubble, which already has a fast lite default.
+ * beats leaving the page with "nothing came back". The instant Persian bubble
+ * uses it only after its own key ring is exhausted.
  */
 const FALLBACK_MODEL_ID = 'gemini-3.5-flash'
 /** Instant Persian bubble: tiny JSON answer, so fail fast and let the UI retry. */
@@ -94,6 +94,18 @@ const INTERACTIVE_HEDGE_MS = 350
  * starting every tap on a key that is temporarily rate-limited or unhealthy.
  */
 let lastGoodInteractiveSlot: number | null = null
+/** A quota-limited key/model pair rests for a minute or Google's retry delay. */
+const KEY_QUOTA_COOLDOWN_MS = 60_000
+/** A rejected key stays out of rotation until it is fixed or replaced. */
+const KEY_AUTH_COOLDOWN_MS = 10 * 60_000
+/** Prefetch may fail over, but never across the whole key ring in one batch. */
+const PREFETCH_MAX_ATTEMPTS = 2
+/**
+ * Isolate-local health memory. Keyed by model + key because a key can be
+ * exhausted on the lite model while still serving a larger one. Values are
+ * epoch milliseconds; a missing or expired entry means the key is usable.
+ */
+const keyHealth = new Map<string, number>()
 /**
  * The bubble is latency-critical: the lite model answers a one-line JSON
  * payload noticeably faster than a full-entry model, and the prompt still
@@ -105,20 +117,20 @@ export const PERSIAN_ONLY_MODEL = 'gemini-3.5-flash-lite'
 const MAX_RESPONSE_WORDS = 20
 
 export type GeminiResult =
-  | { ok: true; data: AiResponse; invalid: AiInvalidWord[]; slot: AiSlot }
-  | { ok: true; data: AiReviewResponse; invalid: AiReviewInvalid[]; slot: AiSlot }
-  | { ok: true; data: AiGrammarResponse; invalid: AiGrammarInvalid[]; slot: AiSlot }
-  | { ok: true; data: TranslationResponse; invalid: []; slot: AiSlot }
-  | { ok: true; data: AiExamGuide; invalid: AiExamInvalid[]; slot: AiSlot }
-  | { ok: true; data: AiExamPack; invalid: AiExamInvalid[]; slot: AiSlot }
-  | { ok: true; data: PersianOnlyResponse; invalid: []; slot: AiSlot }
-  | { ok: true; data: PersianBatchResponse; invalid: []; slot: AiSlot }
-  | { ok: true; data: AiCompareResponse; invalid: []; slot: AiSlot }
-  | { ok: true; data: AiExtractResponse; invalid: []; slot: AiSlot }
-  | { ok: true; data: AiReadingResponse; invalid: []; slot: AiSlot }
-  | { ok: true; data: AiWritingPrompt; invalid: []; slot: AiSlot }
-  | { ok: true; data: AiSpeakingPrompt; invalid: []; slot: AiSlot }
-  | { ok: true; data: AiSpeechResponse; invalid: AiSpeechInvalid[]; slot: AiSlot }
+  | { ok: true; data: AiResponse; invalid: AiInvalidWord[]; slot: AiSlot; model: string }
+  | { ok: true; data: AiReviewResponse; invalid: AiReviewInvalid[]; slot: AiSlot; model: string }
+  | { ok: true; data: AiGrammarResponse; invalid: AiGrammarInvalid[]; slot: AiSlot; model: string }
+  | { ok: true; data: TranslationResponse; invalid: []; slot: AiSlot; model: string }
+  | { ok: true; data: AiExamGuide; invalid: AiExamInvalid[]; slot: AiSlot; model: string }
+  | { ok: true; data: AiExamPack; invalid: AiExamInvalid[]; slot: AiSlot; model: string }
+  | { ok: true; data: PersianOnlyResponse; invalid: []; slot: AiSlot; model: string }
+  | { ok: true; data: PersianBatchResponse; invalid: []; slot: AiSlot; model: string }
+  | { ok: true; data: AiCompareResponse; invalid: []; slot: AiSlot; model: string }
+  | { ok: true; data: AiExtractResponse; invalid: []; slot: AiSlot; model: string }
+  | { ok: true; data: AiReadingResponse; invalid: []; slot: AiSlot; model: string }
+  | { ok: true; data: AiWritingPrompt; invalid: []; slot: AiSlot; model: string }
+  | { ok: true; data: AiSpeakingPrompt; invalid: []; slot: AiSlot; model: string }
+  | { ok: true; data: AiSpeechResponse; invalid: AiSpeechInvalid[]; slot: AiSlot; model: string }
   | { ok: false; error: AiErrorInfo; slot?: AiSlot }
 
 export interface GeminiOptions {
@@ -139,12 +151,52 @@ export interface GeminiOptions {
   fetchImpl?: typeof fetch
 }
 
-/** Comma-separated secret → trimmed key list. Never logged or echoed. */
+/** Comma/semicolon/whitespace-separated secret → trimmed, unique key list. */
 export function splitKeys(secret: string | undefined): string[] {
-  return (secret ?? '')
-    .split(',')
-    .map((key) => key.trim())
+  const keys = (secret ?? '')
+    .split(/[\s,;]+/)
+    .map((key) => key.trim().replace(/^['"]+|['"]+$/g, '').trim())
     .filter(Boolean)
+  return [...new Set(keys)]
+}
+
+/** True while a key/model pair is cooling down after quota or auth rejection. */
+function keyIsCooling(model: string, key: string, now = Date.now()): boolean {
+  const id = `${model}\u0000${key}`
+  const until = keyHealth.get(id)
+  if (until === undefined) return false
+  if (until > now) return true
+  keyHealth.delete(id)
+  return false
+}
+
+/** Remembers only key-specific failures; model-wide errors would block every key. */
+function noteKeyFailure(model: string, key: string, error: AiErrorInfo): void {
+  let cooldown = 0
+  if (error.kind === 'quota') {
+    cooldown = Math.max(KEY_QUOTA_COOLDOWN_MS, (error.retryAfterSeconds ?? 0) * 1_000)
+  } else if (isKeyAuthError(error)) {
+    cooldown = KEY_AUTH_COOLDOWN_MS
+  }
+  if (cooldown > 0) keyHealth.set(`${model}\u0000${key}`, Date.now() + cooldown)
+}
+
+function noteKeySuccess(model: string, key: string): void {
+  keyHealth.delete(`${model}\u0000${key}`)
+}
+
+/** Test hook: forget every cooldown and the preferred interactive slot. */
+export function clearKeyHealth(): void {
+  keyHealth.clear()
+  lastGoodInteractiveSlot = null
+}
+
+/** A key rejection that another key can recover from; not an input problem. */
+function isKeyAuthError(error: AiErrorInfo): boolean {
+  return (
+    error.kind === 'client' &&
+    (error.geminiStatus === 'PERMISSION_DENIED' || error.geminiStatus === 'UNAUTHENTICATED')
+  )
 }
 
 /** Deterministic slot for bulk batches: `slot % keys.length`, cycling when outnumbered. */
@@ -169,10 +221,7 @@ export function pickKey(secret: string | undefined): string | null {
  */
 function isFailoverError(error: AiErrorInfo): boolean {
   if (error.kind === 'quota') return true
-  return (
-    error.kind === 'client' &&
-    (error.geminiStatus === 'PERMISSION_DENIED' || error.geminiStatus === 'UNAUTHENTICATED')
-  )
+  return isKeyAuthError(error)
 }
 
 /** Sends one task to Gemini and returns either a validated answer or a message. */
@@ -206,10 +255,68 @@ function shouldFallBackToStableModel(
   requestedModel: string,
   error: AiErrorInfo,
 ): boolean {
-  if (options.task === 'persian_only' || options.task === 'persian_batch') return false
   if (requestedModel === FALLBACK_MODEL_ID) return false
   if (!isModelId(FALLBACK_MODEL_ID)) return false
+  // The instant bubble already failed over across every key. Quota is often
+  // tracked per model, so one retry on the stable model can still answer the
+  // tap instead of leaving the word empty.
+  if (options.task === 'persian_only' || options.task === 'persian_batch') {
+    return (
+      error.kind === 'quota' ||
+      error.kind === 'server' ||
+      error.kind === 'timeout' ||
+      error.kind === 'network'
+    )
+  }
   return error.kind === 'server' || error.kind === 'timeout' || error.kind === 'network'
+}
+
+/** Rotation order from `startSlot`: healthy keys first, cooling keys only as a last resort. */
+function orderedSlots(keys: string[], model: string, startSlot: number): number[] {
+  const count = keys.length
+  const rotation: number[] = []
+  for (let index = 0; index < count; index += 1) {
+    rotation.push((startSlot + index) % count)
+  }
+  const healthy = rotation.filter((slot) => !keyIsCooling(model, keys[slot]!))
+  // If every key is cooling, trying the ring is still better than refusing to
+  // call Gemini: a cooldown is a hint, not a guarantee.
+  return healthy.length > 0 ? healthy : rotation
+}
+
+/** Random start that prefers a key which is not known to be rate-limited. */
+function randomStartSlot(keys: string[], model: string): number {
+  const healthy: number[] = []
+  for (let index = 0; index < keys.length; index += 1) {
+    if (!keyIsCooling(model, keys[index]!)) healthy.push(index)
+  }
+  const pool = healthy.length > 0 ? healthy : keys.map((_, index) => index)
+  return pool[Math.floor(Math.random() * pool.length)]!
+}
+
+/**
+ * A quota message is more actionable when it says whether another key exists.
+ * Only claim "all keys" when the request actually tried every configured one.
+ */
+function exhaustedQuotaError(
+  error: AiErrorInfo,
+  keyCount: number,
+  triedCount: number,
+): AiErrorInfo {
+  if (error.kind !== 'quota') return error
+  if (keyCount === 1) {
+    return {
+      ...error,
+      message: `${error.message} Only one Gemini key is configured on the server, so there is no other key to switch to.`,
+    }
+  }
+  if (triedCount >= keyCount) {
+    return {
+      ...error,
+      message: `${error.message} All ${keyCount} configured Gemini keys hit their limit; add another key or wait for the quota to reset.`,
+    }
+  }
+  return error
 }
 
 /** Runs one task against one model; the fallback wrapper above owns retries. */
@@ -230,8 +337,6 @@ async function runGeminiOnModel(options: GeminiOptions): Promise<GeminiResult> {
   // fail over across all keys too: a quota/auth failure tries the next unused
   // key in order with every attempt disclosed. Everything else keeps the
   // random single-attempt pick.
-  // On quota/key-auth failure the next unused keys are tried in order and
-  // every attempt is disclosed — an explicit, visible failover, never silent.
   const batched =
     typeof options.keyIndex === 'number' &&
     Number.isInteger(options.keyIndex) &&
@@ -261,32 +366,39 @@ async function runGeminiOnModel(options: GeminiOptions): Promise<GeminiResult> {
       : null
   const startSlot = batched
     ? ((((options.keyIndex as number) + offset) % keys.length) + keys.length) % keys.length
-    : (explicitStartSlot ?? preferredSlot ?? Math.floor(Math.random() * keys.length))
-  // Batched quota/auth failures walk the remaining keys, and so do the
-  // interactive single-word tasks; unbatched bulk calls keep the historic
-  // single-attempt behaviour.
-  const attempts = failover ? keys.length : 1
+    : (explicitStartSlot ?? preferredSlot ?? randomStartSlot(keys, model))
+  // A cooling key is skipped while any healthy key remains. Prefetch may fail
+  // over too, but only to one more key so background warming cannot consume
+  // every key before the reader's next tap.
+  const slots = orderedSlots(keys, model, startSlot)
+  const attempts = prefetchBatch
+    ? Math.min(slots.length, PREFETCH_MAX_ATTEMPTS)
+    : failover
+      ? slots.length
+      : 1
 
   // The instant bubble is latency-critical: race the next key when the first
   // one is slow instead of waiting for a timeout. Batched bulk jobs stay
   // sequential so one run never fans out across all keys at once.
-  if (!batched && interactiveFailover && keys.length > 1) {
-    return runInteractiveHedged(keys, options, model, startSlot)
+  if (!batched && interactiveFailover && slots.length > 1) {
+    return runInteractiveHedged(keys, slots, options, model)
   }
 
   const tried: number[] = []
   let lastError: AiErrorInfo | null = null
   for (let attempt = 0; attempt < attempts; attempt += 1) {
-    const slot = (startSlot + attempt) % keys.length
+    const slot = slots[attempt]!
     tried.push(slot)
     const key = keys[slot]
     if (!key) break
     const result = await attemptGemini(key, options, model)
     const info: AiSlot = { index: slot, count: keys.length, tried: [...tried] }
     if (result.ok) {
+      noteKeySuccess(model, key)
       if (interactiveFailover) lastGoodInteractiveSlot = slot
-      return { ...result, slot: info }
+      return { ...result, slot: info, model }
     }
+    noteKeyFailure(model, key, result.error)
     lastError = result.error
     if (
       interactiveFailover &&
@@ -299,12 +411,20 @@ async function runGeminiOnModel(options: GeminiOptions): Promise<GeminiResult> {
       ? isRetryableInteractiveError(result.error)
       : isFailoverError(result.error)
     if (!failover || !retryable) {
-      return { ok: false, error: result.error, slot: info }
+      return {
+        ok: false,
+        error: exhaustedQuotaError(result.error, keys.length, tried.length),
+        slot: info,
+      }
     }
   }
   return {
     ok: false,
-    error: lastError ?? mapGeminiError({ noKeys: true }),
+    error: exhaustedQuotaError(
+      lastError ?? mapGeminiError({ noKeys: true }),
+      keys.length,
+      tried.length,
+    ),
     ...(tried.length > 0
       ? { slot: { index: tried[tried.length - 1]!, count: keys.length, tried } }
       : {}),
@@ -319,9 +439,9 @@ async function runGeminiOnModel(options: GeminiOptions): Promise<GeminiResult> {
  */
 async function runInteractiveHedged(
   keys: string[],
+  slots: number[],
   options: GeminiOptions,
   model: string,
-  startSlot: number,
 ): Promise<GeminiResult> {
   const count = keys.length
   const tried: number[] = []
@@ -349,11 +469,15 @@ async function runInteractiveHedged(
 
     function failure(error: AiErrorInfo): GeminiResult {
       const index = lastSlot ?? tried[tried.length - 1]!
-      return { ok: false, error, slot: { index, count, tried: [...tried] } }
+      return {
+        ok: false,
+        error: exhaustedQuotaError(error, count, tried.length),
+        slot: { index, count, tried: [...tried] },
+      }
     }
 
     function scheduleHedge(): void {
-      if (settled || hedgeTimer || launched >= count) return
+      if (settled || hedgeTimer || launched >= slots.length) return
       hedgeTimer = setTimeout(() => {
         hedgeTimer = null
         launch()
@@ -361,8 +485,8 @@ async function runInteractiveHedged(
     }
 
     function launch(): void {
-      if (settled || launched >= count) return
-      const slot = (startSlot + launched) % count
+      if (settled || launched >= slots.length) return
+      const slot = slots[launched]!
       launched += 1
       tried.push(slot)
       const controller = new AbortController()
@@ -373,16 +497,18 @@ async function runInteractiveHedged(
         inFlight -= 1
         if (settled || (!result.ok && result.aborted === true)) return
         if (result.ok) {
+          noteKeySuccess(model, keys[slot]!)
           lastGoodInteractiveSlot = slot
-          finish({ ...result, slot: { index: slot, count, tried: [...tried] } })
+          finish({ ...result, slot: { index: slot, count, tried: [...tried] }, model })
           return
         }
+        noteKeyFailure(model, keys[slot]!, result.error)
         lastError = result.error
         lastSlot = slot
         if (isRetryableInteractiveError(result.error) && lastGoodInteractiveSlot === slot) {
           lastGoodInteractiveSlot = null
         }
-        if (isRetryableInteractiveError(result.error) && launched < count) {
+        if (isRetryableInteractiveError(result.error) && launched < slots.length) {
           launch()
           return
         }
@@ -410,10 +536,7 @@ function isRetryableInteractiveError(error: AiErrorInfo): boolean {
   ) {
     return true
   }
-  return (
-    error.kind === 'client' &&
-    (error.geminiStatus === 'PERMISSION_DENIED' || error.geminiStatus === 'UNAUTHENTICATED')
-  )
+  return isKeyAuthError(error)
 }
 
 /** One key, one attempt: a hung call must free the isolate, not stall it. */
