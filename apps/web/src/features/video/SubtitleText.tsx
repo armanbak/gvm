@@ -60,6 +60,12 @@ interface SubtitleTextProps {
   onBubbleKeyChange: (key: string | null) => void
   /** Current video's bucket; keeps queues/caches isolated per video. */
   videoKey?: string | null
+  /**
+   * Where the cue is rendered. Video subtitles sit on a dark overlay, so their
+   * hover and selection colours must not follow the (possibly light) theme
+   * surfaces.
+   */
+  tone?: 'page' | 'video'
 }
 
 interface Anchor {
@@ -111,6 +117,7 @@ export function SubtitleText({
   openBubbleKey,
   onBubbleKeyChange,
   videoKey,
+  tone = 'page',
 }: SubtitleTextProps) {
   const [bubble, setBubble] = useState<Bubble | null>(null)
   // Unique per rendered cue: the parent matches it against the single open
@@ -422,8 +429,12 @@ export function SubtitleText({
         className={[
           'rounded px-0.5 font-medium underline underline-offset-4 hover:no-underline',
           queued
-            ? 'bg-accent/20 decoration-accent decoration-2 hover:bg-accent/30'
-            : 'decoration-dotted decoration-muted hover:bg-surface-2',
+            ? tone === 'video'
+              ? 'bg-accent/30 decoration-accent decoration-2 hover:bg-accent/45'
+              : 'bg-accent/20 decoration-accent decoration-2 hover:bg-accent/30'
+            : tone === 'video'
+              ? 'decoration-white/60 decoration-dotted hover:bg-white/20'
+              : 'decoration-dotted decoration-muted hover:bg-surface-2',
         ].join(' ')}
         aria-label={
           prefetchable
@@ -454,7 +465,7 @@ export function SubtitleText({
   }
 
   return (
-    <span className="min-w-0">
+    <span className="min-w-0" data-subtitle-tone={tone}>
       {tokenize(text).map((token) => {
         if (!token.word) return <span key={token.key}>{token.trailing || ' '}</span>
         return (

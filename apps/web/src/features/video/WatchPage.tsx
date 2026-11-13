@@ -1569,7 +1569,7 @@ export default function WatchPage() {
                         youtube
                       />
                       {!active && subtitleMode === 'lines' && cues && (
-                        <div className="max-h-[46vh] overflow-y-auto border-t border-white/10 bg-surface p-3 text-text sm:p-4">
+                        <div className="max-h-[46vh] overflow-y-auto border-t border-border bg-surface p-3 text-text sm:p-4">
                           <SubtitleView
                             cues={cues}
                             time={time}
@@ -2018,7 +2018,7 @@ export default function WatchPage() {
                         youtube={false}
                       />
                       {!active && (subtitleMode === 'lines' || !source.videoUrl) && cues && (
-                        <div className="max-h-[46vh] overflow-y-auto border-t border-white/10 bg-surface p-3 text-text sm:p-4">
+                        <div className="max-h-[46vh] overflow-y-auto border-t border-border bg-surface p-3 text-text sm:p-4">
                           <SubtitleView
                             cues={cues}
                             time={time}

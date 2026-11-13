@@ -81,6 +81,7 @@ describe('settings shape', () => {
       'showQuickTheme',
       'showRelatedVideos',
       'showStarterSuggestions',
+      'subtitleBlur',
       'subtitleFollow',
       'subtitleLines',
       'subtitleMode',

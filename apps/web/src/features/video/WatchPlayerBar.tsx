@@ -23,6 +23,7 @@ import { topLayerTarget } from '../../lib/topLayer'
 import {
   setBubbleModel,
   setShowPersian,
+  setSubtitleBlur,
   setSubtitleFollow,
   setSubtitleLines,
   setSubtitleMode,
@@ -86,16 +87,16 @@ function qualityLabel(value: string): string {
 }
 
 const ACTION_BUTTON =
-  'inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 rounded-full border border-white/10 bg-white/[0.055] text-xs font-semibold text-white/70 transition-colors hover:border-white/20 hover:bg-white/[0.09] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#aeb8ff]/40 disabled:pointer-events-none disabled:opacity-40 sm:w-auto sm:px-3'
+  'inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 rounded-full border border-border bg-surface-2 text-xs font-semibold text-muted transition-colors hover:border-border-strong hover:bg-surface-raised hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:pointer-events-none disabled:opacity-40 sm:w-auto sm:px-3'
 
 const ACTIVE_ACTION_BUTTON =
-  'inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 rounded-full border border-[#aeb8ff]/40 bg-[#aeb8ff]/15 text-xs font-semibold text-[#e4e8ff] transition-colors hover:border-[#aeb8ff]/60 hover:bg-[#aeb8ff]/25 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#aeb8ff]/50 sm:w-auto sm:px-3'
+  'inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 rounded-full border border-accent/45 bg-accent-soft text-xs font-semibold text-accent-strong transition-colors hover:border-accent/70 hover:bg-accent/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 sm:w-auto sm:px-3'
 
 const ACCENT_ACTION_BUTTON =
-  'inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-[#aeb8ff] text-xs font-bold text-[#0b0e14] shadow-[0_10px_24px_-12px_rgba(174,184,255,0.85)] transition-colors hover:bg-[#c6ccff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 disabled:pointer-events-none disabled:opacity-40 sm:w-auto sm:px-3'
+  'inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-accent text-xs font-bold text-on-accent shadow-[0_10px_24px_-12px_var(--accent-glow)] transition-colors hover:bg-accent-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:pointer-events-none disabled:opacity-40 sm:w-auto sm:px-3'
 
 const FLOATING_BUTTON =
-  'inline-flex h-8 items-center justify-center gap-1.5 rounded-full px-3 text-[11px] font-semibold text-white/80 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30'
+  'inline-flex h-8 items-center justify-center gap-1.5 rounded-full px-3 text-[11px] font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30'
 
 interface WatchPlayerBarProps {
   /** Current video bucket for the queue controls. */
@@ -264,7 +265,7 @@ export function WatchPlayerBar({
     <>
       {barHidden && active ? (
         <div
-          className="fixed right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[130] flex items-center gap-1 rounded-full border border-white/10 bg-black/60 p-1 shadow-xl backdrop-blur-md"
+          className="fixed right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[130] flex items-center gap-1 rounded-full border border-border bg-surface/90 p-1 text-text shadow-xl backdrop-blur-md"
           role="group"
           aria-label="Fullscreen controls"
         >
@@ -279,7 +280,7 @@ export function WatchPlayerBar({
           </button>
           <button
             type="button"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#0b0e14] transition-colors hover:bg-[#eef1ff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-accent text-on-accent transition-colors hover:bg-accent-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
             aria-label="Exit fullscreen"
             onClick={onToggleFullscreen}
           >
@@ -289,7 +290,7 @@ export function WatchPlayerBar({
       ) : (
         <div
           className={[
-            'watch-player-bar relative overflow-hidden border-t border-white/10 bg-[linear-gradient(180deg,#11151e_0%,#090c11_100%)] text-white',
+            'watch-player-bar relative overflow-hidden border-t border-border text-text',
             active
               ? 'shrink-0 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5 sm:px-4'
               : 'px-3 py-3 sm:px-4 sm:py-3.5',
@@ -299,7 +300,7 @@ export function WatchPlayerBar({
             <div className="relative flex flex-wrap items-center gap-2 sm:flex-nowrap sm:gap-2.5">
               <button
                 type="button"
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-[#0b0e14] shadow-[0_10px_26px_-12px_rgba(255,255,255,0.7)] transition-[transform,background-color] hover:bg-[#eef1ff] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#aeb8ff]/60"
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent shadow-[0_10px_26px_-12px_var(--accent-glow)] transition-[transform,background-color] hover:bg-accent-strong active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                 aria-label={playing ? 'Pause video' : 'Play video'}
                 onClick={() => onTogglePlayback?.()}
               >
@@ -307,7 +308,7 @@ export function WatchPlayerBar({
               </button>
               <button
                 type="button"
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white/70 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#aeb8ff]/50 disabled:pointer-events-none disabled:opacity-35"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface-2 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:pointer-events-none disabled:opacity-35"
                 aria-label={`Rewind ${seekSeconds} seconds`}
                 title={`Rewind ${seekSeconds}s`}
                 disabled={shownTime <= 0}
@@ -317,7 +318,7 @@ export function WatchPlayerBar({
               </button>
               <button
                 type="button"
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white/70 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#aeb8ff]/50 disabled:pointer-events-none disabled:opacity-35"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface-2 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:pointer-events-none disabled:opacity-35"
                 aria-label={`Forward ${seekSeconds} seconds`}
                 title={`Forward ${seekSeconds}s`}
                 disabled={durationSeconds > 0 && shownTime >= durationSeconds}
@@ -334,7 +335,7 @@ export function WatchPlayerBar({
               {/* On portrait phones the seek rail gets its own full-width row
                   instead of squeezing the time labels into the buttons. */}
               <div className="order-last flex w-full min-w-0 items-center gap-2 sm:order-none sm:w-auto sm:flex-1">
-                <span className="w-9 shrink-0 text-right text-[11px] font-semibold leading-none tabular-nums text-white/80">
+                <span className="w-9 shrink-0 text-right text-[11px] font-semibold leading-none tabular-nums text-text/80">
                   {formatSeconds(shownTime)}
                 </span>
                 <input
@@ -350,7 +351,7 @@ export function WatchPlayerBar({
                   className="player-seek min-w-0 flex-1"
                   style={{ '--seek-progress': `${progress}%` } as CSSProperties}
                 />
-                <span className="w-9 shrink-0 text-[11px] font-medium leading-none tabular-nums text-white/40">
+                <span className="w-9 shrink-0 text-[11px] font-medium leading-none tabular-nums text-muted">
                   {durationSeconds > 0 ? formatSeconds(durationSeconds) : '--:--'}
                 </span>
               </div>
@@ -559,6 +560,13 @@ export function WatchPlayerBar({
                       >
                         Reset
                       </button>
+                    </div>
+                    <div className="mt-3">
+                      <Toggle
+                        label="Blur the video behind subtitles"
+                        checked={settings.subtitleBlur}
+                        onChange={(checked) => dispatch(setSubtitleBlur(checked))}
+                      />
                     </div>
                   </div>
                 )}

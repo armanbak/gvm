@@ -490,6 +490,17 @@
     color: var(--text);
   }
 
+  /*
+   * Subtitles over video keep white text on a dark caption box. The global
+   * selection colour is theme-driven and would turn the selected words into
+   * the page text colour (dark in light themes), making them disappear.
+   */
+  [data-subtitle-tone='video']::selection,
+  [data-subtitle-tone='video'] ::selection {
+    background: color-mix(in oklab, var(--accent) 55%, #0b0e14);
+    color: #fff;
+  }
+
   /* Quieter scrollbars that still read as scrollable on hover. */
   * {
     scrollbar-color: color-mix(in oklab, var(--text-muted) 32%, transparent) transparent;

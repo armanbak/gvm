@@ -108,14 +108,17 @@ describe('normalizeSettings', () => {
     expect(normalizeSettings({}).subtitleLines).toBe(3)
     expect(normalizeSettings({}).subtitleOverlayLines).toBe(1)
     expect(normalizeSettings({}).subtitleFollow).toBe(true)
+    expect(normalizeSettings({}).subtitleBlur).toBe(true)
     expect(normalizeSettings({ subtitleMode: 'lines' }).subtitleMode).toBe('lines')
     expect(normalizeSettings({ subtitleLines: 5 }).subtitleLines).toBe(5)
     expect(normalizeSettings({ subtitleOverlayLines: 4 }).subtitleOverlayLines).toBe(4)
     expect(normalizeSettings({ subtitleFollow: false }).subtitleFollow).toBe(false)
+    expect(normalizeSettings({ subtitleBlur: false }).subtitleBlur).toBe(false)
     expect(normalizeSettings({ subtitleMode: 'side' as never }).subtitleMode).toBe('overlay')
     expect(normalizeSettings({ subtitleLines: 9 as never }).subtitleLines).toBe(3)
     expect(normalizeSettings({ subtitleOverlayLines: 9 as never }).subtitleOverlayLines).toBe(1)
     expect(normalizeSettings({ subtitleFollow: 'yes' as never }).subtitleFollow).toBe(true)
+    expect(normalizeSettings({ subtitleBlur: 'yes' as never }).subtitleBlur).toBe(true)
   })
 
   it('defaults subtitle taps and falls back for unknown values', () => {

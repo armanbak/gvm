@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { configureStore } from '@reduxjs/toolkit'
 import { Provider } from 'react-redux'
@@ -13,7 +13,7 @@ import {
   writeSubtitleLayout,
   type SubtitleLayout,
 } from './subtitleLayout'
-import { settingsReducer } from '../settings/settingsSlice'
+import { setSubtitleBlur, settingsReducer } from '../settings/settingsSlice'
 
 const CUES = [
   { start: 1, end: 3, text: 'Hallo Welt' },
@@ -72,6 +72,10 @@ describe('SubtitleView', () => {
     expect(screen.getByRole('button', { name: 'Queue fange' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Queue Nacht' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Queue Hallo' })).toBeNull()
+    expect(document.querySelector('[data-subtitle-tone]')).toHaveAttribute(
+      'data-subtitle-tone',
+      'page',
+    )
   })
 
   it('seeks on bare cue taps but not on word taps', () => {
@@ -193,10 +197,46 @@ describe('SubtitleView', () => {
     expect(overlay.style.top).toBe('84%')
     expect(overlay).toHaveAttribute('data-subtitle-font-size', '18')
     expect(overlay).toHaveAttribute('data-subtitle-move-mode', 'false')
+    expect(overlay.querySelector('[data-subtitle-tone]')).toHaveAttribute(
+      'data-subtitle-tone',
+      'video',
+    )
     // The grips are editing affordances: outside a move session they are not
     // rendered at all, so they cannot float over the picture.
     expect(screen.queryByRole('button', { name: 'Drag subtitles' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Resize subtitles' })).toBeNull()
+  })
+
+  it('blurs the caption box unless the viewer turned the blur off', () => {
+    const store = configureStore({
+      reducer: { settings: settingsReducer, videoQueue: queueReducer },
+    })
+    render(
+      <Provider store={store}>
+        <SubtitleView
+          cues={CUES}
+          time={2}
+          mode="overlay"
+          lines={2}
+          tap="queue"
+          onLookup={() => {}}
+          onQueue={() => {}}
+          onExplainPersian={async () => ({ persian: 'خانه', persianNote: null, error: null })}
+          onSeek={() => {}}
+          openBubbleKey={null}
+          onBubbleKeyChange={() => {}}
+        />
+      </Provider>,
+    )
+
+    const overlay = document.querySelector('[data-subtitle-x="50"]') as HTMLElement
+    const box = overlay.querySelector('.bg-black\\/75') as HTMLElement
+    expect(box).toHaveClass('backdrop-blur-md')
+
+    act(() => {
+      store.dispatch(setSubtitleBlur(false))
+    })
+    expect(box).not.toHaveClass('backdrop-blur-md')
   })
 
   it('keeps earlier cues visible and tappable in the overlay', () => {

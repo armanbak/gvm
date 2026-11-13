@@ -275,6 +275,8 @@ export interface Settings {
   subtitleOverlayLines: 1 | 2 | 3 | 4 | 5
   /** Keep the subtitle list pinned to the line being spoken. */
   subtitleFollow: boolean
+  /** Blur the video behind the overlaid caption box. */
+  subtitleBlur: boolean
   /** What tapping a subtitle word does. */
   subtitleTap: SubtitleTap
   /** Default playback speed for every video. */
@@ -370,6 +372,7 @@ export const DEFAULT_SETTINGS: Settings = {
   subtitleLines: 3,
   subtitleOverlayLines: 1,
   subtitleFollow: true,
+  subtitleBlur: true,
   subtitleTap: 'queue',
   playerSpeed: 1,
   playerSeekSeconds: 10,
@@ -545,6 +548,9 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
   }
   if (typeof raw.subtitleFollow !== 'boolean') {
     merged.subtitleFollow = DEFAULT_SETTINGS.subtitleFollow
+  }
+  if (typeof raw.subtitleBlur !== 'boolean') {
+    merged.subtitleBlur = DEFAULT_SETTINGS.subtitleBlur
   }
   if (!(PLAYER_SPEEDS as readonly unknown[]).includes(raw.playerSpeed)) {
     merged.playerSpeed = DEFAULT_SETTINGS.playerSpeed

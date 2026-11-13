@@ -471,7 +471,7 @@ export function YouTubePlayer({
           />
         )}
         <span className="absolute inset-0 flex items-center justify-center">
-          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white/95 text-[#0b0e14] shadow-[0_20px_50px_-20px_rgba(0,0,0,0.9)] ring-1 ring-white/50 backdrop-blur-sm">
+          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-accent text-on-accent shadow-[0_20px_50px_-20px_rgba(0,0,0,0.9)] ring-1 ring-white/40 backdrop-blur-sm">
             <Play size={26} weight="fill" />
           </span>
         </span>

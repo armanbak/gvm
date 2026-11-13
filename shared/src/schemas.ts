@@ -299,6 +299,7 @@ export const settingsSchema = z.object({
     .union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)])
     .default(1),
   subtitleFollow: z.boolean().default(true),
+  subtitleBlur: z.boolean().default(true),
   // Legacy 'ask' taps migrate to 'queue' so old DB rows and clients keep validating.
   subtitleTap: z
     .preprocess(

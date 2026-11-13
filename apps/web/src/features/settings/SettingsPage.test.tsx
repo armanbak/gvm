@@ -361,6 +361,7 @@ describe('SettingsPage', () => {
     fireEvent.change(screen.getByLabelText('Subtitle lines'), {
       target: { value: '5' },
     })
+    fireEvent.click(screen.getByRole('switch', { name: 'Blur the video behind subtitles' }))
 
     await waitFor(async () => {
       const saves = (await mutations()).filter((call) => call.method === 'PUT')
@@ -370,6 +371,7 @@ describe('SettingsPage', () => {
     const last = saves[saves.length - 1]?.body as Settings
     expect(last.subtitleMode).toBe('lines')
     expect(last.subtitleLines).toBe(5)
+    expect(last.subtitleBlur).toBe(false)
   })
 
   it('pushes the subtitle tap choice to the account', async () => {

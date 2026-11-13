@@ -213,6 +213,9 @@ const settingsSlice = createSlice({
     setSubtitleFollow(state, action: PayloadAction<boolean>) {
       state.subtitleFollow = action.payload
     },
+    setSubtitleBlur(state, action: PayloadAction<boolean>) {
+      state.subtitleBlur = action.payload
+    },
     setSubtitleTap(state, action: PayloadAction<SubtitleTap>) {
       state.subtitleTap = action.payload
     },
@@ -341,6 +344,7 @@ export const {
   setSubtitleLines,
   setSubtitleOverlayLines,
   setSubtitleFollow,
+  setSubtitleBlur,
   setSubtitleTap,
   setPlayerSpeed,
   setPlayerSeekSeconds,

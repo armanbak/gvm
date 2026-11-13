@@ -35,6 +35,7 @@ import {
   setPrefetchMinLevel,
   setPrefetchPersian,
   setQueueLimit,
+  setSubtitleBlur,
   setSubtitleFollow,
   setSubtitleLines,
   setSubtitleMode,
@@ -200,6 +201,13 @@ export function PlayerSection() {
             label="Follow current subtitle line"
             checked={settings.subtitleFollow}
             onChange={(checked) => dispatch(setSubtitleFollow(checked))}
+          />
+        </div>
+        <div className="mt-3">
+          <Toggle
+            label="Blur the video behind subtitles"
+            checked={settings.subtitleBlur}
+            onChange={(checked) => dispatch(setSubtitleBlur(checked))}
           />
         </div>
         <div className="mt-3">

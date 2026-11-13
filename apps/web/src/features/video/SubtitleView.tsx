@@ -92,6 +92,7 @@ export function SubtitleView({
 }: SubtitleViewProps) {
   const dispatch = useAppDispatch()
   const follow = useAppSelector((state) => state.settings.subtitleFollow)
+  const subtitleBlur = useAppSelector((state) => state.settings.subtitleBlur)
   const active = cueAtTime(cues, time)
   const currentRef = useRef<HTMLLIElement | null>(null)
   const overlayRef = useRef<HTMLDivElement | null>(null)
@@ -306,7 +307,7 @@ export function SubtitleView({
       >
         <div
           className={`group relative pointer-events-auto rounded-lg transition-shadow ${
-            gripsVisible ? 'ring-2 ring-[#aeb8ff]/35 ring-offset-2 ring-offset-black/30' : ''
+            gripsVisible ? 'ring-2 ring-accent/35 ring-offset-2 ring-offset-black/30' : ''
           }`}
         >
           {gripsVisible && (
@@ -339,7 +340,12 @@ export function SubtitleView({
               </button>
             </>
           )}
-          <div className="w-full max-w-[min(100%,56rem)] space-y-0.5 rounded-lg bg-black/75 px-3 py-1.5 text-center shadow-[0_8px_30px_rgba(0,0,0,0.55)] ring-1 ring-white/10">
+          <div
+            className={[
+              'w-full max-w-[min(100%,56rem)] space-y-0.5 rounded-lg bg-black/75 px-3 py-1.5 text-center shadow-[0_8px_30px_rgba(0,0,0,0.55)] ring-1 ring-white/10',
+              subtitleBlur ? 'backdrop-blur-md' : '',
+            ].join(' ')}
+          >
             {visible.map((index) => {
               const cue = cues[index]!
               const current = index === active
@@ -366,6 +372,7 @@ export function SubtitleView({
                     openBubbleKey={openBubbleKey}
                     onBubbleKeyChange={onBubbleKeyChange}
                     videoKey={videoKey}
+                    tone={mode === 'overlay' ? 'video' : 'page'}
                   />
                 </p>
               )

@@ -649,9 +649,10 @@
     -webkit-touch-callout: none;
   }
 
-  /* The control deck is always dark, even in the light app theme. */
+  /* The control deck belongs to the themed chrome: its surface, text and
+     seek rail all resolve from the same tokens as the rest of the app. */
   .watch-player-bar {
-    color-scheme: dark;
+    background: linear-gradient(180deg, var(--surface) 0%, var(--surface-2) 100%);
   }
 
   /* The move and resize grips are rendered only while the temporary Move
@@ -673,10 +674,10 @@
     border-radius: 999px;
     background: linear-gradient(
       to right,
-      #aeb8ff 0%,
-      #aeb8ff var(--seek-progress, 0%),
-      rgb(255 255 255 / 14%) var(--seek-progress, 0%),
-      rgb(255 255 255 / 14%) 100%
+      var(--accent) 0%,
+      var(--accent) var(--seek-progress, 0%),
+      color-mix(in oklab, var(--text) 14%, transparent) var(--seek-progress, 0%),
+      color-mix(in oklab, var(--text) 14%, transparent) 100%
     );
   }
 
@@ -687,10 +688,10 @@
     margin-top: -4.5px;
     border: 0;
     border-radius: 999px;
-    background: #fff;
+    background: var(--text);
     box-shadow:
-      0 0 0 4px rgb(138 150 232 / 18%),
-      0 2px 6px rgb(0 0 0 / 40%);
+      0 0 0 4px color-mix(in oklab, var(--accent) 18%, transparent),
+      0 2px 6px rgb(0 0 0 / 25%);
     transition:
       transform 120ms ease,
       box-shadow 120ms ease;
@@ -699,8 +700,8 @@
   .player-seek:hover::-webkit-slider-thumb {
     transform: scale(1.12);
     box-shadow:
-      0 0 0 5px rgb(138 150 232 / 24%),
-      0 2px 8px rgb(0 0 0 / 45%);
+      0 0 0 5px color-mix(in oklab, var(--accent) 24%, transparent),
+      0 2px 8px rgb(0 0 0 / 30%);
   }
 
   .player-seek:focus-visible {
@@ -709,20 +710,20 @@
 
   .player-seek:focus-visible::-webkit-slider-thumb {
     box-shadow:
-      0 0 0 5px rgb(138 150 232 / 30%),
-      0 2px 8px rgb(0 0 0 / 45%);
+      0 0 0 5px color-mix(in oklab, var(--accent) 30%, transparent),
+      0 2px 8px rgb(0 0 0 / 30%);
   }
 
   .player-seek::-moz-range-track {
     height: 4px;
     border-radius: 999px;
-    background: rgb(255 255 255 / 14%);
+    background: color-mix(in oklab, var(--text) 14%, transparent);
   }
 
   .player-seek::-moz-range-progress {
     height: 4px;
     border-radius: 999px;
-    background: #aeb8ff;
+    background: var(--accent);
   }
 
   .player-seek::-moz-range-thumb {
@@ -730,10 +731,10 @@
     height: 13px;
     border: 0;
     border-radius: 999px;
-    background: #fff;
+    background: var(--text);
     box-shadow:
-      0 0 0 4px rgb(138 150 232 / 18%),
-      0 2px 6px rgb(0 0 0 / 40%);
+      0 0 0 4px color-mix(in oklab, var(--accent) 18%, transparent),
+      0 2px 6px rgb(0 0 0 / 25%);
   }
 
   .player-seek:disabled {
