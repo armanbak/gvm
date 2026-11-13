@@ -251,10 +251,16 @@ brief was ambiguous, the simplest sensible option was taken and recorded here.
   fails at validation instead of in the model. The response is `AiWord[]`, not
   `Word[]`, so the browser still sees `needsReview`/`reviewNote` and can show
   the model's own caveat before anything is written.
-- **One attempt, one random key**: `runGemini` picks uniformly from the
-  comma-separated `GEMINI_API_KEYS` secret, never retries, and aborts after
-  45 s so a hung upstream call cannot pin the isolate. The key never leaves the
-  worker — not in a log, not in an error, not in the response.
+- **Keys never leave the worker**: `runGemini` starts from a slot in the
+  comma-separated `GEMINI_API_KEYS` secret, walks the remaining keys on quota
+  for batched and interactive work, hedges a slow interactive lookup, and
+  aborts a hung call after 45 s so it cannot pin the isolate. The key never
+  leaves the worker — not in a log, not in an error, not in the response.
+- **Instant bubbles rotate keys per request**: the `persian_only` task carries
+  an incrementing `keyOffset`, and the worker uses it as the interactive start
+  slot before hedging. Consecutive subtitle taps therefore land on different
+  `GEMINI_API_KEYS` instead of pinning the last key that answered — the same
+  spreading bulk `generate` gets from its per-batch offset.
 - **Errors are mapped once**, in `shared/mapGeminiError`, and reused by both
   sides: upstream status when Gemini gave one, else 502, with 429 reserved for
   quota and our own throttle. The messages are the spec's, byte for byte.

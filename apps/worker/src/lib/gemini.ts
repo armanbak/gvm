@@ -228,22 +228,28 @@ async function runGeminiOnModel(options: GeminiOptions): Promise<GeminiResult> {
     options.task === 'persian_only' || options.task === 'meaning_for_selection'
   const prefetchBatch = options.task === 'persian_batch'
   const failover = batched || interactiveFailover || prefetchBatch
-  const offset =
+  const keyOffset =
     typeof options.keyOffset === 'number' &&
     Number.isInteger(options.keyOffset) &&
     options.keyOffset >= 0
       ? options.keyOffset
-      : 0
+      : null
+  const offset = keyOffset ?? 0
+  // Interactive lookups name their rotating start slot through `keyOffset`:
+  // consecutive bubbles spread across keys instead of pinning the last one
+  // that answered. Bulk runs already rotate through `keyIndex`.
+  const explicitStartSlot = !batched && keyOffset !== null ? keyOffset % keys.length : null
   const preferredSlot =
     !batched &&
     interactiveFailover &&
+    explicitStartSlot === null &&
     lastGoodInteractiveSlot !== null &&
     lastGoodInteractiveSlot < keys.length
       ? lastGoodInteractiveSlot
       : null
   const startSlot = batched
     ? ((((options.keyIndex as number) + offset) % keys.length) + keys.length) % keys.length
-    : (preferredSlot ?? Math.floor(Math.random() * keys.length))
+    : (explicitStartSlot ?? preferredSlot ?? Math.floor(Math.random() * keys.length))
   // Batched quota/auth failures walk the remaining keys, and so do the
   // interactive single-word tasks; unbatched bulk calls keep the historic
   // single-attempt behaviour.

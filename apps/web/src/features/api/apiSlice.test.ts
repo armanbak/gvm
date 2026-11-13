@@ -87,6 +87,31 @@ describe('apiSlice account queries', () => {
   })
 })
 
+describe('apiSlice instant Persian', () => {
+  it('rotates the Gemini key slot on every bubble request', async () => {
+    fetchMock.mockImplementation(() => respond({ persian: 'سلام', persianNote: null }))
+    const store = makeStore()
+
+    const offsets: number[] = []
+    for (let index = 0; index < 2; index += 1) {
+      await store.dispatch(
+        apiSlice.endpoints.generatePersianOnly.initiate({
+          selection: 'Hallo',
+          context: 'Hallo Welt',
+        }),
+      )
+      const input = fetchMock.mock.calls.at(-1)![0]
+      const request = input instanceof Request ? input : new Request(String(input))
+      const body = (await request.json()) as { task?: string; keyOffset?: number }
+      expect(body.task).toBe('persian_only')
+      expect(typeof body.keyOffset).toBe('number')
+      offsets.push(body.keyOffset!)
+    }
+    // Consecutive bubbles start on consecutive key slots, like bulk batches.
+    expect(offsets[1]).toBe(offsets[0]! + 1)
+  })
+})
+
 describe('apiSlice cache invalidation', () => {
   it('refetches the word list after a word is deleted', async () => {
     fetchMock.mockImplementation(() => respond({ words: [], nextCursor: null }))

@@ -284,6 +284,45 @@ describe('runGemini', () => {
     }
   })
 
+  it('starts each instant lookup on the slot named by its rotation offset', async () => {
+    const success = () =>
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [{ text: JSON.stringify({ persian: 'شروع کردن', persianNote: null }) }],
+              },
+            },
+          ],
+        }),
+      )
+    const seen: string[] = []
+    const fetchImpl = responder((_, init) => {
+      seen.push(new Headers(init.headers).get('x-goog-api-key') ?? '')
+      return success()
+    })
+    for (const [offset, expected] of [
+      [0, 'k0'],
+      [1, 'k1'],
+      [2, 'k2'],
+      [4, 'k1'],
+    ] as const) {
+      seen.length = 0
+      const result = await runGemini(
+        options({
+          keys: 'k0,k1,k2',
+          task: 'persian_only',
+          keyOffset: offset,
+          params: { selection: 'anfangen', context: 'Ich fange morgen an' },
+          fetchImpl,
+        }),
+      )
+      expect(result.ok).toBe(true)
+      expect(seen).toEqual([expected])
+    }
+  })
+
   it('tries the next keys on quota and discloses every attempt', async () => {
     const success = new Response(
       JSON.stringify({

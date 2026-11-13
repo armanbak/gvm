@@ -80,6 +80,7 @@ import type {
   YoutubeVideoSummary,
 } from '@wortschatz/shared'
 import { exportQueryParams, listQueryParams } from '@wortschatz/shared'
+import { nextInteractiveKeyOffset } from '../ai/keyRotation'
 
 /**
  * Same-origin in production (the worker serves the SPA and the API), but tests
@@ -262,9 +263,26 @@ export const apiSlice = createApi({
     }),
     generatePersianOnly: builder.mutation<
       { persian: string | null; persianNote?: string | null; slot?: AiSlot },
-      { selection: string; context?: string; cue?: string; model?: string }
+      {
+        selection: string
+        context?: string
+        cue?: string
+        model?: string
+        /** Override the rotating key slot; normally supplied automatically. */
+        keyOffset?: number
+      }
     >({
-      query: (body) => ({ url: '/ai', method: 'POST', body: { task: 'persian_only', ...body } }),
+      query: (body) => ({
+        url: '/ai',
+        method: 'POST',
+        // Every instant bubble advances to the next key slot, exactly like the
+        // bulk import's batches, so one exhausted key does not rate-limit taps.
+        body: {
+          task: 'persian_only',
+          ...body,
+          keyOffset: body.keyOffset ?? nextInteractiveKeyOffset(),
+        },
+      }),
     }),
     generatePersianBatch: builder.mutation<
       { items: PersianBatchItem[]; invalid?: []; slot?: AiSlot },
