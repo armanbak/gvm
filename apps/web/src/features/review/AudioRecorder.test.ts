@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { microphoneErrorMessage, microphoneFailureDetails } from './AudioRecorder'
 
 describe('microphoneErrorMessage', () => {
@@ -23,6 +23,19 @@ describe('microphoneErrorMessage', () => {
   it('falls back to a permission check for an unknown failure', () => {
     expect(microphoneErrorMessage(new Error('boom'))).toContain('permission')
   })
+
+  it('points Android users at the Chrome app permission', () => {
+    vi.stubGlobal('navigator', {
+      userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel) Chrome/155.0.0.0 Mobile',
+    })
+    expect(microphoneErrorMessage(new DOMException('denied', 'NotAllowedError'))).toContain(
+      'Settings → Apps → Chrome',
+    )
+  })
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
 })
 
 describe('microphoneFailureDetails', () => {

@@ -347,6 +347,12 @@ export function AudioRecorder({
               <li>
                 If no microphone appears, check the input device in your system sound settings.
               </li>
+              {isAndroidBrowser() && (
+                <li>
+                  Allow Microphone for Chrome itself in Android Settings → Apps → Chrome →
+                  Permissions, then reload the page.
+                </li>
+              )}
             </ol>
             {errorDetail && (
               <p className="mt-2 break-words font-mono text-xs leading-relaxed">{errorDetail}</p>
@@ -394,6 +400,11 @@ function normalizeMime(type: string): SpeechAudioMimeType | null {
     default:
       return null
   }
+}
+
+/** Android grants the mic to the Chrome app first, then to the site. */
+function isAndroidBrowser(): boolean {
+  return typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)
 }
 
 /**
@@ -456,7 +467,9 @@ export function microphoneErrorMessage(problem: unknown): string {
   switch (name) {
     case 'NotAllowedError':
     case 'PermissionDeniedError':
-      return 'Microphone access is blocked. Click the lock or microphone icon in the address bar, set Microphone to Allow, then try again. If the page is embedded in another app or your browser manages permissions centrally, allow the microphone there too — or upload a recording.'
+      return isAndroidBrowser()
+        ? 'Microphone access is blocked. In Chrome, allow the microphone for this site; on Android, also allow Microphone for Chrome itself in Settings → Apps → Chrome → Permissions, then reload the page and try again — or upload a recording.'
+        : 'Microphone access is blocked. Click the lock or microphone icon in the address bar, set Microphone to Allow, then try again. If the page is embedded in another app or your browser manages permissions centrally, allow the microphone there too — or upload a recording.'
     case 'NotFoundError':
     case 'DevicesNotFoundError':
       return 'No microphone was found. Connect a microphone or headset, then try again — or upload a recording.'
