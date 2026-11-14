@@ -180,7 +180,7 @@ export function PracticeReader() {
 
     // A prefetched answer opens instantly, exactly like Watch. The cache is
     // keyed by word + sentence, so a different sense still asks the model.
-    const cached = readPersianCache(readingKey, word, sentence)
+    const cached = readPersianCache(readingKey, word, sentence, bubbleModel)
     if (cached?.persian) {
       setBubble({
         word,
@@ -202,12 +202,18 @@ export function PracticeReader() {
         model: bubbleModel,
       }).unwrap()
       if (requestId.current !== id) return
-      writePersianCache(readingKey, word, sentence, {
-        persian: answer.persian,
-        persianNote: answer.persianNote ?? null,
-        error: null,
-        source: 'ai',
-      })
+      writePersianCache(
+        readingKey,
+        word,
+        sentence,
+        {
+          persian: answer.persian,
+          persianNote: answer.persianNote ?? null,
+          error: null,
+          source: 'ai',
+        },
+        bubbleModel,
+      )
       setBubble({
         word,
         sentence,

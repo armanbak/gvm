@@ -71,7 +71,7 @@ export function useReadingPrefetch({ text, readingKey, frontier }: ReadingPrefet
       minLevel,
       include: (candidate) => {
         if (inFlightRef.current.has(candidate.key)) return false
-        return !readPersianCache(readingKey, candidate.selection, candidate.sentence)
+        return !readPersianCache(readingKey, candidate.selection, candidate.sentence, model)
       },
     })
     if (candidates.length === 0) return
@@ -107,6 +107,7 @@ export function useReadingPrefetch({ text, readingKey, frontier }: ReadingPrefet
               selection: candidate.selection,
               sentence: candidate.sentence,
               result: { persian, persianNote, error: null, source: 'ai' },
+              model,
             })),
           )
         }

@@ -970,12 +970,12 @@ export default function WatchPage() {
     ): Promise<PersianResult> => {
       // The bubble checks this too, but a retry or a meanwhile-opened bubble
       // still gets the same sentence-bound answer without another request.
-      const cached = readPersianCache(videoKey, selection, sentence)
+      const cached = readPersianCache(videoKey, selection, sentence, bubbleModel)
       if (cached) return cached
 
       // Queue cache is keyed by the tapped surface form; the AI request carries
       // the recombined infinitive so trennbar verbs translate correctly.
-      dispatch(persianLoading({ surface: word, sentence, videoKey }))
+      dispatch(persianLoading({ surface: word, sentence, videoKey, model: bubbleModel }))
       try {
         const answer = await generatePersianOnly({
           selection,
@@ -994,7 +994,7 @@ export default function WatchPage() {
           error: null,
           source: 'ai',
         }
-        writePersianCache(videoKey, selection, sentence, result)
+        writePersianCache(videoKey, selection, sentence, result, bubbleModel)
         dispatch(
           persianReady({
             surface: word,
@@ -1002,6 +1002,7 @@ export default function WatchPage() {
             persianNote,
             sentence,
             videoKey,
+            model: bubbleModel,
           }),
         )
         return result

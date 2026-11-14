@@ -280,6 +280,14 @@ INVALID_ARGUMENT` once arrays nest three deep (words → meanings →
   fails upstream, one retry on the stable model can still answer the tap; the
   successful result names the model that actually answered, so the route never
   caches that fallback under the requested model.
+- **The browser cache is model-aware too.** Each saved per-video answer records
+  the bubble model that produced it, and a read from another model is a miss.
+  The queued-word reuse path carries the same model tag, and background
+  prefetch warms the selected model rather than treating an old model's answer
+  as coverage. If the model changes while a bubble is spinning or showing an
+  error, the open bubble re-asks automatically; a bubble that already shows a
+  successful answer is left alone. Switching models therefore never replays an
+  old answer or leaves an old quota message on screen.
 - **Errors are mapped once**, in `shared/mapGeminiError`, and reused by both
   sides: upstream status when Gemini gave one, else 502, with 429 reserved for
   quota and our own throttle. The messages are the spec's, byte for byte.

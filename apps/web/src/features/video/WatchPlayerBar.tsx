@@ -15,7 +15,13 @@ import {
   Trash,
   X,
 } from '@phosphor-icons/react'
-import { GEMINI_MODELS, type PlayerTheme, type SubtitleMode, type SubtitleTap } from '@wortschatz/shared'
+import {
+  GEMINI_MODELS,
+  modelLabel,
+  type PlayerTheme,
+  type SubtitleMode,
+  type SubtitleTap,
+} from '@wortschatz/shared'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
 import { SelectField } from '../../components/ui/FormField'
 import { Toggle } from '../../components/ui/Toggle'
@@ -646,6 +652,9 @@ export function WatchPlayerBar({
                                   </p>
                                   <p className="truncate text-xs text-muted" dir="auto">
                                     {entry.result.persian}
+                                  </p>
+                                  <p className="truncate text-[10px] font-semibold uppercase tracking-wide text-muted">
+                                    {modelLabel(entry.model)}
                                   </p>
                                 </div>
                                 <div className="flex shrink-0 items-center gap-0.5">

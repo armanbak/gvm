@@ -15,7 +15,7 @@ import { Spinner } from '../../components/ui/Spinner'
 import { topLayerTarget } from '../../lib/topLayer'
 import { contextMeaningFor } from '../ai/contextMeaning'
 import { type PersianResult } from './persian'
-import { persianCacheKey, readPersianCache, writePersianCache } from './persianCache'
+import { persianCacheKey, readPersianCache } from './persianCache'
 import { dedupePersianRequest } from './persianRequests'
 import { queueForVideo } from './queueSlice'
 import { loadCachedResults } from './queueResults'
@@ -124,6 +124,9 @@ export function SubtitleText({
   // key, so only one instance's bubble is ever visible.
   const bubbleKey = useId()
   const isOpen = openBubbleKey === bubbleKey
+  // The selected bubble model scopes local answers: switching models must ask
+  // the new one instead of replaying a cached answer from the old one.
+  const bubbleModel = useAppSelector((state) => state.settings.bubbleModel)
   // Looked-up meanings land here; the bubble reads them first so
   // repeat taps open instantly without another network round-trip.
   const allQueue = useAppSelector((state) => state.videoQueue)
@@ -189,15 +192,48 @@ export function SubtitleText({
   // Words removed by a tap in an instant-only mode still remember that tap, so
   // the next tap puts them back instead of silently doing nothing.
   const removedByTapRef = useRef<Set<string>>(new Set())
+  // Bumped whenever the bubble changes owner. A slow answer from the previous
+  // word or model must not overwrite the bubble the reader is waiting on now.
+  const requestVersionRef = useRef(0)
+  const bubbleRef = useRef<Bubble | null>(null)
+  bubbleRef.current = bubble
+  const modelRef = useRef(bubbleModel)
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const explainWordRef = useRef<(word: string, selection: string, anchor: Anchor) => void>(() => {})
   useEffect(
     () => () => {
       if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current)
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current)
     },
     [],
   )
 
+  // Changing the bubble model while an error or spinner is on screen should
+  // simply ask the new model. Without this the old quota message stays open
+  // until the reader finds Retry, which looks like model switching is broken.
+  useEffect(() => {
+    if (modelRef.current === bubbleModel) return
+    modelRef.current = bubbleModel
+    if (retryTimerRef.current) clearTimeout(retryTimerRef.current)
+    retryTimerRef.current = setTimeout(() => {
+      retryTimerRef.current = null
+      const current = bubbleRef.current
+      if (!current || current.persian) return
+      if (!current.loading && !current.error) return
+      explainWordRef.current(current.word, current.selection, current.anchor)
+    }, 250)
+    return () => {
+      if (retryTimerRef.current) {
+        clearTimeout(retryTimerRef.current)
+        retryTimerRef.current = null
+      }
+    }
+  }, [bubbleModel])
+
   function requestKey(selection: string): string {
-    return persianCacheKey(selection, sentence)
+    // Model-scoped: an in-flight lite answer must not answer a tap made after
+    // the reader switched models.
+    return `${bubbleModel}|||${persianCacheKey(selection, sentence)}`
   }
 
   /**
@@ -226,23 +262,25 @@ export function SubtitleText({
     const meaning = context ?? main
     if (!meaning) return null
     // The same sentence generated both values, so its context note is the
-    // sentence-specific explanation the bubble should show.
-    const result: PersianResult = {
+    // sentence-specific explanation the bubble should show. Full entries live
+    // in their own store, so do not copy them into the model-scoped cache.
+    return {
       persian: meaning,
       persianNote: hit.word.contextNote ?? mainMeaning?.persianNote ?? null,
       error: null,
       source: 'ai',
     }
-    writePersianCache(videoKey, selection, sentence, result)
-    return result
   }
 
   /** Every local source for this exact word + sentence, before asking Gemini. */
   function localPersian(word: string, selection: string): PersianResult | null {
-    return readPersianCache(videoKey, selection, sentence) ?? cachedFullEntry(word, selection)
+    return (
+      readPersianCache(videoKey, selection, sentence, bubbleModel) ??
+      cachedFullEntry(word, selection)
+    )
   }
 
-  /** One request per selection+sentence; successful answers outlive the call. */
+  /** One request per model+selection+sentence; successful answers outlive the call. */
   function requestPersian(key: string, word: string, selection: string): Promise<PersianResult> {
     const persistent = localPersian(word, selection)
     if (persistent) return Promise.resolve(persistent)
@@ -271,6 +309,8 @@ export function SubtitleText({
     anchor: Anchor,
     result: PersianResult,
   ): void {
+    // A local answer wins over any request still in flight for this bubble.
+    requestVersionRef.current += 1
     setBubble({
       word,
       selection,
@@ -286,6 +326,7 @@ export function SubtitleText({
   }
 
   function explainWord(word: string, selection: string, anchor: Anchor): void {
+    const version = (requestVersionRef.current += 1)
     const splitLabel = splitLabelFor(word)
     const cached = localPersian(word, selection)
     if (cached) {
@@ -306,7 +347,8 @@ export function SubtitleText({
     // Opening here replaces any other open bubble (single-bubble rule).
     onBubbleKeyChange(bubbleKey)
     const pending = requestPersian(requestKey(selection), word, selection)
-    void pending.then((result) =>
+    void pending.then((result) => {
+      if (requestVersionRef.current !== version) return
       setBubble((current) =>
         current && current.word === word
           ? {
@@ -321,9 +363,10 @@ export function SubtitleText({
               anchor: current.anchor,
             }
           : current,
-      ),
-    )
+      )
+    })
   }
+  explainWordRef.current = explainWord
 
   /** Hover/focus prefetch: an answer a later tap reuses, so the bubble opens instantly. */
   function prefetchWord(word: string): void {
@@ -337,7 +380,13 @@ export function SubtitleText({
     }
     const hit = queuedPersian.find((item) => item.surface.toLowerCase() === word.toLowerCase())
     const fresh = hit && hit.persianSentence === sentence ? hit : null
-    if (fresh?.persianStatus === 'ready' || fresh?.persianStatus === 'loading') return
+    // A queued answer only saves the round-trip when the same model produced it.
+    if (
+      fresh &&
+      fresh.persianModel === bubbleModel &&
+      (fresh.persianStatus === 'ready' || fresh.persianStatus === 'loading')
+    )
+      return
     const selection = recombined(word)
     if (localPersian(word, selection)) return
     const key = requestKey(selection)
@@ -400,9 +449,11 @@ export function SubtitleText({
       }
       const hit = queuedPersian.find((item) => item.surface.toLowerCase() === word.toLowerCase())
       // Cached meanings are sentence-bound: polysemous words must not reuse a
-      // translation from a different sentence.
+      // translation from a different sentence. They are also model-bound, so a
+      // model switch asks the newly selected model instead of opening an old
+      // answer.
       const fresh = hit && hit.persianSentence === sentence ? hit : null
-      if (fresh?.persianStatus === 'ready' && fresh.persian) {
+      if (fresh?.persianStatus === 'ready' && fresh.persian && fresh.persianModel === bubbleModel) {
         const result: PersianResult = {
           persian: fresh.persian,
           persianNote: fresh.persianNote ?? null,

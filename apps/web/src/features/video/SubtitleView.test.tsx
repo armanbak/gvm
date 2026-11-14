@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { configureStore } from '@reduxjs/toolkit'
 import { Provider } from 'react-redux'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_MODEL_ID } from '@wortschatz/shared'
 import { SubtitleView } from './SubtitleView'
 import { queueReducer, type QueueItem } from './queueSlice'
 import { clearPersianMemory, writePersianCache } from './persianCache'
@@ -504,12 +505,18 @@ describe('SubtitleView', () => {
 
   it('uses a saved answer instantly instead of asking again', async () => {
     const sentence = 'Hallo Welt Ich fange morgen an Gute Nacht'
-    writePersianCache('yt:test', 'Hallo', sentence, {
-      persian: 'سلام',
-      persianNote: null,
-      error: null,
-      source: 'library',
-    })
+    writePersianCache(
+      'yt:test',
+      'Hallo',
+      sentence,
+      {
+        persian: 'سلام',
+        persianNote: null,
+        error: null,
+        source: 'library',
+      },
+      DEFAULT_MODEL_ID,
+    )
     const onExplainPersian = vi.fn()
     function Wrapper() {
       const [openBubbleKey, setOpenBubbleKey] = useState<string | null>(null)

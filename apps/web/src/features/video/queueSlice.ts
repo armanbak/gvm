@@ -32,6 +32,8 @@ export interface QueueItem {
   persianStatus?: PersianStatus
   /** Sentence the cached Persian was translated for; guards polysemy reuse. */
   persianSentence?: string | null
+  /** Bubble model that produced the cached Persian; guards model switches. */
+  persianModel?: string | null
 }
 
 const QUEUE_PREFIX = 'wortschatz.videoQueue.v2:'
@@ -65,7 +67,10 @@ export function queueItemVideoKey(item: Pick<QueueItem, 'videoKey' | 'videoId'>)
 }
 
 /** Current video's queue, without leaking other videos' words into the panel. */
-export function queueForVideo(queue: QueueItem[], videoKey: string | null | undefined): QueueItem[] {
+export function queueForVideo(
+  queue: QueueItem[],
+  videoKey: string | null | undefined,
+): QueueItem[] {
   if (!videoKey) return []
   return queue.filter((item) => queueItemVideoKey(item) === videoKey)
 }
@@ -85,6 +90,7 @@ function normalizeItem(item: QueueItem, fallbackKey: string): QueueItem {
     persian: typeof item.persian === 'string' ? item.persian : null,
     persianNote: typeof item.persianNote === 'string' ? item.persianNote : null,
     persianSentence: typeof item.persianSentence === 'string' ? item.persianSentence : null,
+    persianModel: typeof item.persianModel === 'string' ? item.persianModel : null,
     persianStatus: item.persianStatus ?? 'idle',
   }
 }
@@ -207,8 +213,7 @@ const queueSlice = createSlice({
   initialState,
   reducers: {
     enqueue(state, action: PayloadAction<Omit<QueueItem, 'id'>>) {
-      const videoKey =
-        action.payload.videoKey ?? videoKeyFor(action.payload.videoId) ?? 'legacy'
+      const videoKey = action.payload.videoKey ?? videoKeyFor(action.payload.videoId) ?? 'legacy'
       const inVideo = state.filter((item) => queueItemVideoKey(item) === videoKey)
       if (inVideo.length >= MAX_QUEUE_ITEMS) return
       const { surface, sentence } = action.payload
@@ -242,12 +247,19 @@ const queueSlice = createSlice({
     persianLoading(
       state,
       action: PayloadAction<
-        string | { surface: string; sentence?: string | null; videoKey?: string | null }
+        | string
+        | {
+            surface: string
+            sentence?: string | null
+            videoKey?: string | null
+            model?: string | null
+          }
       >,
     ) {
       const surface = typeof action.payload === 'string' ? action.payload : action.payload.surface
       const sentence = typeof action.payload === 'string' ? undefined : action.payload.sentence
       const videoKey = typeof action.payload === 'string' ? undefined : action.payload.videoKey
+      const model = typeof action.payload === 'string' ? undefined : action.payload.model
       const matches = (entry: QueueItem): boolean =>
         entry.surface.toLowerCase() === surface.toLowerCase() &&
         (videoKey === undefined || queueItemVideoKey(entry) === videoKey)
@@ -257,11 +269,12 @@ const queueSlice = createSlice({
           : state.find((entry) => matches(entry) && entry.sentence === sentence)
       // Sentence-bound when one is given: a miss must never poke another
       // sentence's row (only the legacy string payload keeps surface-only).
-      const item =
-        sentence === undefined
-          ? state.find(matches)
-          : exact
-      if (item && item.persianStatus !== 'ready') item.persianStatus = 'loading'
+      const item = sentence === undefined ? state.find(matches) : exact
+      if (item) {
+        const modelChanged = model !== undefined && item.persianModel !== model
+        if (model !== undefined) item.persianModel = model
+        if (item.persianStatus !== 'ready' || modelChanged) item.persianStatus = 'loading'
+      }
     },
     persianReady(
       state,
@@ -271,6 +284,7 @@ const queueSlice = createSlice({
         persianNote?: string | null
         sentence?: string | null
         videoKey?: string | null
+        model?: string | null
       }>,
     ) {
       const matches = (entry: QueueItem): boolean =>
@@ -280,9 +294,7 @@ const queueSlice = createSlice({
       const exact =
         action.payload.sentence === undefined || action.payload.sentence === null
           ? undefined
-          : state.find(
-              (entry) => matches(entry) && entry.sentence === action.payload.sentence,
-            )
+          : state.find((entry) => matches(entry) && entry.sentence === action.payload.sentence)
       // Sentence-bound when one is given; only the legacy no-sentence payload
       // falls back to the first row with that surface.
       const item =
@@ -293,6 +305,7 @@ const queueSlice = createSlice({
         item.persian = action.payload.persian
         item.persianNote = action.payload.persianNote ?? null
         if (action.payload.sentence !== undefined) item.persianSentence = action.payload.sentence
+        if (action.payload.model !== undefined) item.persianModel = action.payload.model
         item.persianStatus = 'ready'
       }
     },
@@ -312,10 +325,7 @@ const queueSlice = createSlice({
         sentence === undefined
           ? undefined
           : state.find((entry) => matches(entry) && entry.sentence === sentence)
-      const item =
-        sentence === undefined
-          ? state.find(matches)
-          : exact
+      const item = sentence === undefined ? state.find(matches) : exact
       if (item && item.persianStatus !== 'ready') item.persianStatus = 'failed'
     },
   },

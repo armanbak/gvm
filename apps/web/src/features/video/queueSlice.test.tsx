@@ -56,7 +56,14 @@ describe('videoQueue', () => {
     store.dispatch(enqueue(item('Haus')))
     store.dispatch(persianLoading('haus'))
     expect(store.getState().videoQueue[0]?.persianStatus).toBe('loading')
-    store.dispatch(persianReady({ surface: 'HAUS', persian: 'خانه', persianNote: 'یادداشت', sentence: 'Ein Satz.' }))
+    store.dispatch(
+      persianReady({
+        surface: 'HAUS',
+        persian: 'خانه',
+        persianNote: 'یادداشت',
+        sentence: 'Ein Satz.',
+      }),
+    )
     expect(store.getState().videoQueue[0]?.persianStatus).toBe('ready')
     expect(store.getState().videoQueue[0]?.persian).toBe('خانه')
     expect(store.getState().videoQueue[0]?.persianNote).toBe('یادداشت')
@@ -90,6 +97,39 @@ describe('videoQueue', () => {
     ])
   })
 
+  it('tracks which model produced a queued meaning', () => {
+    const store = configureStore({ reducer: { videoQueue: queueReducer } })
+    store.dispatch(enqueue(item('Haus')))
+    store.dispatch(
+      persianLoading({
+        surface: 'Haus',
+        sentence: 'Ein Satz.',
+        model: 'gemini-3.5-flash-lite',
+      }),
+    )
+    store.dispatch(
+      persianReady({
+        surface: 'Haus',
+        persian: 'خانه',
+        sentence: 'Ein Satz.',
+        model: 'gemini-3.5-flash-lite',
+      }),
+    )
+    expect(store.getState().videoQueue[0]?.persianModel).toBe('gemini-3.5-flash-lite')
+
+    // Switching models turns the old answer into a loading row, so a tap asks
+    // the new model instead of reusing the old answer.
+    store.dispatch(
+      persianLoading({
+        surface: 'Haus',
+        sentence: 'Ein Satz.',
+        model: 'gemini-3.8-flash',
+      }),
+    )
+    expect(store.getState().videoQueue[0]?.persianStatus).toBe('loading')
+    expect(store.getState().videoQueue[0]?.persianModel).toBe('gemini-3.8-flash')
+  })
+
   it('removes single items and clears the rest', () => {
     const store = configureStore({ reducer: { videoQueue: queueReducer } })
     store.dispatch(enqueue(item('Haus')))
@@ -108,9 +148,9 @@ describe('videoQueue', () => {
 
     const index = JSON.parse(localStorage.getItem(QUEUE_INDEX_STORAGE_KEY) ?? '[]') as string[]
     expect(index).toEqual(['yt:dQw4w9WgXcQ'])
-    const stored = JSON.parse(
-      localStorage.getItem(queueStorageKey('yt:dQw4w9WgXcQ')) ?? '[]',
-    ) as { surface: string }[]
+    const stored = JSON.parse(localStorage.getItem(queueStorageKey('yt:dQw4w9WgXcQ')) ?? '[]') as {
+      surface: string
+    }[]
     expect(stored.map((entry) => entry.surface)).toEqual(['Haus'])
 
     // A fresh module read picks the stored items back up.
@@ -168,12 +208,12 @@ describe('videoQueue', () => {
     const fresh = await import('./queueSlice')
     const store = configureStore({ reducer: { videoQueue: fresh.queueReducer } })
 
-    expect(fresh.queueForVideo(store.getState().videoQueue, 'yt:dQw4w9WgXcQ').map((e) => e.surface)).toEqual([
-      'Haus',
-    ])
-    expect(fresh.queueForVideo(store.getState().videoQueue, 'yt:otherVideo12').map((e) => e.surface)).toEqual([
-      'Baum',
-    ])
+    expect(
+      fresh.queueForVideo(store.getState().videoQueue, 'yt:dQw4w9WgXcQ').map((e) => e.surface),
+    ).toEqual(['Haus'])
+    expect(
+      fresh.queueForVideo(store.getState().videoQueue, 'yt:otherVideo12').map((e) => e.surface),
+    ).toEqual(['Baum'])
     expect(localStorage.getItem('wortschatz.videoQueue.v1')).toBeNull()
     expect(localStorage.getItem(fresh.queueStorageKey('yt:dQw4w9WgXcQ'))).not.toBeNull()
   })
