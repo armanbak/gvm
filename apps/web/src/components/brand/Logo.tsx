@@ -1,8 +1,9 @@
 /**
- * The Wortschatz mark: a rounded square in the accent colour holding a white
- * open book whose right page carries a "W" built from two strokes, with the
- * der/die/das dot trio underneath. Used for the sidebar logo, favicons and PWA
- * icons (see scripts/icons.mjs).
+ * The Wortschatz mark: a gently rounded square in the accent colour holding a
+ * white open book whose right page carries a "W" built from two strokes, with
+ * the der/die/das dot trio underneath. The generated app icons use the same
+ * gently rounded corner, so the mark never reads as a circle (see
+ * scripts/icons.mjs).
  */
 interface LogoProps {
   size?: number
@@ -20,7 +21,7 @@ export function LogoMark({ size = 40, className }: { size?: number; className?: 
       aria-label="Wortschatz"
       className={className}
     >
-      <rect x="2" y="2" width="60" height="60" rx="16" fill="var(--accent)" />
+      <rect x="2" y="2" width="60" height="60" rx="10" fill="var(--accent)" />
       <path
         d="M32 25.5c-3.6-2.9-8.4-4.4-13.4-4.4H15v21.4h3.4c5 0 9.9 1.5 13.6 4.4"
         fill="none"

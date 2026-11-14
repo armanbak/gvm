@@ -495,15 +495,29 @@ INVALID_ARGUMENT` once arrays nest three deep (words → meanings →
 - **The icons are generated, not hand-drawn.** `scripts/icons.mjs` rasterises
   the sidebar's own mark through the Playwright browser into `public/icons`
   and writes `manifest.webmanifest` beside it, so the favicon, the 192/512
-  icons and the maskable variant can never disagree with the app.
+  icons and the maskable variants can never disagree with the app. Re-run it
+  with `npm run icons`; `CHROMIUM_PATH` selects a system browser when
+  Playwright's own Chromium is not installed.
+- **The mark is a rounded square everywhere, never a circle.** The in-app
+  `LogoMark` uses `rx="10"` on its 60px plate and the generated icons use
+  `rx="11"` on a 64-unit viewBox, a small corner rather than a pill or a disc.
+  The rounded 192/512 icons draw the book at 92%, which keeps the mark from
+  feeling oversized next to other launcher icons, and `apple-touch-icon.png`
+  is edge-to-edge accent because iOS supplies its own corner radius.
+- **The maskable icons are full-bleed, not padded.** Android applies its own
+  mask (circle, squircle or rounded square), so `maskable-384.png` and
+  `maskable-512.png` fill the tile with accent and shrink the book to 86%,
+  keeping every stroke and the der/die/das dots inside the 80% safe circle.
+  The same artwork therefore survives any launcher mask without a ring of
+  background-coloured padding.
 - **`theme_color` follows the light background** (`#f6f4ef`), matching the
   `<meta name="theme-color">` the page already ships rather than the accent,
   so the installed window and the browser chrome agree.
-- **The Android splash shows the mark alone.** Chrome builds the installed
-  splash from the maskable icon and prints the manifest `name` underneath, so
-  that icon draws the book on an accent circle inside a splash-coloured square
-  (the circle survives the adaptive mask) and `name` is a zero-width space,
-  while `short_name` keeps the launcher labelled "Wortschatz".
+- **The Android splash shows a large mark and no name.** Chrome builds the
+  installed splash from the full-bleed maskable icon, so the tile reads big
+  instead of floating as a small circle in padding. The manifest `name` is a
+  zero-width space (the field must be non-empty) to suppress the printed name
+  under the icon, while `short_name` keeps the launcher labelled "Wortschatz".
 
 ## Reading and exam preparation
 

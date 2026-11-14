@@ -1,0 +1,692 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wortschatz — how it works</title>
+    <meta
+      name="description"
+      content="A short motion graphic that shows how Wortschatz turns German words into daily practice."
+    />
+    <link rel="stylesheet" href="assets/motion.css" />
+  </head>
+  <body>
+    <svg class="sprite" aria-hidden="true">
+      <defs>
+        <symbol id="i-plus" viewBox="0 0 24 24">
+          <path d="M12 5v14M5 12h14" />
+        </symbol>
+        <symbol id="i-search" viewBox="0 0 24 24">
+          <circle cx="11" cy="11" r="7" />
+          <path d="m16.4 16.4 4.1 4.1" />
+        </symbol>
+        <symbol id="i-sparkle" viewBox="0 0 24 24">
+          <path d="M12 3.5 13.7 9l5.5 1.7-5.5 1.7L12 18l-1.7-5.6L4.8 10.7 10.3 9 12 3.5Z" />
+          <path d="M19 3.5v3M17.5 5h3" />
+        </symbol>
+        <symbol id="i-book" viewBox="0 0 24 24">
+          <path d="M12 7.2C9.9 5.8 7.2 5 4.3 5H3v13h1.3c2.9 0 5.6.8 7.7 2.2" />
+          <path d="M12 7.2C14.1 5.8 16.8 5 19.7 5H21v13h-1.3c-2.9 0-5.6.8-7.7 2.2" />
+          <path d="M12 7.2v13" />
+        </symbol>
+        <symbol id="i-cap" viewBox="0 0 24 24">
+          <path d="m2.5 9 9.5-4.5L21.5 9 12 13.5 2.5 9Z" />
+          <path d="M6.5 11v5.3c0 1.5 2.5 2.7 5.5 2.7s5.5-1.2 5.5-2.7V11" />
+          <path d="M21.5 9v5.5" />
+        </symbol>
+        <symbol id="i-play" viewBox="0 0 24 24">
+          <rect x="2.5" y="4" width="19" height="16" rx="4" />
+          <path d="m10 8.5 5.5 3.5L10 15.5v-7Z" />
+        </symbol>
+        <symbol id="i-check" viewBox="0 0 24 24">
+          <path d="m4.5 12.5 4.8 4.8L19.5 6.8" />
+        </symbol>
+        <symbol id="i-pencil" viewBox="0 0 24 24">
+          <path d="M4 20h4l11.3-11.3a2.1 2.1 0 0 0-3-3L5 17v3Z" />
+          <path d="m14.5 7.5 3 3" />
+        </symbol>
+        <symbol id="i-folder" viewBox="0 0 24 24">
+          <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h4l2 2.5h7A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-10Z" />
+        </symbol>
+        <symbol id="i-mic" viewBox="0 0 24 24">
+          <rect x="9" y="2.5" width="6" height="11" rx="3" />
+          <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M8.5 21.5h7" />
+        </symbol>
+        <symbol id="i-star" viewBox="0 0 24 24">
+          <path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9L12 3Z" />
+        </symbol>
+        <symbol id="i-x" viewBox="0 0 24 24">
+          <path d="m6 6 12 12M18 6 6 18" />
+        </symbol>
+        <symbol id="i-chevron" viewBox="0 0 24 24">
+          <path d="m9 6 6 6-6 6" />
+        </symbol>
+        <symbol id="i-arrow" viewBox="0 0 24 24">
+          <path d="M5 12h14M13 6l6 6-6 6" />
+        </symbol>
+        <symbol id="i-globe" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M3.5 9h17M3.5 15h17M12 3c2.4 2.5 3.5 5.5 3.5 9s-1.1 6.5-3.5 9c-2.4-2.5-3.5-5.5-3.5-9s1.1-6.5 3.5-9Z" />
+        </symbol>
+        <symbol id="i-dots" viewBox="0 0 24 24">
+          <circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none" />
+          <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
+          <circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none" />
+        </symbol>
+        <symbol id="i-volume" viewBox="0 0 24 24">
+          <path d="M4 9.5h4l5-4v13l-5-4H4v-5Z" />
+          <path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" />
+        </symbol>
+        <symbol id="i-bookmark" viewBox="0 0 24 24">
+          <path d="M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-4-6 4V4.5Z" />
+        </symbol>
+        <symbol id="i-flag" viewBox="0 0 24 24">
+          <path d="M5 21V4M5 4h11l-1.8 4L16 12H5" />
+        </symbol>
+        <symbol id="i-send" viewBox="0 0 24 24">
+          <path d="m3.5 11.5 17-7-7 17-2.5-7.5-7.5-2.5Z" />
+        </symbol>
+      </defs>
+    </svg>
+
+    <main id="stage" aria-label="Wortschatz — how to use the app">
+      <div class="bg" aria-hidden="true">
+        <div class="blob blob-a"></div>
+        <div class="blob blob-b"></div>
+        <div class="blob blob-c"></div>
+        <div class="bg-grid"></div>
+        <div class="grain"></div>
+      </div>
+
+      <header class="brand" id="brand">
+        <span class="brand-mark">
+          <svg viewBox="0 0 64 64" role="img" aria-label="Wortschatz">
+            <rect x="1" y="1" width="62" height="62" rx="11" fill="var(--accent)" />
+            <g class="brand-book">
+              <path
+                d="M32 25.5c-3.6-2.9-8.4-4.4-13.4-4.4H15v21.4h3.4c5 0 9.9 1.5 13.6 4.4"
+              />
+              <path
+                d="M32 25.5c3.6-2.9 8.4-4.4 13.4-4.4H49v21.4h-3.4c-5 0-9.9 1.5-13.6 4.4"
+              />
+              <path d="M35 30.5 38.5 37.5 42 30.5" />
+              <path d="M42 30.5 45.5 37.5 49 30.5" />
+            </g>
+            <g class="brand-dots">
+              <circle cx="26" cy="50" r="3" fill="#e6eefb" />
+              <circle cx="32" cy="50" r="3" fill="#fbe8ed" />
+              <circle cx="38" cy="50" r="3" fill="#e4f4ec" />
+              <circle cx="26" cy="50" r="1.6" fill="var(--der)" />
+              <circle cx="32" cy="50" r="1.6" fill="var(--die)" />
+              <circle cx="38" cy="50" r="1.6" fill="var(--das)" />
+            </g>
+          </svg>
+        </span>
+        <span class="brand-word">Wortschatz</span>
+        <span class="brand-rule"></span>
+        <span class="brand-note">HOW IT WORKS</span>
+      </header>
+
+      <div class="ghost" aria-hidden="true"><span>01</span><span>02</span><span>03</span><span>04</span><span>05</span><span>06</span></div>
+
+      <div class="phone-wrap" id="phone">
+        <div class="phone">
+          <div class="phone-speaker" aria-hidden="true"></div>
+          <div class="phone-screen" id="screen">
+            <div class="statusbar" aria-hidden="true">
+              <span class="status-time">9:41</span>
+              <span class="status-icons">
+                <span class="sig"></span><span class="wifi"></span><span class="batt"></span>
+              </span>
+            </div>
+
+            <!-- 1 · Library + AI editor ------------------------------------------------>
+            <section class="screen screen-library is-live" data-screen="1">
+              <div class="app-head">
+                <div>
+                  <h1>Library</h1>
+                  <p>Your German, organised your way.</p>
+                </div>
+                <span class="avatar">A</span>
+              </div>
+
+              <button class="ai-btn" id="addAi">
+                <svg class="ic"><use href="#i-sparkle" /></svg>
+                <span>Add with AI</span>
+                <span class="ai-badge">Gemini</span>
+              </button>
+
+              <div class="chip-row">
+                <span class="chip chip-active">All words</span>
+                <span class="chip"><i class="dot dot-green"></i>Alltag</span>
+                <span class="chip"><i class="dot dot-blue"></i>Arbeit &amp; Schule</span>
+              </div>
+
+              <div class="search">
+                <svg class="ic"><use href="#i-search" /></svg>
+                <span>Search words, meanings, examples</span>
+              </div>
+
+              <div class="word-list">
+                <article class="word-card new-card" id="newCard">
+                  <div class="wc-top">
+                    <span class="article article-die">die</span>
+                    <span class="lemma">Weise</span>
+                    <svg class="ic wc-star"><use href="#i-star" /></svg>
+                  </div>
+                  <div class="wc-meta"><span>Plural: Weisen</span><span class="level">B1</span></div>
+                  <p class="fa wc-fa">روش، شیوه</p>
+                  <p class="wc-example">Die Art, wie man etwas macht.</p>
+                </article>
+                <article class="word-card">
+                  <div class="wc-top">
+                    <span class="article article-der">der</span>
+                    <span class="lemma">Schritt</span>
+                    <svg class="ic wc-star"><use href="#i-star" /></svg>
+                  </div>
+                  <div class="wc-meta"><span>Plural: Schritte</span><span class="level">A2</span></div>
+                  <p class="fa wc-fa">گام، قدم</p>
+                  <p class="wc-example">Ein Schritt nach dem anderen.</p>
+                </article>
+                <article class="word-card">
+                  <div class="wc-top">
+                    <span class="article article-das">das</span>
+                    <span class="lemma">Ziel</span>
+                    <svg class="ic wc-star wc-starred"><use href="#i-star" /></svg>
+                  </div>
+                  <div class="wc-meta"><span>Plural: Ziele</span><span class="level">A2</span></div>
+                  <p class="fa wc-fa">هدف</p>
+                  <p class="wc-example">Das Ziel ist, frei zu sprechen.</p>
+                </article>
+              </div>
+
+              <nav class="app-nav">
+                <span class="nav-item nav-on"><svg class="ic"><use href="#i-book" /></svg><b>Library</b></span>
+                <span class="nav-item"><svg class="ic"><use href="#i-play" /></svg><b>Read</b></span>
+                <span class="nav-item"><svg class="ic"><use href="#i-cap" /></svg><b>Learn</b></span>
+                <span class="nav-item"><svg class="ic"><use href="#i-pencil" /></svg><b>Watch</b></span>
+                <span class="nav-item"><svg class="ic"><use href="#i-check" /></svg><b>Check</b></span>
+              </nav>
+
+              <div class="scrim" id="editorScrim"></div>
+              <div class="sheet" id="editor">
+                <div class="sheet-grab"></div>
+                <div class="sheet-head">
+                  <h2>New word</h2>
+                  <span class="icon-btn"><svg class="ic"><use href="#i-x" /></svg></span>
+                </div>
+                <div class="field">
+                  <span class="label">German word</span>
+                  <div class="input-row">
+                    <span class="article-pill active">die</span>
+                    <span class="typed" id="typeLemma">Weise</span>
+                    <span class="caret" id="caret1"></span>
+                    <span class="ai-mini"><svg class="ic"><use href="#i-sparkle" /></svg></span>
+                  </div>
+                </div>
+                <div class="field">
+                  <span class="label">Persian meaning</span>
+                  <div class="input-row">
+                    <span class="fa typed fa-typed" id="typeFa">روش، شیوه</span>
+                    <span class="caret" id="caret2"></span>
+                  </div>
+                </div>
+                <div class="field">
+                  <span class="label">German explanation</span>
+                  <div class="input-row">
+                    <span class="typed small" id="typeDe">Die Art, wie man etwas macht.</span>
+                    <span class="caret" id="caret3"></span>
+                  </div>
+                </div>
+                <div class="example-box">
+                  <span class="label">AI example</span>
+                  <p>Auf diese Weise lernen wir schneller.</p>
+                </div>
+                <button class="save-btn" id="saveWord">Save word</button>
+              </div>
+            </section>
+
+            <!-- 2 · Categories --------------------------------------------------------->
+            <section class="screen screen-categories" data-screen="2">
+              <div class="app-head">
+                <div>
+                  <h1>Categories</h1>
+                  <p>Folders for every part of life.</p>
+                </div>
+                <span class="round-plus"><svg class="ic"><use href="#i-plus" /></svg></span>
+              </div>
+              <div class="cat-card cat-green">
+                <div class="cat-top">
+                  <span class="cat-badge"><svg class="ic"><use href="#i-folder" /></svg></span>
+                  <div>
+                    <h3>Alltag</h3>
+                    <p>Everyday life · 3 sections</p>
+                  </div>
+                  <span class="cat-count" id="alltagCount">64</span>
+                </div>
+                <div class="section-row">
+                  <span class="sec-chip">Menschen <b>12</b></span>
+                  <span class="sec-chip">Gefühle <b>9</b></span>
+                  <span class="sec-chip">Zuhause <b>7</b></span>
+                </div>
+              </div>
+              <div class="cat-card cat-blue">
+                <div class="cat-top">
+                  <span class="cat-badge"><svg class="ic"><use href="#i-folder" /></svg></span>
+                  <div>
+                    <h3>Arbeit &amp; Schule</h3>
+                    <p>Work and study · 2 sections</p>
+                  </div>
+                  <span class="cat-count">41</span>
+                </div>
+                <div class="section-row">
+                  <span class="sec-chip">Büro <b>8</b></span>
+                  <span class="sec-chip">Prüfung <b>6</b></span>
+                </div>
+              </div>
+              <div class="cat-card cat-amber">
+                <div class="cat-top">
+                  <span class="cat-badge"><svg class="ic"><use href="#i-folder" /></svg></span>
+                  <div>
+                    <h3>Reisen</h3>
+                    <p>Travel · 2 sections</p>
+                  </div>
+                  <span class="cat-count">28</span>
+                </div>
+                <div class="section-row">
+                  <span class="sec-chip">Unterwegs <b>5</b></span>
+                  <span class="sec-chip">Hotel <b>4</b></span>
+                </div>
+              </div>
+
+              <div class="cat-summary" id="catSummary">
+                <div class="summary-head">
+                  <div>
+                    <span class="summary-kicker">This week</span>
+                    <p class="summary-title"><b id="summaryCount">121</b> words filed</p>
+                  </div>
+                  <span class="summary-ring">
+                    <svg viewBox="0 0 44 44" aria-hidden="true">
+                      <circle class="ring-track" cx="22" cy="22" r="18" />
+                      <circle class="ring-fill" id="ringFill" cx="22" cy="22" r="18" />
+                    </svg>
+                    <span>91%</span>
+                  </span>
+                </div>
+                <p class="summary-note"><b>9</b> words added this week</p>
+                <div class="summary-bar"><i id="summaryBar"></i></div>
+                <div class="summary-foot">
+                  <span class="summary-dot"></span>
+                  <span>Alltag is your strongest category</span>
+                </div>
+              </div>
+
+              <div class="unsorted" id="unsorted">
+                <div class="unsorted-head">
+                  <span class="unsorted-title">Needs a section</span>
+                  <span class="unsorted-count" id="unsortedCount">12</span>
+                </div>
+                <div class="unsorted-row">
+                  <span class="unsorted-chip"><span class="article article-der">der</span>Schritt</span>
+                  <span class="unsorted-chip"><span class="article article-das">das</span>Ziel</span>
+                  <span class="unsorted-more" id="unsortedMore">+10</span>
+                </div>
+              </div>
+
+              <div class="drag-chip" id="dragChip">
+                <span class="article article-die">die</span><span>Weise</span>
+                <span class="drag-dot"></span>
+              </div>
+
+              <nav class="app-nav">
+                <span class="nav-item"><svg class="ic"><use href="#i-book" /></svg><b>Library</b></span>
+                <span class="nav-item"><svg class="ic"><use href="#i-play" /></svg><b>Read</b></span>
+                <span class="nav-item"><svg class="ic"><use href="#i-cap" /></svg><b>Learn</b></span>
+                <span class="nav-item"><svg class="ic"><use href="#i-pencil" /></svg><b>Watch</b></span>
+                <span class="nav-item"><svg class="ic"><use href="#i-check" /></svg><b>Check</b></span>
+              </nav>
+            </section>
+
+            <!-- 3 · Learn + quiz ------------------------------------------------------->
+            <section class="screen screen-learn" data-screen="3">
+              <div class="app-head">
+                <div>
+                  <h1>Learn</h1>
+                  <p>One card at a time — grade it, then move on.</p>
+                </div>
+                <span class="avatar avatar-soft">21</span>
+              </div>
+              <div class="learn-meta"><span>2 / 21</span><span class="learn-bar"><i id="learnBar"></i></span></div>
+
+              <div class="flashcard" id="flashcard">
+                <div class="flash-inner">
+                  <div class="flash-face flash-front">
+                    <div class="flash-tags"><span class="article article-die">die</span><span class="level">B1 · noun</span></div>
+                    <div class="flash-word">Weise</div>
+                    <div class="flash-plural">Plural: Weisen</div>
+                    <div class="flash-tap"><svg class="ic"><use href="#i-sparkle" /></svg> Tap to reveal</div>
+                  </div>
+                  <div class="flash-face flash-back">
+                    <div class="flash-tags"><span class="flash-lang">Persian</span><span class="level">die Weise</span></div>
+                    <div class="fa flash-fa">روش، شیوه</div>
+                    <p class="flash-example">Auf diese Weise lernen wir schneller.</p>
+                    <span class="flash-translation">به این شکل سریع‌تر یاد می‌گیریم.</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="grade-row">
+                <button class="btn-ghost" id="stillBtn">Still learning</button>
+                <button class="btn-accent" id="knowBtn"><svg class="ic"><use href="#i-check" /></svg> I know this</button>
+              </div>
+
+              <div class="quiz-scrim" id="quizScrim"></div>
+              <div class="quiz" id="quiz">
+                <div class="quiz-tags"><span class="level">Artikel quiz</span><span class="level">1 of 5</span></div>
+                <p class="quiz-q"><span class="blank">___</span> Weise ist mir wichtig.</p>
+                <div class="quiz-options">
+                  <span class="option" id="optDer">der</span>
+                  <span class="option" id="optDie">die</span>
+                  <span class="option" id="optDas">das</span>
+                </div>
+                <p class="quiz-hint" id="quizHint">Choose the article</p>
+              </div>
+            </section>
+
+            <!-- 4 · Reader ------------------------------------------------------------->
+            <section class="screen screen-read" data-screen="4">
+              <div class="reader-head">
+                <span class="icon-btn"><svg class="ic"><use href="#i-chevron" /></svg></span>
+                <div>
+                  <h2>Effi Briest</h2>
+                  <p>Theodor Fontane · Chapter 3</p>
+                </div>
+                <span class="icon-btn"><svg class="ic"><use href="#i-bookmark" /></svg></span>
+              </div>
+              <div class="reader-progress"><i></i></div>
+              <div class="reader-page">
+                <p>
+                  Effi stand am Fenster und sah hinaus. Die Sonne war schon hinter den Dächern
+                  verschwunden, und die Straße lag still und grau.
+                </p>
+                <p class="reader-highlight" id="readerSentence">
+                  <mark id="readerMark">Auf diese Weise</mark> wurde der Abend langsam zu einem
+                  freundlichen Teil des Tages.
+                </p>
+                <p>
+                  Sie dachte an den Brief, den sie am Morgen gelesen hatte, und an alles, was
+                  darin unausgesprochen geblieben war.
+                </p>
+                <p>
+                  Sie blätterte zurück und las den Satz noch einmal. Vielleicht war es genau das,
+                  was sie heute brauchte.
+                </p>
+              </div>
+              <div class="reader-tip"><svg class="ic"><use href="#i-sparkle" /></svg> Tap any sentence to translate</div>
+
+              <div class="translate-sheet" id="translateSheet">
+                <div class="sheet-grab"></div>
+                <div class="translate-head">
+                  <span class="level">Persian</span>
+                  <span class="icon-btn small-btn"><svg class="ic"><use href="#i-x" /></svg></span>
+                </div>
+                <p class="fa translate-text">به این ترتیب، شب کم‌کم به بخشی آرام از روز تبدیل شد.</p>
+                <div class="translate-actions">
+                  <span class="soft-btn"><svg class="ic"><use href="#i-bookmark" /></svg> Save note</span>
+                  <span class="soft-btn"><svg class="ic"><use href="#i-volume" /></svg> Listen</span>
+                </div>
+              </div>
+            </section>
+
+            <!-- 5 · Watch -------------------------------------------------------------->
+            <section class="screen screen-watch" data-screen="5">
+              <div class="app-head">
+                <div>
+                  <h1>Watch</h1>
+                  <p>German video, made understandable.</p>
+                </div>
+                <span class="avatar avatar-soft"><svg class="ic"><use href="#i-globe" /></svg></span>
+              </div>
+              <div class="video-card">
+                <div class="video-scene">
+                  <div class="video-sun"></div>
+                  <div class="video-hill hill-1"></div>
+                  <div class="video-hill hill-2"></div>
+                  <div class="video-person"></div>
+                  <span class="video-label">DW · Alltagsdeutsch</span>
+                  <span class="video-time">12:34</span>
+                  <span class="play-btn" id="playBtn"><svg class="ic"><use href="#i-play" /></svg></span>
+                  <div class="subtitle">
+                    <p>Auf diese <mark>Weise</mark> lernen wir schneller.</p>
+                    <p class="fa sub-fa">به این شکل سریع‌تر یاد می‌گیریم.</p>
+                  </div>
+                </div>
+                <div class="video-controls">
+                  <span class="progress-track"><i id="videoProgress"></i></span>
+                  <div class="control-row">
+                    <span class="control-icons"><svg class="ic"><use href="#i-play" /></svg><svg class="ic"><use href="#i-volume" /></svg><span>04:12 / 12:34</span></span>
+                    <span class="control-icons"><span class="cc-pill">DE / FA</span><svg class="ic"><use href="#i-chevron" /></svg></span>
+                  </div>
+                </div>
+              </div>
+              <div class="watch-tip"><svg class="ic"><use href="#i-sparkle" /></svg> Tap a word for Persian</div>
+              <div class="queue-card">
+                <span class="level">Up next</span>
+                <p>Warum wir so gern reisen</p>
+                <span class="queue-meta">8:02 · A2</span>
+              </div>
+
+              <div class="video-vocab" id="videoVocab">
+                <div class="vv-head">
+                  <span class="level">Words in this video</span>
+                  <span class="vv-count">12 saved</span>
+                </div>
+                <div class="vv-row">
+                  <span class="vv-chip"><span class="article article-die">die</span>Weise</span>
+                  <span class="vv-chip">schneller</span>
+                  <span class="vv-chip">lernen</span>
+                  <span class="vv-more">+9</span>
+                </div>
+              </div>
+
+              <nav class="app-nav">
+                <span class="nav-item"><svg class="ic"><use href="#i-book" /></svg><b>Library</b></span>
+                <span class="nav-item"><svg class="ic"><use href="#i-play" /></svg><b>Read</b></span>
+                <span class="nav-item"><svg class="ic"><use href="#i-cap" /></svg><b>Learn</b></span>
+                <span class="nav-item nav-on"><svg class="ic"><use href="#i-pencil" /></svg><b>Watch</b></span>
+                <span class="nav-item"><svg class="ic"><use href="#i-check" /></svg><b>Check</b></span>
+              </nav>
+            </section>
+
+            <!-- 6 · Text check --------------------------------------------------------->
+            <section class="screen screen-check" data-screen="6">
+              <div class="app-head">
+                <div>
+                  <h1>Text Check</h1>
+                  <p>Goethe-style feedback, in seconds.</p>
+                </div>
+                <span class="avatar avatar-soft"><svg class="ic"><use href="#i-check" /></svg></span>
+              </div>
+              <div class="tabs">
+                <span class="tab tab-on">Schreiben</span>
+                <span class="tab">Sprechen</span>
+              </div>
+              <div class="check-card">
+                <span class="level">Your text · B1</span>
+                <p class="check-original" id="checkOriginal">Ich <s>habe</s> gestern <s>in der</s> Schule <s>gegangen</s>.</p>
+                <p class="check-corrected" id="checkCorrected">Ich <b>bin</b> gestern <b>in die</b> Schule <b>gegangen</b>.</p>
+                <div class="check-note" id="checkNote">
+                  <span class="note-dot"></span>
+                  Bewegung: <b>sein</b> + <b>in die Schule</b> (Akkusativ)
+                </div>
+              </div>
+              <div class="grade-card" id="gradeCard">
+                <div class="grade-left">
+                  <span class="grade-big">B1</span>
+                  <span class="grade-label">Solid</span>
+                </div>
+                <div class="grade-right">
+                  <span class="grade-score"><b id="gradeScore">87</b>/100</span>
+                  <span class="grade-bar"><i style="width: 87%"></i></span>
+                  <span class="grade-bar"><i style="width: 72%"></i></span>
+                  <span class="grade-bar"><i style="width: 91%"></i></span>
+                </div>
+              </div>
+              <div class="speak-card" id="speakCard">
+                <span class="mic-badge"><svg class="ic"><use href="#i-mic" /></svg></span>
+                <div class="speak-body">
+                  <b>Sprechen</b>
+                  <span>Record a short answer</span>
+                </div>
+                <div class="wave" id="wave">
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                </div>
+              </div>
+
+              <div class="focus-card" id="focusCard">
+                <div class="focus-head">
+                  <span class="level">Focus next</span>
+                  <span class="focus-total">2 patterns</span>
+                </div>
+                <div class="focus-row">
+                  <span class="focus-dot focus-amber"></span>
+                  <span class="focus-text">Dativ after <b>mit</b>, <b>nach</b>, <b>seit</b></span>
+                  <span class="focus-count">3</span>
+                </div>
+                <div class="focus-row">
+                  <span class="focus-dot focus-blue"></span>
+                  <span class="focus-text">Verb position after <b>weil</b></span>
+                  <span class="focus-count">2</span>
+                </div>
+              </div>
+
+              <div class="history-card" id="historyCard">
+                <div class="history-head">
+                  <span class="history-title">Recent checks</span>
+                  <span class="history-all">View all</span>
+                </div>
+                <div class="history-row">
+                  <span class="history-text">Mein Wochenende</span>
+                  <span class="history-grade">B1 · 84</span>
+                </div>
+                <div class="history-row">
+                  <span class="history-text">Ein Brief an die Schule</span>
+                  <span class="history-grade">A2 · 76</span>
+                </div>
+              </div>
+
+              <nav class="app-nav">
+                <span class="nav-item"><svg class="ic"><use href="#i-book" /></svg><b>Library</b></span>
+                <span class="nav-item"><svg class="ic"><use href="#i-play" /></svg><b>Read</b></span>
+                <span class="nav-item"><svg class="ic"><use href="#i-cap" /></svg><b>Learn</b></span>
+                <span class="nav-item"><svg class="ic"><use href="#i-pencil" /></svg><b>Watch</b></span>
+                <span class="nav-item nav-on"><svg class="ic"><use href="#i-check" /></svg><b>Check</b></span>
+              </nav>
+            </section>
+          </div>
+        </div>
+      </div>
+
+      <!-- Captions -------------------------------------------------------------->
+      <div class="captions" id="captions">
+        <div class="caption" data-caption="1">
+          <span class="step">01 · ADD</span>
+          <h2>Build your library.</h2>
+          <p>Type a word — Gemini fills in the article, meanings and examples.</p>
+        </div>
+        <div class="caption" data-caption="2">
+          <span class="step">02 · ORGANISE</span>
+          <h2>Make it yours.</h2>
+          <p>Group words into categories and sections that match your life.</p>
+        </div>
+        <div class="caption" data-caption="3">
+          <span class="step">03 · PRACTISE</span>
+          <h2>A little every day.</h2>
+          <p>Flashcards, quizzes and verb groups remember what you know.</p>
+        </div>
+        <div class="caption" data-caption="4">
+          <span class="step">04 · READ</span>
+          <h2>Read real German.</h2>
+          <p>Tap any sentence for Persian, then save the line as a note.</p>
+        </div>
+        <div class="caption" data-caption="5">
+          <span class="step">05 · WATCH</span>
+          <h2>Watch and understand.</h2>
+          <p>Bilingual subtitles turn every video into a lesson.</p>
+        </div>
+        <div class="caption" data-caption="6">
+          <span class="step">06 · GET FEEDBACK</span>
+          <h2>Know what to fix.</h2>
+          <p>Goethe-style corrections for writing and speaking.</p>
+        </div>
+      </div>
+
+      <!-- Intro / outro lockups --------------------------------------------------->
+      <div class="intro" id="intro">
+        <div class="intro-mark" id="introMark">
+          <svg viewBox="0 0 64 64" role="img" aria-label="Wortschatz">
+            <rect x="1" y="1" width="62" height="62" rx="11" fill="var(--accent)" />
+            <g class="intro-book">
+              <path
+                d="M32 25.5c-3.6-2.9-8.4-4.4-13.4-4.4H15v21.4h3.4c5 0 9.9 1.5 13.6 4.4"
+              />
+              <path
+                d="M32 25.5c3.6-2.9 8.4-4.4 13.4-4.4H49v21.4h-3.4c-5 0-9.9 1.5-13.6 4.4"
+              />
+              <path d="M35 30.5 38.5 37.5 42 30.5" />
+              <path d="M42 30.5 45.5 37.5 49 30.5" />
+            </g>
+            <g class="intro-dots">
+              <circle cx="26" cy="50" r="3" fill="#e6eefb" />
+              <circle cx="32" cy="50" r="3" fill="#fbe8ed" />
+              <circle cx="38" cy="50" r="3" fill="#e4f4ec" />
+              <circle cx="26" cy="50" r="1.6" fill="var(--der)" />
+              <circle cx="32" cy="50" r="1.6" fill="var(--die)" />
+              <circle cx="38" cy="50" r="1.6" fill="var(--das)" />
+            </g>
+          </svg>
+        </div>
+        <div class="intro-word">Wortschatz</div>
+        <div class="intro-tag">German vocabulary, organised your way.</div>
+        <div class="intro-dots-row"><i></i><i></i><i></i></div>
+      </div>
+
+      <div class="outro" id="outro">
+        <div class="outro-mark">
+          <svg viewBox="0 0 64 64" role="img" aria-label="Wortschatz">
+            <rect x="1" y="1" width="62" height="62" rx="11" fill="var(--accent)" />
+            <g>
+              <path
+                d="M32 25.5c-3.6-2.9-8.4-4.4-13.4-4.4H15v21.4h3.4c5 0 9.9 1.5 13.6 4.4"
+              />
+              <path
+                d="M32 25.5c3.6-2.9 8.4-4.4 13.4-4.4H49v21.4h-3.4c-5 0-9.9 1.5-13.6 4.4"
+              />
+              <path d="M35 30.5 38.5 37.5 42 30.5" />
+              <path d="M42 30.5 45.5 37.5 49 30.5" />
+            </g>
+            <g>
+              <circle cx="26" cy="50" r="3" fill="#e6eefb" />
+              <circle cx="32" cy="50" r="3" fill="#fbe8ed" />
+              <circle cx="38" cy="50" r="3" fill="#e4f4ec" />
+              <circle cx="26" cy="50" r="1.6" fill="var(--der)" />
+              <circle cx="32" cy="50" r="1.6" fill="var(--die)" />
+              <circle cx="38" cy="50" r="1.6" fill="var(--das)" />
+            </g>
+          </svg>
+        </div>
+        <div class="outro-word">Wortschatz</div>
+        <div class="outro-tag">Your German, all in one place.</div>
+        <div class="outro-features">
+          <span>Words</span><span>Reading</span><span>Video</span><span>Feedback</span>
+        </div>
+        <div class="outro-foot">for Persian-speaking learners</div>
+      </div>
+
+      <div class="timeline-line" aria-hidden="true"><i id="timelineFill"></i></div>
+      <div class="replay" id="replay" title="Replay">↻</div>
+    </main>
+
+    <script src="assets/motion.js"></script>
+  </body>
+</html>

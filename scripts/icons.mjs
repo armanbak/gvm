@@ -3,11 +3,14 @@
  * artwork is the same mark as `LogoMark`, rasterised through the Playwright
  * browser that the e2e suite already ships, so the app and its icons agree.
  *
- * The Android splash screen is built from the maskable icon, so that variant
- * draws the mark on an accent circle inside an opaque background-coloured
- * square. Chrome's WebAPK pipeline pads maskable art before applying the
- * adaptive mask; the circle therefore fills the visible mask on a circular
- * launcher and the background-coloured corners disappear into the splash.
+ * The mark is a rounded square, never a circle. Android launchers apply their
+ * own adaptive mask (circle, squircle, rounded square) to the maskable icon,
+ * so that variant is full-bleed accent with the book inside the 80% safe
+ * circle; the rounded-square icons are for every surface that shows artwork
+ * as-is (favicon, Windows/Linux, iOS via apple-touch-icon). The maskable art
+ * is kept deliberately compact so the mark does not feel oversized next to
+ * other apps, and full-bleed so the Android splash shows a big, solid tile
+ * instead of a small circle floating in background-coloured padding.
  *
  * Run: node scripts/icons.mjs
  */
@@ -48,27 +51,20 @@ const BOOK = `
 
 /**
  * @param {number} size edge length in pixels
- * @param {'rounded'|'circle'|'full'|'maskable'} style rounded card for the
- *   favicons, a circular badge for the home-screen icons, edge-to-edge for
- *   iOS, and an accent circle on an opaque square for the maskable icon.
+ * @param {'rounded'|'full'|'maskable'} style rounded-square card for surfaces
+ *   that show the artwork as-is, edge-to-edge for iOS (which applies its own
+ *   corner radius), and a full-bleed tile for the Android adaptive mask.
  *
- * The maskable variant is what Chrome puts on the Android splash screen, and
- * WebAPK pads it before masking. Drawing the circle at radius 29 and the book
- * at 1.12 of its usual size fills the mask while keeping every stroke inside
- * the safe zone; the background-coloured corners vanish into the splash.
+ * The glyph is 0.92 of the original drawing on rounded/full icons, which
+ * leaves a comfortable margin inside the card, and 0.86 on the maskable one,
+ * which keeps every stroke and all three dots inside the 80% safe circle.
  */
 function artwork(size, style) {
-  const scale = { rounded: 1, circle: 1.25, full: 1.12, maskable: 1.12 }[style]
-  let plate
-  if (style === 'maskable') {
-    plate = `<rect width="64" height="64" fill="${COLORS.background}"/><circle cx="32" cy="32" r="29" fill="${COLORS.accent}"/>`
-  } else if (style === 'circle') {
-    plate = `<circle cx="32" cy="32" r="31" fill="${COLORS.accent}"/>`
-  } else if (style === 'full') {
-    plate = `<rect width="64" height="64" fill="${COLORS.accent}"/>`
-  } else {
-    plate = `<rect width="64" height="64" rx="14" fill="${COLORS.accent}"/>`
-  }
+  const scale = { rounded: 0.92, full: 0.92, maskable: 0.86 }[style]
+  const plate =
+    style === 'rounded'
+      ? `<rect width="64" height="64" rx="11" fill="${COLORS.accent}"/>`
+      : `<rect width="64" height="64" fill="${COLORS.accent}"/>`
   const mark = `<g transform="translate(32 32) scale(${scale}) translate(-32 -32)">${BOOK}</g>`
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 64 64">${plate}${mark}</svg>`
 }
@@ -83,6 +79,7 @@ const MANIFEST = {
   icons: [
     { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
     { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+    { src: '/icons/maskable-384.png', sizes: '384x384', type: 'image/png', purpose: 'maskable' },
     { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
   ],
   theme_color: COLORS.background,
@@ -91,12 +88,17 @@ const MANIFEST = {
   start_url: '/',
 }
 
-const browser = await chromium.launch()
+// `CHROMIUM_PATH` lets a machine reuse its system Chromium; the default is the
+// Playwright-managed browser that `npm run test:e2e` already needs.
+const browser = await chromium.launch(
+  process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {},
+)
 const page = await browser.newPage()
 
 for (const [name, size, style] of [
-  ['icon-192.png', 192, 'circle'],
-  ['icon-512.png', 512, 'circle'],
+  ['icon-192.png', 192, 'rounded'],
+  ['icon-512.png', 512, 'rounded'],
+  ['maskable-384.png', 384, 'maskable'],
   ['maskable-512.png', 512, 'maskable'],
   ['apple-touch-icon.png', 180, 'full'],
   ['favicon-32.png', 32, 'rounded'],
@@ -116,4 +118,4 @@ writeFileSync(
   `${JSON.stringify(MANIFEST, null, 2).replace('"\u200B"', '"\\u200B"')}\n`,
 )
 
-console.log('[icons] wrote', 'manifest.webmanifest', 'and 6 files under icons/')
+console.log('[icons] wrote', 'manifest.webmanifest', 'and 7 files under icons/')

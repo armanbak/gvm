@@ -40,6 +40,13 @@ categories and sections, with Learn, Quiz and Verb-group practice built on top.
 - **Import and export** — full backup, spreadsheet CSV, and three ways to bring
   words in (see below).
 
+## See it in motion
+
+[Watch the 50-second how-to](docs/motion/wortschatz-how-to.mp4) — add, organise,
+practise, read, watch and get feedback in one pass. The
+[poster](docs/motion/poster.png) and the
+[seekable HTML composition](docs/motion/how-to.html) live in `docs/motion/`.
+
 ## Stack
 
 | Layer | Choice                                                                 |
@@ -140,6 +147,8 @@ same review screen, and their _Replace_ mode goes through the original
 | `npm run dev`      | Vite + `wrangler dev` together                                     |
 | `npm run migrate`  | apply migrations to the local D1                                   |
 | `npm run seed`     | load the demo account                                              |
+| `npm run icons`    | regenerate the PWA icons and manifest                              |
+| `npm run motion`   | render the how-to video and poster (see `docs/motion/README.md`)   |
 | `npm run verify`   | typecheck + lint (zero warnings) + all three test projects + build |
 | `npm run test:e2e` | Playwright smoke test (starts both dev servers)                    |
 | `npm run build`    | build the SPA and dry-run the Worker bundle                        |
@@ -156,7 +165,7 @@ apps/web/          the SPA
 apps/worker/       the Hono API, D1 repositories, migrations consumer
 migrations/        SQL migrations
 e2e/               Playwright specs
-docs/              DECISIONS.md and screenshots
+docs/              DECISIONS.md, screenshots and the how-to motion graphic
 ```
 
 Every non-obvious choice is recorded in [`docs/DECISIONS.md`](docs/DECISIONS.md).
