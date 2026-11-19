@@ -79,7 +79,9 @@ export function QuickAccessMenu() {
 
   return (
     <>
-      <Menu.Root open={open} onOpenChange={setOpen}>
+      {/* Non-modal keeps the page scrollbar in place; a menu must not lock the
+          document the way a dialog does. */}
+      <Menu.Root open={open} onOpenChange={setOpen} modal={false}>
         <Menu.Trigger asChild>
           <motion.button
             type="button"

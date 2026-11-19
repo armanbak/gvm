@@ -70,7 +70,8 @@ function Item({
 export function WordCardMenu({ word, inSection, inCategory, onAction }: WordCardMenuProps) {
   const known = word.knownStatus === 'known'
   return (
-    <Menu.Root>
+    // Non-modal: opening the menu must not hide the page scrollbar.
+    <Menu.Root modal={false}>
       <Menu.Trigger asChild>
         <button
           type="button"

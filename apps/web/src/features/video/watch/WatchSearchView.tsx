@@ -110,7 +110,8 @@ function FilterMenu<T extends string>({
 }) {
   const current = options.find((option) => option.value === value)?.label ?? value
   return (
-    <Menu.Root>
+    // Non-modal: filtering must not lock the page scroll.
+    <Menu.Root modal={false}>
       <Menu.Trigger asChild>
         <button
           type="button"

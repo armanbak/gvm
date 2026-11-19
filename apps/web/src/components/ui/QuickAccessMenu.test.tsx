@@ -53,6 +53,16 @@ describe('QuickAccessMenu', () => {
     expect(screen.getByTestId('path')).toHaveTextContent('/settings')
   })
 
+  it('keeps the page scrollbar while the menu is open', async () => {
+    renderMenu()
+    openMenu()
+    expect(await screen.findByRole('menuitem', { name: 'Settings' })).toBeInTheDocument()
+    // Radix's modal menu locks the document through react-remove-scroll, which
+    // hides the page scrollbar; the menu must stay non-modal instead.
+    expect(document.body).not.toHaveAttribute('data-scroll-locked')
+    expect(document.body.style.overflow).not.toBe('hidden')
+  })
+
   it('still shows the theme switch and sign out', async () => {
     renderMenu()
     openMenu()
