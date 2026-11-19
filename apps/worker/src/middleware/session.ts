@@ -8,11 +8,19 @@ import type { AppEnv } from '../types'
 export const SESSION_COOKIE = 'wortschatz_session'
 
 /**
- * Reads the session cookie and exposes the signed-in user id as a context
- * variable. Never trusts a `userId` supplied by the client.
+ * Reads the session cookie (web) or a bearer token (native app) and exposes the
+ * signed-in user id as a context variable. Never trusts a `userId` supplied by
+ * the client. Both credentials are the same opaque session token; only the
+ * transport differs.
  */
 export const sessionMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
-  const token = getCookie(c, SESSION_COOKIE)
+  let token = getCookie(c, SESSION_COOKIE)
+  if (!token) {
+    const authorization = c.req.header('authorization')
+    if (authorization?.toLowerCase().startsWith('bearer ')) {
+      token = authorization.slice(7).trim()
+    }
+  }
   if (token) {
     const userId = await findUserIdByToken(getDb(c.env), await sha256Hex(token))
     if (userId) c.set('userId', userId)
