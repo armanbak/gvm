@@ -35,7 +35,7 @@ interface YTPlayer {
   getCurrentTime: () => number
   getDuration?: () => number
   seekTo: (seconds: number, allowSeekAhead: boolean) => void
-  loadVideoById: (videoId: string) => void
+  loadVideoById: (videoId: string, startSeconds?: number) => void
   pauseVideo?: () => void
   playVideo?: () => void
   destroy: () => void
@@ -135,7 +135,11 @@ export function YouTubePlayer({
   onQualityChange,
   onQualitiesChange,
 }: YouTubePlayerProps) {
-  const [started, setStarted] = useState(false)
+  // The frame is created once, for the video that was showing when the reader
+  // tapped play. Later videos use loadVideoById, so React must never touch the
+  // iframe src again: a reload would race the API and blank the player.
+  const [frame, setFrame] = useState<{ videoId: string; startSeconds: number } | null>(null)
+  const started = frame !== null
   const [thumbFailed, setThumbFailed] = useState(false)
   const [failed, setFailed] = useState(false)
   // If the API script is blocked, controls=0 would leave a video with no way
@@ -152,6 +156,7 @@ export function YouTubePlayer({
   const onDurationChangeRef = useRef(onDurationChange)
   const onPlayingChangeRef = useRef(onPlayingChange)
   const onEndedRef = useRef(onEnded)
+  const videoIdRef = useRef(videoId)
   const startSecondsRef = useRef(startSeconds)
   const playbackRateRef = useRef(playbackRate)
   const qualityRef = useRef(quality)
@@ -163,6 +168,7 @@ export function YouTubePlayer({
   onDurationChangeRef.current = onDurationChange
   onPlayingChangeRef.current = onPlayingChange
   onEndedRef.current = onEnded
+  videoIdRef.current = videoId
   startSecondsRef.current = startSeconds
   playbackRateRef.current = playbackRate
   qualityRef.current = quality
@@ -179,12 +185,13 @@ export function YouTubePlayer({
 
   // A new video in an existing player: load it without remounting.
   useEffect(() => {
-    if (started && playerRef.current) {
-      try {
-        playerRef.current.loadVideoById(videoId)
-      } catch {
-        /* player not ready yet; the fresh instance loads the right video */
-      }
+    if (!started || !playerRef.current) return
+    try {
+      const resume = Math.max(0, startSecondsRef.current)
+      if (resume > 1) playerRef.current.loadVideoById(videoId, resume)
+      else playerRef.current.loadVideoById(videoId)
+    } catch {
+      /* player not ready yet; onReady loads the current id once it is */
     }
   }, [videoId, started])
 
@@ -238,8 +245,11 @@ export function YouTubePlayer({
     }
   }, [toggleSignal])
 
+  // The player belongs to the frame, not to one video: videoId changes travel
+  // through loadVideoById above. Depending on videoId here used to tear the
+  // player down and call destroy(), which removes the iframe from the DOM.
   useEffect(() => {
-    if (!started || !iframeRef.current) return
+    if (!started || apiFailed || !iframeRef.current) return
     let cancelled = false
     let pollId = 0
     const iframe = iframeRef.current
@@ -325,7 +335,18 @@ export function YouTubePlayer({
               publishQualities(player)
               publishDuration(player)
               const resume = Math.max(0, startSecondsRef.current)
-              if (resume > 1) {
+              // The reader can switch videos while the API script is still
+              // loading; the frame still holds the first id, so catch up here.
+              const target = videoIdRef.current
+              if (frame && target !== frame.videoId) {
+                try {
+                  if (resume > 1) player.loadVideoById(target, resume)
+                  else player.loadVideoById(target)
+                  if (resume > 1) onTimeRef.current?.(resume)
+                } catch {
+                  /* the next state change can retry through the regular path */
+                }
+              } else if (resume > 1) {
                 try {
                   player.seekTo(resume, true)
                   onTimeRef.current?.(resume)
@@ -412,7 +433,7 @@ export function YouTubePlayer({
       }
       playerRef.current = null
     }
-  }, [started, videoId])
+  }, [started, apiFailed, frame])
 
   // A Persian bubble holds the video still while it is open, then hands
   // playback back — but only if it was playing when the bubble arrived.
@@ -446,8 +467,9 @@ export function YouTubePlayer({
           fill ? 'h-full' : '',
         ].join(' ')}
         onClick={() => {
-          setStarted(true)
-          onTimeRef.current?.(Math.max(0, startSecondsRef.current))
+          const resume = Math.max(0, startSecondsRef.current)
+          setFrame({ videoId, startSeconds: resume })
+          onTimeRef.current?.(resume)
         }}
         aria-label="Load the YouTube player"
       >
@@ -480,9 +502,12 @@ export function YouTubePlayer({
   }
 
   const origin = typeof window !== 'undefined' ? window.location.origin : ''
-  const resumeParam = startSeconds > 1 ? `&start=${Math.floor(startSeconds)}` : ''
+  // Only the native-controls fallback may change the src: every other video
+  // change goes through the API, which keeps this iframe (and the video) alive.
+  const srcVideo = apiFailed ? { videoId, startSeconds: 0 } : (frame ?? { videoId, startSeconds })
+  const resumeParam = srcVideo.startSeconds > 1 ? `&start=${Math.floor(srcVideo.startSeconds)}` : ''
   const src =
-    `https://www.youtube-nocookie.com/embed/${videoId}` +
+    `https://www.youtube-nocookie.com/embed/${srcVideo.videoId}` +
     // controls=0 is the only way to remove YouTube's volume, settings and
     // captions buttons. The app owns play/seek in the control strip instead.
     // `controls=1` only appears if the API script itself cannot load.

@@ -22,6 +22,8 @@ function installYtMock(
   const getAvailableQualityLevels = vi.fn(() => ['hd1080', 'hd720'])
   const unloadModule = vi.fn()
   const setOption = vi.fn()
+  const loadVideoById = vi.fn()
+  const destroy = vi.fn()
   const instances: unknown[] = []
   const PlayerMock = vi.fn(function (
     this: unknown,
@@ -39,7 +41,7 @@ function installYtMock(
       getCurrentTime: () => current.value,
       getDuration: () => 312,
       seekTo,
-      loadVideoById: vi.fn(),
+      loadVideoById,
       pauseVideo,
       playVideo,
       setPlaybackRate,
@@ -48,7 +50,7 @@ function installYtMock(
       getAvailableQualityLevels,
       unloadModule,
       setOption,
-      destroy: vi.fn(),
+      destroy,
     }
   })
   Object.defineProperty(window, 'YT', {
@@ -69,6 +71,8 @@ function installYtMock(
     getAvailableQualityLevels,
     unloadModule,
     setOption,
+    loadVideoById,
+    destroy,
   }
 }
 
@@ -124,6 +128,24 @@ describe('YouTubePlayer', () => {
     await waitFor(() => expect(seekTo).toHaveBeenCalledWith(75.4, true))
     expect(screen.getByTitle('YouTube video').getAttribute('src')).toBe(srcBefore)
     expect(onTime).toHaveBeenCalledWith(75.4)
+  })
+
+  it('keeps the frame mounted and loads the next video through the API', async () => {
+    const current = { value: 0 }
+    const { loadVideoById, destroy } = installYtMock(current)
+    const { rerender } = render(<YouTubePlayer videoId="dQw4w9WgXcQ" seekSignal={null} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Load the YouTube player' }))
+    const frame = await screen.findByTitle('YouTube video')
+
+    // Switching videos must not destroy the iframe: destroy() removes it from
+    // the DOM, leaving the rebuilt player attached to nothing until a reload.
+    rerender(<YouTubePlayer videoId="aaaaaaaaaaa" seekSignal={null} />)
+
+    await waitFor(() => expect(loadVideoById).toHaveBeenCalledWith('aaaaaaaaaaa'))
+    expect(destroy).not.toHaveBeenCalled()
+    expect(screen.getByTitle('YouTube video')).toBe(frame)
+    expect(frame).toHaveAttribute('src', expect.stringContaining('dQw4w9WgXcQ'))
   })
 
   it('reports the real player position and duration on a poll', async () => {
