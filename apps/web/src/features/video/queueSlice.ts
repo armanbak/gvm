@@ -29,11 +29,17 @@ export interface QueueItem {
   /** Persian meaning from an instant lookup; absent until looked up. */
   persian?: string | null
   persianNote?: string | null
+  /** Base form/lemma when the instant answer used form hints. */
+  persianLemma?: string | null
+  /** Short Persian split/preposition note when form hints were on. */
+  persianFormNote?: string | null
   persianStatus?: PersianStatus
   /** Sentence the cached Persian was translated for; guards polysemy reuse. */
   persianSentence?: string | null
   /** Bubble model that produced the cached Persian; guards model switches. */
   persianModel?: string | null
+  /** Whether the cached Persian was generated with form hints on. */
+  persianFormHints?: boolean
 }
 
 const QUEUE_PREFIX = 'wortschatz.videoQueue.v2:'
@@ -89,8 +95,11 @@ function normalizeItem(item: QueueItem, fallbackKey: string): QueueItem {
     particle: typeof item.particle === 'string' ? item.particle : null,
     persian: typeof item.persian === 'string' ? item.persian : null,
     persianNote: typeof item.persianNote === 'string' ? item.persianNote : null,
+    persianLemma: typeof item.persianLemma === 'string' ? item.persianLemma : null,
+    persianFormNote: typeof item.persianFormNote === 'string' ? item.persianFormNote : null,
     persianSentence: typeof item.persianSentence === 'string' ? item.persianSentence : null,
     persianModel: typeof item.persianModel === 'string' ? item.persianModel : null,
+    persianFormHints: item.persianFormHints === true,
     persianStatus: item.persianStatus ?? 'idle',
   }
 }
@@ -253,6 +262,7 @@ const queueSlice = createSlice({
             sentence?: string | null
             videoKey?: string | null
             model?: string | null
+            formHints?: boolean
           }
       >,
     ) {
@@ -260,6 +270,7 @@ const queueSlice = createSlice({
       const sentence = typeof action.payload === 'string' ? undefined : action.payload.sentence
       const videoKey = typeof action.payload === 'string' ? undefined : action.payload.videoKey
       const model = typeof action.payload === 'string' ? undefined : action.payload.model
+      const formHints = typeof action.payload === 'string' ? undefined : action.payload.formHints
       const matches = (entry: QueueItem): boolean =>
         entry.surface.toLowerCase() === surface.toLowerCase() &&
         (videoKey === undefined || queueItemVideoKey(entry) === videoKey)
@@ -272,8 +283,16 @@ const queueSlice = createSlice({
       const item = sentence === undefined ? state.find(matches) : exact
       if (item) {
         const modelChanged = model !== undefined && item.persianModel !== model
+        const hintsChanged = formHints !== undefined && item.persianFormHints !== formHints
         if (model !== undefined) item.persianModel = model
-        if (item.persianStatus !== 'ready' || modelChanged) item.persianStatus = 'loading'
+        if (formHints !== undefined) item.persianFormHints = formHints
+        if (hintsChanged) {
+          item.persianLemma = null
+          item.persianFormNote = null
+        }
+        if (item.persianStatus !== 'ready' || modelChanged || hintsChanged) {
+          item.persianStatus = 'loading'
+        }
       }
     },
     persianReady(
@@ -282,9 +301,12 @@ const queueSlice = createSlice({
         surface: string
         persian: string
         persianNote?: string | null
+        lemma?: string | null
+        formNote?: string | null
         sentence?: string | null
         videoKey?: string | null
         model?: string | null
+        formHints?: boolean
       }>,
     ) {
       const matches = (entry: QueueItem): boolean =>
@@ -304,8 +326,13 @@ const queueSlice = createSlice({
       if (item) {
         item.persian = action.payload.persian
         item.persianNote = action.payload.persianNote ?? null
+        item.persianLemma = action.payload.lemma ?? null
+        item.persianFormNote = action.payload.formNote ?? null
         if (action.payload.sentence !== undefined) item.persianSentence = action.payload.sentence
         if (action.payload.model !== undefined) item.persianModel = action.payload.model
+        if (action.payload.formHints !== undefined) {
+          item.persianFormHints = action.payload.formHints
+        }
         item.persianStatus = 'ready'
       }
     },

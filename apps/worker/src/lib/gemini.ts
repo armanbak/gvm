@@ -77,7 +77,11 @@ const READING_TIMEOUT_MS = 25_000
  */
 const FALLBACK_MODEL_ID = 'gemini-3.5-flash'
 /** Instant Persian bubble: tiny JSON answer, so fail fast and let the UI retry. */
-const PERSIAN_ONLY_TIMEOUT_MS = 6_000
+const PERSIAN_ONLY_TIMEOUT_MS = 4_000
+/** A tap must answer or hand off to the stable fallback within this budget. */
+const PERSIAN_ONLY_TOTAL_TIMEOUT_MS = 4_000
+/** The stable fallback still has to feel instant; do not restart a long clock. */
+const PERSIAN_ONLY_FALLBACK_TIMEOUT_MS = 2_500
 /** Background batch prefetch: larger answer, but still bounded. */
 const PERSIAN_BATCH_TIMEOUT_MS = 20_000
 /** Instant Persian bubble: one meaning plus its short explanation, kept tight. */
@@ -85,15 +89,14 @@ const PERSIAN_ONLY_MAX_OUTPUT_TOKENS = 400
 /** Enough for ten compact items plus their CEFR levels and meaning notes. */
 const PERSIAN_BATCH_MAX_OUTPUT_TOKENS = 2_000
 /**
- * Interactive lookups race a second key if the first has not answered by now.
- * Normal calls finish well before this, so only the slow tail pays for a hedge.
+ * Interactive lookups race exactly one extra key if the first has not answered
+ * by now. Normal calls finish well before this, so only a genuinely stalled key
+ * pays for a hedge; the delay must stay well above a typical lite answer or
+ * every tap would spend quota on two keys.
  */
-const INTERACTIVE_HEDGE_MS = 350
-/**
- * Last key slot that answered an interactive lookup. Preferring it avoids
- * starting every tap on a key that is temporarily rate-limited or unhealthy.
- */
-let lastGoodInteractiveSlot: number | null = null
+const INTERACTIVE_HEDGE_MS = 1_500
+/** One interactive lookup may have the first key and one hedge in flight at once. */
+const MAX_INTERACTIVE_IN_FLIGHT = 2
 /** A quota-limited key/model pair rests for a minute or Google's retry delay. */
 const KEY_QUOTA_COOLDOWN_MS = 60_000
 /** A rejected key stays out of rotation until it is fixed or replaced. */
@@ -147,6 +150,13 @@ export interface GeminiOptions {
   keyIndex?: number
   /** Random per-run start offset from the browser; spreads small runs across keys. */
   keyOffset?: number
+  /**
+   * Internal attempt cap. The stable-model fallback sets this to one so a quota
+   * exhaustion does not replay the whole key ring on a second model.
+   */
+  maxAttempts?: number
+  /** Internal per-attempt timeout; the instant fallback uses a shorter one. */
+  timeoutMs?: number
   /** Injected in tests so the network is never touched. */
   fetchImpl?: typeof fetch
 }
@@ -155,22 +165,39 @@ export interface GeminiOptions {
 export function splitKeys(secret: string | undefined): string[] {
   const keys = (secret ?? '')
     .split(/[\s,;]+/)
-    .map((key) => key.trim().replace(/^['"]+|['"]+$/g, '').trim())
+    .map((key) =>
+      key
+        .trim()
+        .replace(/^['"]+|['"]+$/g, '')
+        .trim(),
+    )
     .filter(Boolean)
   return [...new Set(keys)]
 }
 
-/** True while a key/model pair is cooling down after quota or auth rejection. */
-function keyIsCooling(model: string, key: string, now = Date.now()): boolean {
+/** Milliseconds left on a key/model cooldown; 0 when the key is usable. */
+function keyCooldownRemaining(model: string, key: string, now = Date.now()): number {
   const id = `${model}\u0000${key}`
   const until = keyHealth.get(id)
-  if (until === undefined) return false
-  if (until > now) return true
+  if (until === undefined) return 0
+  const remaining = until - now
+  if (remaining > 0) return remaining
   keyHealth.delete(id)
-  return false
+  return 0
 }
 
-/** Remembers only key-specific failures; model-wide errors would block every key. */
+/** True while a key/model pair is cooling down after quota or auth rejection. */
+function keyIsCooling(model: string, key: string, now = Date.now()): boolean {
+  return keyCooldownRemaining(model, key, now) > 0
+}
+
+/**
+ * Remembers key-specific failures. A quota or auth rejection cools that
+ * key/model pair; every other key stays available, so one rejected project
+ * never makes the whole model look dead. There is deliberately no model-wide
+ * circuit: if several keys fail, an instant tap still walks the rest of the
+ * ring before it declares the ring exhausted or hands off to the fallback.
+ */
 function noteKeyFailure(model: string, key: string, error: AiErrorInfo): void {
   let cooldown = 0
   if (error.kind === 'quota') {
@@ -185,10 +212,9 @@ function noteKeySuccess(model: string, key: string): void {
   keyHealth.delete(`${model}\u0000${key}`)
 }
 
-/** Test hook: forget every cooldown and the preferred interactive slot. */
+/** Test hook: forget every key cooldown. */
 export function clearKeyHealth(): void {
   keyHealth.clear()
-  lastGoodInteractiveSlot = null
 }
 
 /** A key rejection that another key can recover from; not an input problem. */
@@ -233,8 +259,23 @@ export async function runGemini(options: GeminiOptions): Promise<GeminiResult> {
   }
   // The chosen model is overloaded, unreachable or too slow. One explicit
   // retry on a stable model is better than showing an empty page; when that
-  // also fails, report the original error so the reason stays truthful.
-  const fallback = await runGeminiOnModel({ ...options, model: FALLBACK_MODEL_ID })
+  // also fails, report the original error so the reason stays truthful. The
+  // retry is a single key attempt: replaying the whole ring would multiply the
+  // quota cost of an already exhausted model. Move past every slot the failed
+  // tap already used so the fallback starts on the next project in rotation.
+  const triedSlots = result.slot?.tried
+  const lastTried = triedSlots?.[triedSlots.length - 1]
+  const fallbackOffset =
+    lastTried !== undefined ? lastTried + 1 : options.keyOffset
+  const fallback = await runGeminiOnModel({
+    ...options,
+    model: FALLBACK_MODEL_ID,
+    maxAttempts: 1,
+    keyOffset: fallbackOffset,
+    // The lite attempt may already have spent the whole tap budget. Give the
+    // stable model a short, separate clock instead of restarting the full one.
+    ...(options.task === 'persian_only' ? { timeoutMs: PERSIAN_ONLY_FALLBACK_TIMEOUT_MS } : {}),
+  })
   return fallback.ok ? fallback : result
 }
 
@@ -257,10 +298,10 @@ function shouldFallBackToStableModel(
 ): boolean {
   if (requestedModel === FALLBACK_MODEL_ID) return false
   if (!isModelId(FALLBACK_MODEL_ID)) return false
-  // The instant bubble already failed over across every key. Quota is often
-  // tracked per model, so one retry on the stable model can still answer the
-  // tap instead of leaving the word empty.
-  if (options.task === 'persian_only' || options.task === 'persian_batch') {
+  // The instant bubble already failed over across the configured keys. Quota
+  // is often tracked per model, so one retry on the stable model can still
+  // answer the tap instead of leaving the word empty.
+  if (options.task === 'persian_only') {
     return (
       error.kind === 'quota' ||
       error.kind === 'server' ||
@@ -268,20 +309,62 @@ function shouldFallBackToStableModel(
       error.kind === 'network'
     )
   }
+  // Background prefetch is speculative: never spend the stable model's quota
+  // on it, or warming one subtitle can starve the reader's next tap.
+  if (options.task === 'persian_batch') return false
   return error.kind === 'server' || error.kind === 'timeout' || error.kind === 'network'
 }
 
-/** Rotation order from `startSlot`: healthy keys first, cooling keys only as a last resort. */
-function orderedSlots(keys: string[], model: string, startSlot: number): number[] {
+interface SlotPlan {
+  /** Key slots to try in order: healthy first, then cooling keys when asked. */
+  slots: number[]
+  /** Every configured key was still cooling when this request started. */
+  allCooling: boolean
+  /** Seconds until the soonest cooling key may work again; 0 when none is. */
+  retryAfterSeconds: number
+}
+
+/**
+ * Rotation order from `startSlot`, healthy keys first. Interactive work passes
+ * `includeCooling` so a tap can still walk every configured key exactly once
+ * when the healthy ones answer quota: the user asked for all keys to be tried,
+ * and a cooling marker from an earlier request is not proof that this one will
+ * fail. Bulk and prefetch keep the shorter healthy-only rotation.
+ */
+function planSlots(
+  keys: string[],
+  model: string,
+  startSlot: number,
+  includeCooling: boolean,
+): SlotPlan {
   const count = keys.length
   const rotation: number[] = []
   for (let index = 0; index < count; index += 1) {
     rotation.push((startSlot + index) % count)
   }
-  const healthy = rotation.filter((slot) => !keyIsCooling(model, keys[slot]!))
-  // If every key is cooling, trying the ring is still better than refusing to
-  // call Gemini: a cooldown is a hint, not a guarantee.
-  return healthy.length > 0 ? healthy : rotation
+  const healthy: number[] = []
+  const cooling: number[] = []
+  let soonest = Number.POSITIVE_INFINITY
+  for (const slot of rotation) {
+    const remaining = keyCooldownRemaining(model, keys[slot]!)
+    if (remaining <= 0) healthy.push(slot)
+    else {
+      cooling.push(slot)
+      if (remaining < soonest) soonest = remaining
+    }
+  }
+  if (healthy.length > 0) {
+    return {
+      slots: includeCooling ? [...healthy, ...cooling] : healthy,
+      allCooling: false,
+      retryAfterSeconds: 0,
+    }
+  }
+  return {
+    slots: rotation,
+    allCooling: true,
+    retryAfterSeconds: Math.max(1, Math.ceil(soonest / 1_000)),
+  }
 }
 
 /** Random start that prefers a key which is not known to be rate-limited. */
@@ -296,27 +379,39 @@ function randomStartSlot(keys: string[], model: string): number {
 
 /**
  * A quota message is more actionable when it says whether another key exists.
- * Only claim "all keys" when the request actually tried every configured one.
+ * Only claim "all keys" when the request actually tried every configured one,
+ * or when every key was already known cooling. Keys in one Google Cloud
+ * project share its quota, so "add another key" alone can be misleading.
  */
 function exhaustedQuotaError(
   error: AiErrorInfo,
   keyCount: number,
   triedCount: number,
+  allCooling = false,
+  waitSeconds = 0,
 ): AiErrorInfo {
   if (error.kind !== 'quota') return error
+  const retryAfter = Math.max(error.retryAfterSeconds ?? 0, waitSeconds)
+  const base = retryAfter > 0 ? { ...error, retryAfterSeconds: retryAfter } : error
   if (keyCount === 1) {
     return {
-      ...error,
-      message: `${error.message} Only one Gemini key is configured on the server, so there is no other key to switch to.`,
+      ...base,
+      message: `${base.message} Only one Gemini key is configured on the server, so there is no other key to switch to.`,
     }
   }
   if (triedCount >= keyCount) {
     return {
-      ...error,
-      message: `${error.message} All ${keyCount} configured Gemini keys hit their limit; add another key or wait for the quota to reset.`,
+      ...base,
+      message: `${base.message} All ${keyCount} configured Gemini keys hit their limit. Keys created in the same Google Cloud project share one quota; add a key from another project or wait for the quota to reset.`,
     }
   }
-  return error
+  if (allCooling) {
+    return {
+      ...base,
+      message: `${base.message} Every configured Gemini key is cooling down after usage-limit responses; the first may recover in about ${retryAfter} seconds.`,
+    }
+  }
+  return base
 }
 
 /** Runs one task against one model; the fallback wrapper above owns retries. */
@@ -354,40 +449,41 @@ async function runGeminiOnModel(options: GeminiOptions): Promise<GeminiResult> {
   const offset = keyOffset ?? 0
   // Interactive lookups name their rotating start slot through `keyOffset`:
   // consecutive bubbles spread across keys instead of pinning the last one
-  // that answered. Bulk runs already rotate through `keyIndex`.
+  // that answered. Bulk runs already rotate through `keyIndex`; callers that
+  // do not send an offset start on a random healthy key.
   const explicitStartSlot = !batched && keyOffset !== null ? keyOffset % keys.length : null
-  const preferredSlot =
-    !batched &&
-    interactiveFailover &&
-    explicitStartSlot === null &&
-    lastGoodInteractiveSlot !== null &&
-    lastGoodInteractiveSlot < keys.length
-      ? lastGoodInteractiveSlot
-      : null
   const startSlot = batched
     ? ((((options.keyIndex as number) + offset) % keys.length) + keys.length) % keys.length
-    : (explicitStartSlot ?? preferredSlot ?? randomStartSlot(keys, model))
-  // A cooling key is skipped while any healthy key remains. Prefetch may fail
-  // over too, but only to one more key so background warming cannot consume
-  // every key before the reader's next tap.
-  const slots = orderedSlots(keys, model, startSlot)
-  const attempts = prefetchBatch
-    ? Math.min(slots.length, PREFETCH_MAX_ATTEMPTS)
-    : failover
-      ? slots.length
-      : 1
+    : (explicitStartSlot ?? randomStartSlot(keys, model))
+  // A cooling key is skipped while any healthy key remains. An interactive tap
+  // also keeps the cooling keys at the end of its plan: if every healthy key
+  // answers quota, the tap must still be able to try all configured keys
+  // exactly once before it reports the ring exhausted. Prefetch is capped
+  // separately so background warming cannot consume every key before the
+  // reader's next tap.
+  const plan = planSlots(keys, model, startSlot, !batched && interactiveFailover)
+  const requestedAttempts =
+    typeof options.maxAttempts === 'number' &&
+    Number.isInteger(options.maxAttempts) &&
+    options.maxAttempts > 0
+      ? options.maxAttempts
+      : Number.POSITIVE_INFINITY
+  const taskAttempts = prefetchBatch ? PREFETCH_MAX_ATTEMPTS : Number.POSITIVE_INFINITY
+  const attempts = Math.min(plan.slots.length, requestedAttempts, failover ? taskAttempts : 1)
 
-  // The instant bubble is latency-critical: race the next key when the first
-  // one is slow instead of waiting for a timeout. Batched bulk jobs stay
+  // The instant bubble is latency-critical: race one extra key when the first
+  // one is slow instead of waiting for a timeout. Fast quota/auth errors move
+  // straight to the next unused key; the race keeps at most two attempts in
+  // flight while the tap walks the whole ring. Batched bulk jobs stay
   // sequential so one run never fans out across all keys at once.
-  if (!batched && interactiveFailover && slots.length > 1) {
-    return runInteractiveHedged(keys, slots, options, model)
+  if (!batched && interactiveFailover && plan.slots.length > 1 && attempts > 1) {
+    return runInteractiveHedged(keys, plan, options, model, attempts)
   }
 
   const tried: number[] = []
   let lastError: AiErrorInfo | null = null
   for (let attempt = 0; attempt < attempts; attempt += 1) {
-    const slot = slots[attempt]!
+    const slot = plan.slots[attempt]!
     tried.push(slot)
     const key = keys[slot]
     if (!key) break
@@ -395,25 +491,23 @@ async function runGeminiOnModel(options: GeminiOptions): Promise<GeminiResult> {
     const info: AiSlot = { index: slot, count: keys.length, tried: [...tried] }
     if (result.ok) {
       noteKeySuccess(model, key)
-      if (interactiveFailover) lastGoodInteractiveSlot = slot
       return { ...result, slot: info, model }
     }
     noteKeyFailure(model, key, result.error)
     lastError = result.error
-    if (
-      interactiveFailover &&
-      isRetryableInteractiveError(result.error) &&
-      lastGoodInteractiveSlot === slot
-    ) {
-      lastGoodInteractiveSlot = null
-    }
     const retryable = prefetchBatch
       ? isRetryableInteractiveError(result.error)
       : isFailoverError(result.error)
     if (!failover || !retryable) {
       return {
         ok: false,
-        error: exhaustedQuotaError(result.error, keys.length, tried.length),
+        error: exhaustedQuotaError(
+          result.error,
+          keys.length,
+          tried.length,
+          plan.allCooling,
+          plan.retryAfterSeconds,
+        ),
         slot: info,
       }
     }
@@ -424,6 +518,8 @@ async function runGeminiOnModel(options: GeminiOptions): Promise<GeminiResult> {
       lastError ?? mapGeminiError({ noKeys: true }),
       keys.length,
       tried.length,
+      plan.allCooling,
+      plan.retryAfterSeconds,
     ),
     ...(tried.length > 0
       ? { slot: { index: tried[tried.length - 1]!, count: keys.length, tried } }
@@ -432,18 +528,23 @@ async function runGeminiOnModel(options: GeminiOptions): Promise<GeminiResult> {
 }
 
 /**
- * Interactive tasks (the instant bubble and selection explanations) race the
- * next unused key after {@link INTERACTIVE_HEDGE_MS}. A fast error with another
- * key still untried starts that key immediately. The first valid answer wins;
- * every slower attempt is aborted so its tokens and quota are not wasted.
+ * Interactive tasks (the instant bubble and selection explanations) start one
+ * key and race exactly one extra key after {@link INTERACTIVE_HEDGE_MS}. At
+ * most two attempts are ever in flight, but a fast retryable error starts the
+ * next unused key immediately, so a tap can walk every configured key exactly
+ * once instead of pinning the first two. The first valid answer wins; slower
+ * attempts are aborted so their tokens are not wasted.
  */
 async function runInteractiveHedged(
   keys: string[],
-  slots: number[],
+  plan: SlotPlan,
   options: GeminiOptions,
   model: string,
+  attemptLimit: number,
 ): Promise<GeminiResult> {
   const count = keys.length
+  const slots = plan.slots
+  const limit = Math.min(attemptLimit, slots.length)
   const tried: number[] = []
   const controllers = new Map<number, AbortController>()
   let launched = 0
@@ -452,14 +553,16 @@ async function runInteractiveHedged(
   let lastError: AiErrorInfo | null = null
   let lastSlot: number | null = null
   let hedgeTimer: ReturnType<typeof setTimeout> | null = null
+  let deadlineTimer: ReturnType<typeof setTimeout> | null = null
 
   return new Promise<GeminiResult>((resolve) => {
     function finish(result: GeminiResult): void {
       if (settled) return
       settled = true
-      if (hedgeTimer) {
-        clearTimeout(hedgeTimer)
-        hedgeTimer = null
+      cancelHedge()
+      if (deadlineTimer) {
+        clearTimeout(deadlineTimer)
+        deadlineTimer = null
       }
       for (const controller of controllers.values()) {
         if (!controller.signal.aborted) controller.abort()
@@ -471,21 +574,42 @@ async function runInteractiveHedged(
       const index = lastSlot ?? tried[tried.length - 1]!
       return {
         ok: false,
-        error: exhaustedQuotaError(error, count, tried.length),
+        error: exhaustedQuotaError(
+          error,
+          count,
+          tried.length,
+          plan.allCooling,
+          plan.retryAfterSeconds,
+        ),
         slot: { index, count, tried: [...tried] },
       }
     }
 
+    function cancelHedge(): void {
+      if (!hedgeTimer) return
+      clearTimeout(hedgeTimer)
+      hedgeTimer = null
+    }
+
     function scheduleHedge(): void {
-      if (settled || hedgeTimer || launched >= slots.length) return
+      if (
+        settled ||
+        hedgeTimer ||
+        launched >= limit ||
+        inFlight === 0 ||
+        inFlight >= MAX_INTERACTIVE_IN_FLIGHT
+      ) {
+        return
+      }
       hedgeTimer = setTimeout(() => {
         hedgeTimer = null
+        if (settled || launched >= limit || inFlight === 0) return
         launch()
       }, INTERACTIVE_HEDGE_MS)
     }
 
     function launch(): void {
-      if (settled || launched >= slots.length) return
+      if (settled || launched >= limit || inFlight >= MAX_INTERACTIVE_IN_FLIGHT) return
       const slot = slots[launched]!
       launched += 1
       tried.push(slot)
@@ -498,26 +622,39 @@ async function runInteractiveHedged(
         if (settled || (!result.ok && result.aborted === true)) return
         if (result.ok) {
           noteKeySuccess(model, keys[slot]!)
-          lastGoodInteractiveSlot = slot
           finish({ ...result, slot: { index: slot, count, tried: [...tried] }, model })
           return
         }
         noteKeyFailure(model, keys[slot]!, result.error)
         lastError = result.error
         lastSlot = slot
-        if (isRetryableInteractiveError(result.error) && lastGoodInteractiveSlot === slot) {
-          lastGoodInteractiveSlot = null
-        }
-        if (isRetryableInteractiveError(result.error) && launched < slots.length) {
+        // A fast quota/auth failure frees a slot: fill it with the next key
+        // immediately, even while the hedge is still running. Waiting for the
+        // hedge first lets one stalled key hide the rest of the ring until the
+        // tap budget expires, which looks like a false "all keys exhausted".
+        if (
+          isRetryableInteractiveError(result.error) &&
+          launched < limit &&
+          inFlight < MAX_INTERACTIVE_IN_FLIGHT
+        ) {
           launch()
           return
         }
-        if (inFlight === 0) {
-          finish(failure(lastError ?? mapGeminiError({ noKeys: true })))
-        }
+        // The failure is not retryable, or the ring is spent: if a hedge is
+        // still running, let it answer before declaring the tap exhausted.
+        if (inFlight > 0) return
+        finish(failure(lastError ?? mapGeminiError({ noKeys: true })))
       })
     }
 
+    // A tap must not sit through a second full attempt timeout just because
+    // the hedge is also slow. Hand off to the stable fallback on budget.
+    if (options.task === 'persian_only') {
+      deadlineTimer = setTimeout(() => {
+        deadlineTimer = null
+        finish(failure(mapGeminiError({ timedOut: true })))
+      }, PERSIAN_ONLY_TOTAL_TIMEOUT_MS)
+    }
     launch()
   })
 }
@@ -606,27 +743,28 @@ async function attemptGemini(
     if (externalSignal.aborted) controller.abort()
     else externalSignal.addEventListener('abort', abort, { once: true })
   }
+  const defaultTimeoutMs = isExamGuide
+    ? EXAM_GUIDE_TIMEOUT_MS
+    : isExamQuestions
+      ? EXAM_QUESTIONS_TIMEOUT_MS
+      : isTranslation
+        ? TRANSLATION_TIMEOUT_MS
+        : isReading
+          ? READING_TIMEOUT_MS
+          : isSpeakingPrompt
+            ? READING_TIMEOUT_MS
+            : isSpeech
+              ? SPEECH_TIMEOUT_MS
+              : isStructured
+                ? REVIEW_TIMEOUT_MS
+                : isPersianOnly
+                  ? PERSIAN_ONLY_TIMEOUT_MS
+                  : isPersianBatch
+                    ? PERSIAN_BATCH_TIMEOUT_MS
+                    : TIMEOUT_MS
   const timer = setTimeout(
     () => controller.abort(),
-    isExamGuide
-      ? EXAM_GUIDE_TIMEOUT_MS
-      : isExamQuestions
-        ? EXAM_QUESTIONS_TIMEOUT_MS
-        : isTranslation
-          ? TRANSLATION_TIMEOUT_MS
-          : isReading
-            ? READING_TIMEOUT_MS
-            : isSpeakingPrompt
-              ? READING_TIMEOUT_MS
-              : isSpeech
-                ? SPEECH_TIMEOUT_MS
-                : isStructured
-                  ? REVIEW_TIMEOUT_MS
-                  : isPersianOnly
-                    ? PERSIAN_ONLY_TIMEOUT_MS
-                    : isPersianBatch
-                      ? PERSIAN_BATCH_TIMEOUT_MS
-                      : TIMEOUT_MS,
+    options.timeoutMs && options.timeoutMs > 0 ? options.timeoutMs : defaultTimeoutMs,
   )
   const fetchImpl = options.fetchImpl ?? fetch
   const release = (): void => {
@@ -642,7 +780,13 @@ async function attemptGemini(
       body: JSON.stringify({
         systemInstruction: {
           parts: [
-            { text: systemPromptFor(options.task, options.params.promptVersion ?? 'detailed') },
+            {
+              text: systemPromptFor(
+                options.task,
+                options.params.promptVersion ?? 'detailed',
+                options.params.formHints === true,
+              ),
+            },
           ],
         },
         contents: buildContents(options.task, options.params),

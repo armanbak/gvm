@@ -7,6 +7,8 @@ export interface AcceptedPersian {
   candidate: PrefetchCandidate
   persian: string
   persianNote: string | null
+  lemma: string | null
+  formNote: string | null
 }
 
 export interface PersianBatchOutcome {
@@ -54,6 +56,8 @@ export function readPersianBatch(
         candidate,
         persian: item.persian,
         persianNote: item.persianNote,
+        lemma: item.lemma ?? null,
+        formNote: item.formNote ?? null,
       })
     }
   }

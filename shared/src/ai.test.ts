@@ -9,6 +9,8 @@ import {
   findMissingWords,
   geminiResponseSchema,
   normalizeGermanLemma,
+  persianBatchResponseSchema,
+  persianOnlyResponseSchema,
   type AiWord,
 } from './ai'
 
@@ -63,6 +65,45 @@ describe('geminiResponseSchema', () => {
     expect(schema).toMatchObject({ type: 'object', required: ['words'] })
     // The schema is a convenience; the Zod parse is the guarantee.
     expect(aiResponseSchema.safeParse({ words: [] }).success).toBe(true)
+  })
+})
+
+describe('instant Persian form fields', () => {
+  it('defaults lemma and formNote to null when the model omits them', () => {
+    expect(persianOnlyResponseSchema.parse({ persian: 'شروع کردن', persianNote: null })).toEqual({
+      persian: 'شروع کردن',
+      persianNote: null,
+      lemma: null,
+      formNote: null,
+    })
+    expect(
+      persianBatchResponseSchema.parse({
+        items: [{ selection: 'anfangen', level: 'A2', persian: 'شروع کردن', persianNote: null }],
+      }).items[0],
+    ).toMatchObject({ lemma: null, formNote: null })
+  })
+
+  it('keeps the optional base form and particle note when present', () => {
+    const item = {
+      selection: 'anfangen',
+      level: 'A2',
+      persian: 'شروع کردن',
+      persianNote: null,
+      lemma: 'anfangen',
+      formNote: 'فعل جداشدنی: fange … an',
+    }
+    expect(persianBatchResponseSchema.parse({ items: [item] }).items[0]).toMatchObject({
+      lemma: 'anfangen',
+      formNote: 'فعل جداشدنی: fange … an',
+    })
+    expect(
+      persianOnlyResponseSchema.parse({
+        persian: 'شروع کردن',
+        persianNote: null,
+        lemma: 'anfangen',
+        formNote: 'فعل جداشدنی',
+      }),
+    ).toMatchObject({ lemma: 'anfangen', formNote: 'فعل جداشدنی' })
   })
 })
 

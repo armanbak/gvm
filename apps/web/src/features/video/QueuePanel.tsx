@@ -168,7 +168,9 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
     [allQueue, videoKey],
   )
   const queueLimit = useAppSelector((state) => state.settings.queueLimit)
+  const autoFetchMeanings = useAppSelector((state) => state.settings.autoFetchMeanings)
   const autoFetchBatchSize = useAppSelector((state) => state.settings.autoFetchBatchSize)
+  const formHints = useAppSelector((state) => state.settings.formHints)
   const defaultModel = useAppSelector((state) => state.settings.defaultModel)
   const batchSizeSetting = clampBatchSize(useAppSelector((state) => state.settings.aiBatchSize))
   const [generate] = useGenerateWordsMutation()
@@ -361,6 +363,7 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
             batchIndex: index,
             batchCount,
             keyOffset,
+            formHints,
           }),
           onProgress: (done, total, waitSeconds) => {
             if (controller.signal.aborted) return
@@ -403,17 +406,17 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
         setProgress(null)
       }
     },
-    [busy, generate, batchSizeSetting, defaultModel, videoKey],
+    [busy, generate, batchSizeSetting, defaultModel, formHints, videoKey],
   )
 
   /**
-   * Automatic full-entry fetch: once N queued words have no entry yet, their
-   * complete meanings are fetched into the results below without a tap.
-   * Already fetched, failed (manual retry owns those) and removed words are
-   * skipped, so batches never repeat and never loop.
+   * Automatic full-entry fetch (when enabled in settings): once N queued words
+   * have no entry yet, their complete meanings are fetched into the results
+   * below without a tap. Already fetched, failed (manual retry owns those) and
+   * removed words are skipped, so batches never repeat and never loop.
    */
   useEffect(() => {
-    if (busy || autoFetchingRef.current) return
+    if (!autoFetchMeanings || busy || autoFetchingRef.current) return
     const seen = new Set([
       ...results.map((entry) => entry.item.id),
       ...failures.map((failure) => failure.item.id),
@@ -432,6 +435,7 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
       setAutoTick((tick) => tick + 1)
     })
   }, [
+    autoFetchMeanings,
     busy,
     queue,
     results,

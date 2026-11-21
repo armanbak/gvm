@@ -267,12 +267,20 @@ export const apiSlice = createApi({
       query: (body) => ({ url: '/ai', method: 'POST', body }),
     }),
     generatePersianOnly: builder.mutation<
-      { persian: string | null; persianNote?: string | null; slot?: AiSlot },
+      {
+        persian: string | null
+        persianNote?: string | null
+        lemma?: string | null
+        formNote?: string | null
+        slot?: AiSlot
+      },
       {
         selection: string
         context?: string
         cue?: string
         model?: string
+        /** Ask the AI for the base form/lemma and particle/preposition notes. */
+        formHints?: boolean
         /** Override the rotating key slot; normally supplied automatically. */
         keyOffset?: number
       }
@@ -296,6 +304,8 @@ export const apiSlice = createApi({
         contexts: string[]
         cues?: string[]
         model?: string
+        /** Ask the AI for the base form/lemma and particle/preposition notes. */
+        formHints?: boolean
         batchIndex?: number
         keyOffset?: number
       }

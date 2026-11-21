@@ -24,7 +24,9 @@ import { clearSubtitleLayouts } from '../video/subtitleLayout'
 import { PLAYER_THEME_OPTIONS } from '../video/playerThemes'
 import {
   setAutoFetchBatchSize,
+  setAutoFetchMeanings,
   setBubbleModel,
+  setFormHints,
   setPlayerAutoplayNext,
   setPlayerQuality,
   setPlayerSeekSeconds,
@@ -319,6 +321,18 @@ export function PlayerSection() {
         </p>
         <div className="mt-3">
           <Toggle
+            label="Recognize base forms and verb particles"
+            checked={settings.formHints}
+            onChange={(checked) => dispatch(setFormHints(checked))}
+          />
+        </div>
+        <p className="mt-1 text-xs text-muted">
+          Adds the base form/lemma to instant meanings and queue entries, including separable verbs
+          (“fange … an” → “anfangen”) and fixed verb prepositions. Off keeps the current contextual
+          meaning only.
+        </p>
+        <div className="mt-3">
+          <Toggle
             label="Prefetch upcoming Persian"
             checked={settings.prefetchPersian}
             onChange={(checked) => dispatch(setPrefetchPersian(checked))}
@@ -365,13 +379,26 @@ export function PlayerSection() {
           />
         </div>
         <div className="mt-3">
-          <SelectField
+          <Toggle
             label="Auto-fetch full meanings"
-            value={String(settings.autoFetchBatchSize)}
-            options={AUTO_FETCH_OPTIONS}
-            onChange={(value) => dispatch(setAutoFetchBatchSize(Number(value) as 3 | 5 | 10))}
+            checked={settings.autoFetchMeanings}
+            onChange={(checked) => dispatch(setAutoFetchMeanings(checked))}
           />
         </div>
+        <p className="mt-1 text-xs text-muted">
+          Fetches complete entries for queued words once a batch is ready. Turn this off to look
+          meanings up manually.
+        </p>
+        {settings.autoFetchMeanings && (
+          <div className="mt-3">
+            <SelectField
+              label="Auto-fetch batch size"
+              value={String(settings.autoFetchBatchSize)}
+              options={AUTO_FETCH_OPTIONS}
+              onChange={(value) => dispatch(setAutoFetchBatchSize(Number(value) as 3 | 5 | 10))}
+            />
+          </div>
+        )}
       </section>
     </div>
   )

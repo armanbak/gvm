@@ -302,7 +302,7 @@ describe('SettingsPage', () => {
     await screen.findByRole('heading', { name: 'Settings' })
     openTab('Player')
 
-    fireEvent.change(screen.getByLabelText('Auto-fetch full meanings'), {
+    fireEvent.change(screen.getByLabelText('Auto-fetch batch size'), {
       target: { value: '3' },
     })
 
@@ -312,6 +312,38 @@ describe('SettingsPage', () => {
     })
     const saves = (await mutations()).filter((call) => call.method === 'PUT')
     expect((saves[0]?.body as Settings).autoFetchBatchSize).toBe(3)
+  })
+
+  it('turns off automatic queue meaning fetch', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Settings' })
+    openTab('Player')
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Auto-fetch full meanings' }))
+
+    await waitFor(async () => {
+      const saves = (await mutations()).filter((call) => call.method === 'PUT')
+      expect(saves).toHaveLength(1)
+    })
+    const saves = (await mutations()).filter((call) => call.method === 'PUT')
+    expect((saves[0]?.body as Settings).autoFetchMeanings).toBe(false)
+  })
+
+  it('saves the base-form and particle recognition choice', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Settings' })
+    openTab('Player')
+
+    fireEvent.click(
+      screen.getByRole('switch', { name: 'Recognize base forms and verb particles' }),
+    )
+
+    await waitFor(async () => {
+      const saves = (await mutations()).filter((call) => call.method === 'PUT')
+      expect(saves).toHaveLength(1)
+    })
+    const saves = (await mutations()).filter((call) => call.method === 'PUT')
+    expect((saves[0]?.body as Settings).formHints).toBe(true)
   })
 
   it('pushes the reading prefetch choices to the account', async () => {

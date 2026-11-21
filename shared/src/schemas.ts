@@ -278,6 +278,7 @@ export const settingsSchema = z.object({
   // Defaulted, not required: older apps and backups send only the first four keys.
   verbsToInfinitive: z.boolean().optional(),
   lemmaForm: z.enum(['input', 'infinitive', 'base']).default('input'),
+  formHints: z.boolean().default(false),
   flexibleFields: z.boolean().default(true),
   fabLocked: z.boolean().default(true),
   showDuplicates: z.boolean().default(true),
@@ -340,6 +341,7 @@ export const settingsSchema = z.object({
     .union([z.literal(10), z.literal(25), z.literal(50), z.literal(100), z.literal(-1)])
     .default(10),
   queueLimit: z.union([z.literal(20), z.literal(50), z.literal(100), z.literal(200)]).default(20),
+  autoFetchMeanings: z.boolean().default(true),
   autoFetchBatchSize: z.union([z.literal(3), z.literal(5), z.literal(10)]).default(5),
 })
 

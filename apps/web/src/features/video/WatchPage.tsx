@@ -275,6 +275,7 @@ export default function WatchPage() {
   const subtitleTap = useAppSelector((state) => state.settings.subtitleTap)
   const queueLimit = useAppSelector((state) => state.settings.queueLimit)
   const bubbleModel = useAppSelector((state) => state.settings.bubbleModel)
+  const formHints = useAppSelector((state) => state.settings.formHints)
   const playerSpeed = useAppSelector((state) => state.settings.playerSpeed)
   const playerSeekSeconds = useAppSelector((state) => state.settings.playerSeekSeconds)
   const playerQuality = useAppSelector((state) => state.settings.playerQuality)
@@ -970,39 +971,49 @@ export default function WatchPage() {
     ): Promise<PersianResult> => {
       // The bubble checks this too, but a retry or a meanwhile-opened bubble
       // still gets the same sentence-bound answer without another request.
-      const cached = readPersianCache(videoKey, selection, sentence, bubbleModel)
+      const cached = readPersianCache(videoKey, selection, sentence, bubbleModel, formHints)
       if (cached) return cached
 
       // Queue cache is keyed by the tapped surface form; the AI request carries
       // the recombined infinitive so trennbar verbs translate correctly.
-      dispatch(persianLoading({ surface: word, sentence, videoKey, model: bubbleModel }))
+      dispatch(
+        persianLoading({ surface: word, sentence, videoKey, model: bubbleModel, formHints }),
+      )
       try {
         const answer = await generatePersianOnly({
           selection,
           context: sentence,
           cue,
           model: bubbleModel,
+          formHints,
         }).unwrap()
         if (!answer.persian) {
           dispatch(persianFailed({ surface: word, sentence, videoKey }))
           return emptyPersianResult()
         }
         const persianNote = typeof answer.persianNote === 'string' ? answer.persianNote : null
+        const lemma = typeof answer.lemma === 'string' ? answer.lemma : null
+        const formNote = typeof answer.formNote === 'string' ? answer.formNote : null
         const result: PersianResult = {
           persian: answer.persian,
           persianNote,
+          ...(lemma ? { lemma } : {}),
+          ...(formNote ? { formNote } : {}),
           error: null,
           source: 'ai',
         }
-        writePersianCache(videoKey, selection, sentence, result, bubbleModel)
+        writePersianCache(videoKey, selection, sentence, result, bubbleModel, formHints)
         dispatch(
           persianReady({
             surface: word,
             persian: answer.persian,
             persianNote,
+            lemma,
+            formNote,
             sentence,
             videoKey,
             model: bubbleModel,
+            formHints,
           }),
         )
         return result
@@ -1011,7 +1022,7 @@ export default function WatchPage() {
         return { persian: null, persianNote: null, error: persianErrorMessage(error) }
       }
     },
-    [dispatch, generatePersianOnly, bubbleModel, videoKey],
+    [dispatch, generatePersianOnly, bubbleModel, formHints, videoKey],
   )
 
   // Tell background prefetch to stand down while the reader waits for a tap.

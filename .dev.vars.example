@@ -3,9 +3,15 @@
 # Duplicate keys are ignored. Bulk imports (word list / Add with AI) use one key
 # per 10-word batch in fixed round-robin order, cycling when batches outnumber
 # keys; each run starts at a random offset so small imports spread across all
-# keys. Single-word lookups also rotate across keys, hedge a slow answer, and
-# rest a key that answers quota or auth errors for a short cooldown. Background
-# prefetch tries at most two keys per batch so warming cannot exhaust the ring.
-# An exhausted instant bubble gets one retry on the stable model.
+# keys. Single-word lookups also rotate across keys, keep at most two requests
+# in flight (one hedge joins when the first is slow), walk every configured key
+# exactly once on fast quota/auth failures, and rest a key that answers quota or
+# auth errors for a short cooldown. Healthy keys come first and cooling keys stay
+# reachable later in the same tap; there is no model-wide circuit. Background
+# prefetch is throttled, tries at most two keys per batch, and never uses the
+# stable fallback. An exhausted instant bubble gets one retry on one stable-model
+# key, starting after the keys that tap already tried.
+# Quota is per Google Cloud project, not per key: keys from the same project
+# share one limit, so use separate projects for independent quota buckets.
 # Keys are never exposed to the browser.
 GEMINI_API_KEYS=AIzaSy...example-key-1,AIzaSy...example-key-2

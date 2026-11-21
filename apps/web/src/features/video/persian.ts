@@ -1,12 +1,17 @@
-import { detailsFor, statusOf } from '../account/apiError'
+import { detailsFor, slotText, statusOf } from '../account/apiError'
 
 /**
  * One instant-Persian answer: the contextual meaning plus a short Persian
- * explanation of that meaning in the sentence, or why it missed.
+ * explanation of that meaning in the sentence, or why it missed. The optional
+ * lemma/formNote fields appear only when the form-hints setting asked for them.
  */
 export interface PersianResult {
   persian: string | null
   persianNote: string | null
+  /** Base form/lemma returned by the AI when form hints are on. */
+  lemma?: string | null
+  /** Short Persian note about a split verb or fixed preposition. */
+  formNote?: string | null
   error: string | null
   /** Where an instant answer came from; absent for errors/empty answers. */
   source?: 'library' | 'ai'
@@ -25,7 +30,8 @@ export function persianErrorMessage(error: unknown): string {
       ? `Too many lookups — try again in ${Math.max(1, Math.ceil(wait as number))}s.`
       : 'Too many lookups — wait a moment and retry.'
   }
-  if (details.message) return details.message
+  const slot = slotText(details.slot)
+  if (details.message) return slot ? `${details.message} (${slot}.)` : details.message
   return 'That did not work. Check your connection and retry.'
 }
 

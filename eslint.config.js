@@ -55,6 +55,22 @@ export default tseslint.config(
     },
   },
   {
+    // The motion graphic runs in a real browser page.
+    files: ['docs/motion/assets/**/*.js'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'script',
+      globals: { ...globals.browser },
+    },
+  },
+  {
+    // Playwright evaluates these callbacks in the page, where `window` exists.
+    files: ['scripts/motion.mjs'],
+    languageOptions: {
+      globals: { ...globals.node, window: 'readonly' },
+    },
+  },
+  {
     files: ['**/*.{test,spec}.{ts,tsx}', 'tests/**/*.ts', 'scripts/**/*.mjs'],
     rules: {
       'no-console': 'off',

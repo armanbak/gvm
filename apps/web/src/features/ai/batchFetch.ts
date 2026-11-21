@@ -5,7 +5,7 @@ import {
   type AiSlot,
   type AiWord,
 } from '@wortschatz/shared'
-import { detailsFor } from '../account/apiError'
+import { detailsFor, slotText } from '../account/apiError'
 
 /** One batch that came back with nothing usable, kept with its reason. */
 export interface BatchFailure {
@@ -157,10 +157,7 @@ export async function runBatches(options: BatchRunnerOptions): Promise<BatchOutc
 }
 
 /** Slots referenced by a batch failure, for the technical details view. */
-export function slotText(slot: AiSlot | undefined): string | null {
-  if (!slot) return null
-  return `key ${slot.index + 1} of ${slot.count} (tried ${slot.tried.map((s) => s + 1).join(', ')})`
-}
+export { slotText }
 
 /**
  * Lemmas behind validation-rejected entries, de-duplicated in first-seen

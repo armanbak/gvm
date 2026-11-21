@@ -40,7 +40,10 @@ describe('normalizeSettings', () => {
     expect(normalizeSettings({ queueLimit: 7 as never }).queueLimit).toBe(20)
   })
 
-  it('defaults the auto-fetch batch size and keeps valid choices', () => {
+  it('defaults auto-fetch and keeps valid choices', () => {
+    expect(normalizeSettings({}).autoFetchMeanings).toBe(true)
+    expect(normalizeSettings({ autoFetchMeanings: false }).autoFetchMeanings).toBe(false)
+    expect(normalizeSettings({ autoFetchMeanings: 'no' as never }).autoFetchMeanings).toBe(true)
     expect(normalizeSettings({}).autoFetchBatchSize).toBe(5)
     expect(normalizeSettings({ autoFetchBatchSize: 3 }).autoFetchBatchSize).toBe(3)
     expect(normalizeSettings({ autoFetchBatchSize: 10 }).autoFetchBatchSize).toBe(10)

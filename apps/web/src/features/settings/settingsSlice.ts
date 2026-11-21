@@ -156,6 +156,9 @@ const settingsSlice = createSlice({
     setLemmaForm(state, action: PayloadAction<LemmaForm>) {
       state.lemmaForm = action.payload
     },
+    setFormHints(state, action: PayloadAction<boolean>) {
+      state.formHints = action.payload
+    },
     setFlexibleFields(state, action: PayloadAction<boolean>) {
       state.flexibleFields = action.payload
     },
@@ -289,6 +292,9 @@ const settingsSlice = createSlice({
     setQueueLimit(state, action: PayloadAction<QueueLimit>) {
       state.queueLimit = action.payload
     },
+    setAutoFetchMeanings(state, action: PayloadAction<boolean>) {
+      state.autoFetchMeanings = action.payload
+    },
     setAutoFetchBatchSize(state, action: PayloadAction<3 | 5 | 10>) {
       state.autoFetchBatchSize = action.payload
     },
@@ -330,6 +336,7 @@ export const {
   setBubbleModel,
   setAskForProofread,
   setLemmaForm,
+  setFormHints,
   setFlexibleFields,
   setFabLocked,
   setShowDuplicates,
@@ -370,6 +377,7 @@ export const {
   setReadingPrefetchAheadWords,
   setWordsPerPage,
   setQueueLimit,
+  setAutoFetchMeanings,
   setAutoFetchBatchSize,
   replaceSettings,
 } = settingsSlice.actions

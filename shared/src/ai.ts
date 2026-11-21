@@ -195,6 +195,10 @@ export type AiWord = z.infer<typeof aiWordSchema>
 export const persianOnlyResponseSchema = z.object({
   persian: z.string().trim().min(1).max(300).nullable(),
   persianNote: z.string().trim().max(600).nullable().default(null),
+  /** Optional base form/lemma when the form-hints setting is on. */
+  lemma: z.string().trim().max(120).nullable().default(null),
+  /** Optional short Persian note about a split verb or fixed preposition. */
+  formNote: z.string().trim().max(300).nullable().default(null),
 })
 export type PersianOnlyResponse = z.infer<typeof persianOnlyResponseSchema>
 
@@ -210,6 +214,10 @@ export const persianBatchItemSchema = z.object({
   level: z.enum(CEFR_LEVELS).nullable().default(null),
   persian: z.string().trim().min(1).max(300).nullable(),
   persianNote: z.string().trim().max(600).nullable().default(null),
+  /** Optional base form/lemma when the form-hints setting is on. */
+  lemma: z.string().trim().max(120).nullable().default(null),
+  /** Optional short Persian note about a split verb or fixed preposition. */
+  formNote: z.string().trim().max(300).nullable().default(null),
 })
 export type PersianBatchItem = z.infer<typeof persianBatchItemSchema>
 
@@ -488,6 +496,12 @@ export const aiRequestSchema = z
      * click — never a silent retry.
      */
     keyOffset: z.number().int().min(0).max(1000000).optional(),
+    /**
+     * Optional word-form hints for instant Persian and queue lookups: return
+     * the base form/lemma and recognise separable verbs and fixed prepositions.
+     * Off by default so existing requests keep the plain contextual meaning.
+     */
+    formHints: z.boolean().optional(),
     words: z.array(z.string().min(1).max(120)).max(20).optional(),
     lemma: z.string().max(120).optional(),
     type: z.enum(WORD_TYPES).optional(),

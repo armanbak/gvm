@@ -57,6 +57,23 @@ export function detailsFor(error: unknown, fallback: string): AiFailureDetails {
   return { message: messageFor(error, fallback) }
 }
 
+/**
+ * Human-readable key slot disclosure: numbers only, never key material. Shared
+ * by Add with AI, the instant bubble and the queue so every surface names the
+ * same slot the worker named.
+ */
+export function slotText(slot: AiFailureDetails['slot']): string | null {
+  if (!slot) return null
+  const tried = slot.tried.map((index) => index + 1)
+  const detail =
+    tried.length === 0
+      ? ''
+      : tried.length >= slot.count
+        ? `all ${slot.count} keys tried`
+        : `tried keys ${tried.join(', ')}`
+  return `key ${slot.index + 1} of ${slot.count}${detail ? ` (${detail})` : ''}`
+}
+
 /** The server rejects unknown sections with 404 — file those words nowhere. */
 export function isMissingSectionError(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) return false

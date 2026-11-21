@@ -242,6 +242,12 @@ export interface Settings {
   askForProofread: boolean
   /** How the AI should shape the lemmas it returns: as typed, verbs as infinitive, or everything as base form. */
   lemmaForm: LemmaForm
+  /**
+   * Optional word-form hints for instant Persian meanings and queue lookups:
+   * return the base form/lemma and recognise separable verbs and fixed
+   * prepositions. Off keeps the plain contextual meaning.
+   */
+  formHints: boolean
   /** Accept entries with empty optional fields (e.g. adjectives without a superlative) instead of rejecting them. */
   flexibleFields: boolean
   /**
@@ -334,6 +340,8 @@ export interface Settings {
   wordsPerPage: WordsPerPage
   /** Words the video lookup queue holds before new taps are ignored. */
   queueLimit: QueueLimit
+  /** Fetch complete entries for queued words without waiting for a tap. */
+  autoFetchMeanings: boolean
   /** Queued words per automatic full-entry fetch in Watch. */
   autoFetchBatchSize: 3 | 5 | 10
 }
@@ -367,6 +375,7 @@ export const DEFAULT_SETTINGS: Settings = {
   bubbleModel: DEFAULT_MODEL_ID,
   askForProofread: false,
   lemmaForm: 'input',
+  formHints: false,
   flexibleFields: true,
   fabLocked: true,
   showDuplicates: true,
@@ -406,6 +415,7 @@ export const DEFAULT_SETTINGS: Settings = {
   readingPrefetchAheadWords: 40,
   wordsPerPage: 10,
   queueLimit: 20,
+  autoFetchMeanings: true,
   autoFetchBatchSize: 5,
 }
 
@@ -489,6 +499,9 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
     raw.verbsToInfinitive === true
   ) {
     merged.lemmaForm = 'infinitive'
+  }
+  if (typeof raw.formHints !== 'boolean') {
+    merged.formHints = DEFAULT_SETTINGS.formHints
   }
   if (!HIGHLIGHT_COLORS.includes(raw.highlightColor as HighlightColor)) {
     merged.highlightColor = DEFAULT_SETTINGS.highlightColor
@@ -662,6 +675,9 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
     raw.queueLimit !== 200
   ) {
     merged.queueLimit = DEFAULT_SETTINGS.queueLimit
+  }
+  if (typeof raw.autoFetchMeanings !== 'boolean') {
+    merged.autoFetchMeanings = DEFAULT_SETTINGS.autoFetchMeanings
   }
   if (
     raw.autoFetchBatchSize !== 3 &&

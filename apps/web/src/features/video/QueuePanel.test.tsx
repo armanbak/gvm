@@ -46,7 +46,17 @@ const AI_WORD = {
 }
 
 let aiCalls: string[]
-let aiBodies: { task?: string; words?: string[]; contexts?: string[]; cues?: string[]; model?: string; batchIndex?: number; batchCount?: number; keyOffset?: number }[]
+let aiBodies: {
+  task?: string
+  words?: string[]
+  contexts?: string[]
+  cues?: string[]
+  model?: string
+  formHints?: boolean
+  batchIndex?: number
+  batchCount?: number
+  keyOffset?: number
+}[]
 
 function item(surface: string, index: number, extra: Partial<QueueItem> = {}): QueueItem {
   return {
@@ -148,10 +158,25 @@ describe('QueuePanel auto-fetch', () => {
       contexts: ['Ein Satz.', 'Ein Satz.', 'Ein Satz.'],
       cues: ['Ein Satz.', 'Ein Satz.', 'Ein Satz.'],
       model: 'gemini-3.5-flash-lite',
+      formHints: false,
       batchIndex: 0,
       batchCount: 1,
     })
     expect(typeof aiBodies[0]?.keyOffset).toBe('number')
+  })
+
+  it('sends the form-hints choice with queue lookups', async () => {
+    renderPanel([item('Haus', 1), item('Baum', 2), item('Wasser', 3)], {
+      autoFetchBatchSize: 3,
+      formHints: true,
+    })
+
+    expect(await screen.findByRole('button', { name: 'Save 3 words' })).toBeInTheDocument()
+    expect(aiBodies[0]).toMatchObject({
+      task: 'generate',
+      words: ['Haus', 'Baum', 'Wasser'],
+      formHints: true,
+    })
   })
 
   it('sends each word its exact tapped line next to the wider context', async () => {
@@ -181,6 +206,23 @@ describe('QueuePanel auto-fetch', () => {
     })
     expect(aiCalls).toHaveLength(0)
     expect(screen.queryByRole('button', { name: /Save \d+ words/ })).toBeNull()
+  })
+
+  it('leaves queued meanings manual when auto-fetch is off', async () => {
+    renderPanel([item('Haus', 1), item('Baum', 2), item('Wasser', 3)], {
+      autoFetchMeanings: false,
+      autoFetchBatchSize: 3,
+    })
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    })
+    expect(aiCalls).toHaveLength(0)
+    expect(screen.queryByRole('button', { name: /Save \d+ words/ })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Look up all 3' }))
+    expect(await screen.findByRole('button', { name: 'Save 3 words' })).toBeInTheDocument()
+    expect(aiCalls).toHaveLength(1)
   })
 
   it('fetches leftovers in a second batch', async () => {

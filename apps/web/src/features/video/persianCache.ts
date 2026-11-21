@@ -8,9 +8,15 @@ const MAX_ENTRIES = 400
 interface Entry {
   persian: string
   persianNote: string | null
+  /** Base form/lemma when the answer was generated with form hints on. */
+  lemma: string | null
+  /** Short Persian particle/preposition note, when hints were on. */
+  formNote: string | null
   source: 'library' | 'ai'
   /** Bubble model requested when this answer was generated. */
   model: string
+  /** Whether the answer was generated with the form-hints setting on. */
+  formHints: boolean
   updatedAt: number
 }
 
@@ -39,9 +45,8 @@ function load(videoKey: string): Map<string, Entry> {
     if (!Array.isArray(parsed)) return entries
     for (const row of parsed) {
       if (typeof row !== 'object' || row === null) continue
-      const { key, persian, persianNote, source, model, updatedAt } = row as Partial<Entry> & {
-        key?: unknown
-      }
+      const { key, persian, persianNote, lemma, formNote, source, model, formHints, updatedAt } =
+        row as Partial<Entry> & { key?: unknown }
       if (
         typeof key !== 'string' ||
         typeof persian !== 'string' ||
@@ -52,8 +57,12 @@ function load(videoKey: string): Map<string, Entry> {
       entries.set(key, {
         persian,
         persianNote: typeof persianNote === 'string' ? persianNote : null,
+        lemma: typeof lemma === 'string' ? lemma : null,
+        formNote: typeof formNote === 'string' ? formNote : null,
         source: source === 'library' ? 'library' : 'ai',
         model,
+        // Entries written before this setting existed were plain answers.
+        formHints: formHints === true,
         updatedAt: typeof updatedAt === 'number' ? updatedAt : 0,
       })
     }
@@ -86,16 +95,22 @@ export function readPersianCache(
   selection: string,
   sentence: string,
   model: string,
+  formHints = false,
 ): PersianResult | null {
   if (!videoKey || !model) return null
   const hit = load(videoKey).get(persianCacheKey(selection, sentence))
-  if (!hit || hit.model !== model) return null
-  return {
+  // Form hints change what the answer contains, so a plain answer is a miss
+  // when the reader turned hints on (and vice versa).
+  if (!hit || hit.model !== model || hit.formHints !== formHints) return null
+  const result: PersianResult = {
     persian: hit.persian,
     persianNote: hit.persianNote,
     error: null,
     source: hit.source,
   }
+  if (hit.lemma) result.lemma = hit.lemma
+  if (hit.formNote) result.formNote = hit.formNote
+  return result
 }
 
 export interface PersianCacheWrite {
@@ -104,6 +119,8 @@ export interface PersianCacheWrite {
   result: PersianResult
   /** Bubble model that produced this answer. */
   model: string
+  /** Whether form hints were requested for this answer. */
+  formHints?: boolean
 }
 
 /**
@@ -119,13 +136,16 @@ export function writePersianCacheMany(
   const entries = load(videoKey)
   const updatedAt = Date.now()
   let changed = false
-  for (const { selection, sentence, result, model } of writes) {
+  for (const { selection, sentence, result, model, formHints = false } of writes) {
     if (!result.persian || !model) continue
     entries.set(persianCacheKey(selection, sentence), {
       persian: result.persian,
       persianNote: result.persianNote,
+      lemma: result.lemma ?? null,
+      formNote: result.formNote ?? null,
       source: result.source === 'library' ? 'library' : 'ai',
       model,
+      formHints,
       updatedAt,
     })
     changed = true
@@ -145,8 +165,9 @@ export function writePersianCache(
   sentence: string,
   result: PersianResult,
   model: string,
+  formHints = false,
 ): void {
-  writePersianCacheMany(videoKey, [{ selection, sentence, result, model }])
+  writePersianCacheMany(videoKey, [{ selection, sentence, result, model, formHints }])
 }
 
 /** One decoded row for the cache manager in the player settings. */
@@ -179,6 +200,8 @@ export function listPersianCache(videoKey: string | null | undefined): PersianCa
         result: {
           persian: entry.persian,
           persianNote: entry.persianNote,
+          ...(entry.lemma ? { lemma: entry.lemma } : {}),
+          ...(entry.formNote ? { formNote: entry.formNote } : {}),
           error: null,
           source: entry.source,
         },

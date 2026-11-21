@@ -692,6 +692,11 @@ export interface TaskParams {
    */
   lemmaForm?: LemmaForm
   /**
+   * Optional word-form hints for instant Persian and queue lookups: return the
+   * base form/lemma and recognise separable verbs and fixed prepositions.
+   */
+  formHints?: boolean
+  /**
    * Whether empty optional fields (adjective grades, noun plural) are accepted
    * as-is instead of rejected. Read from the signed-in user's settings.
    */
@@ -729,6 +734,12 @@ export const INFINITIVE_RULE = `INFINITIVE RULE: If an input word is a conjugate
  * "reviewNote".
  */
 export const BASE_FORM_RULE = `BASE FORM RULE: Return every lemma in its base form: verbs as infinitives (keeping "sich" for reflexive verbs, for example "sich auskennen"), nouns as singulars without an article (for example "Frau", never "die Frau"), adjectives and adverbs in the positive nominative singular (for example "schnell"). The details always describe that base form. Name the original input form in "reviewNote".`
+
+/**
+ * Optional word-form recognition for queue lookups: separable verbs and fixed
+ * prepositions are part of the lemma, not accidents of the tapped sentence.
+ */
+export const FORM_HINTS_RULE = `WORD FORM HINTS: Recognise the verb behind the tapped form. If the sentence strands a separable prefix at the end of the same clause ("fange … an", "gebe … auf"), use the full separable infinitive as "lemma" ("anfangen", "aufgeben"), set "isSeparable": true and "mainVerb" to the stem. A prefix that governs a noun or pronoun ("auf dem Berg", "mit dir") is a preposition, not a particle; existential "es gibt" is never separable. When a fixed preposition belongs to this meaning ("sich freuen auf", "warten auf"), keep it on that meaning's "preposition" with the correct case and keep "sich" in the lemma. Never invent a split or a preposition the sentence does not support.`
 
 /**
  * Strict input-fidelity rule: use each input word exactly as typed, even
@@ -786,6 +797,17 @@ This is a meaning explanation, never a grammar note. Do not talk about case, ten
 Set "persianNote" to null when "persian" already makes the sentence meaning fully clear.`
 
 /**
+ * Optional extra fields for the instant surfaces: the German base form and a
+ * short Persian note about a split separable verb or a fixed preposition.
+ * Appended only when the learner turns the form-hints setting on, so the
+ * default prompt stays byte-identical.
+ */
+export const INSTANT_FORM_HINTS_RULE = `WORD FORM HINTS
+Also return "lemma" and "formNote" for the selection as it is used in the tapped line.
+"lemma" is the German base form: a verb in the infinitive, keeping "sich" for reflexive verbs and keeping a fixed preposition that belongs to this meaning ("sich freuen auf"); a separable verb is returned as one word ("fange … an" → "anfangen"); a noun in the singular without an article; an adjective in the positive. If the selection already is the base form, copy it. Never invent a split or a preposition the line does not show. A prefix that governs a noun ("auf dem Berg", "mit dir") is a preposition, not a particle, and existential "es gibt" is never separable.
+"formNote" is one short sentence in Persian naming the split form or fixed preposition the learner should remember, or null when "lemma" already equals the selection and no preposition belongs to this meaning. Keep "persianNote" meaning-only as before; grammar belongs in "formNote".`
+
+/**
  * Minimal system prompt for the instant Persian bubble in Watch. It asks for
  * one compact, sentence-specific meaning plus a short Persian explanation
  * instead of a full entry with examples — far fewer input and output tokens,
@@ -811,6 +833,17 @@ PERSIAN
 ${PERSIAN_NOTE_RULES}`
 
 /**
+ * The same instant prompt with the optional form fields in its output shape.
+ * The base prompt is untouched so the default request stays byte-identical.
+ */
+export const PERSIAN_ONLY_FORM_HINTS_SYSTEM_PROMPT = `${PERSIAN_ONLY_SYSTEM_PROMPT.replace(
+  '{"persian": string|null, "persianNote": string|null}',
+  '{"persian": string|null, "persianNote": string|null, "lemma": string|null, "formNote": string|null}',
+)}
+
+${INSTANT_FORM_HINTS_RULE}`
+
+/**
  * System prompt for background prefetch. The answer is a batch of the same
  * tiny Persian payloads plus an AI-estimated CEFR level; the client keeps only
  * the words at or above the reader's chosen level. The prompt is deliberately
@@ -832,6 +865,14 @@ ${PERSIAN_NOTE_RULES}
 LEVEL
 "level" is your honest CEFR level for the German selection as used in its own tapped line, based on its frequency and difficulty for learners (A1 easiest, C2 hardest). Use null only when the selection is too unclear or too context-dependent to judge. Do not inflate or deflate levels.`
 
+/** Batch prefetch prompt with the optional base-form fields added. */
+export const PERSIAN_BATCH_FORM_HINTS_SYSTEM_PROMPT = `${PERSIAN_BATCH_SYSTEM_PROMPT.replace(
+  '"persian": string|null, "persianNote": string|null}]}',
+  '"persian": string|null, "persianNote": string|null, "lemma": string|null, "formNote": string|null}]}',
+)}
+
+${INSTANT_FORM_HINTS_RULE}`
+
 /** Builds the `contents` part of a Gemini request for one of the tasks. */
 export function taskBlock(task: AiTask, params: TaskParams = {}): string {
   let text = baseTaskBlock(task, params)
@@ -851,10 +892,16 @@ export function taskBlock(task: AiTask, params: TaskParams = {}): string {
     task === 'speak_review'
   )
     return text
-  const lemmaForm = params.lemmaForm ?? (params.verbsToInfinitive ? 'infinitive' : undefined)
-  if (lemmaForm === 'infinitive') text += `\n\n${INFINITIVE_RULE}`
-  else if (lemmaForm === 'base') text += `\n\n${BASE_FORM_RULE}`
-  else if (lemmaForm === 'input') text += `\n\n${STRICT_INPUT_RULE}`
+  if (params.formHints === true) {
+    // Queue lookups opt in explicitly: base form first, then the separable
+    // prefix and fixed-preposition rules that make the base form correct.
+    text += `\n\n${BASE_FORM_RULE}\n\n${FORM_HINTS_RULE}`
+  } else {
+    const lemmaForm = params.lemmaForm ?? (params.verbsToInfinitive ? 'infinitive' : undefined)
+    if (lemmaForm === 'infinitive') text += `\n\n${INFINITIVE_RULE}`
+    else if (lemmaForm === 'base') text += `\n\n${BASE_FORM_RULE}`
+    else if (lemmaForm === 'input') text += `\n\n${STRICT_INPUT_RULE}`
+  }
   if (params.flexibleFields === true) text += `\n\n${FLEXIBILITY_RULE}`
   // Lengths only make sense for word entries: the examiner, tutor and
   // Persian-only prompts have no examples-per-meaning. The classic prompt
@@ -980,7 +1027,11 @@ function baseTaskBlock(task: AiTask, params: TaskParams): string {
 }
 
 /** The system instruction for a task: review and grammar tasks have their own prompts. */
-export function systemPromptFor(task: AiTask, promptVersion: PromptVersion = 'detailed'): string {
+export function systemPromptFor(
+  task: AiTask,
+  promptVersion: PromptVersion = 'detailed',
+  formHints = false,
+): string {
   if (task === 'review_text') return REVIEW_SYSTEM_PROMPT
   if (task === 'explain_grammar') return GRAMMAR_SYSTEM_PROMPT
   if (task === 'translate_text') return TRANSLATE_SYSTEM_PROMPT
@@ -992,12 +1043,16 @@ export function systemPromptFor(task: AiTask, promptVersion: PromptVersion = 'de
   if (task === 'writing_prompt') return WRITING_SYSTEM_PROMPT
   if (task === 'speaking_prompt') return SPEAKING_SYSTEM_PROMPT
   if (task === 'speak_review') return SPEAK_SYSTEM_PROMPT
-  if (task === 'persian_only') return PERSIAN_ONLY_SYSTEM_PROMPT
-  if (task === 'persian_batch') return PERSIAN_BATCH_SYSTEM_PROMPT
+  if (task === 'persian_only') {
+    return formHints ? PERSIAN_ONLY_FORM_HINTS_SYSTEM_PROMPT : PERSIAN_ONLY_SYSTEM_PROMPT
+  }
+  if (task === 'persian_batch') {
+    return formHints ? PERSIAN_BATCH_FORM_HINTS_SYSTEM_PROMPT : PERSIAN_BATCH_SYSTEM_PROMPT
+  }
   return promptVersion === 'classic' ? CLASSIC_SYSTEM_PROMPT : SYSTEM_PROMPT
 }
 
 /** The full text a user can copy to run the same prompt in any model manually. */
 export function fullPrompt(task: AiTask, params: TaskParams = {}): string {
-  return `${systemPromptFor(task, params.promptVersion ?? 'detailed')}\n\n${taskBlock(task, params)}`
+  return `${systemPromptFor(task, params.promptVersion ?? 'detailed', params.formHints === true)}\n\n${taskBlock(task, params)}`
 }

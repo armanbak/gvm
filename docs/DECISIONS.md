@@ -253,19 +253,51 @@ INVALID_ARGUMENT` once arrays nest three deep (words → meanings →
   the model's own caveat before anything is written.
 - **Keys never leave the worker**: `runGemini` starts from a slot in the
   comma/semicolon/whitespace-separated `GEMINI_API_KEYS` secret (duplicates are
-  ignored), walks the remaining keys on quota for batched and interactive work,
-  hedges a slow interactive lookup, and aborts a hung call after 45 s so it
-  cannot pin the isolate. The key never leaves the worker — not in a log, not in
-  an error, not in the response.
+  ignored), walks the remaining keys on quota or auth failures for batched and
+  interactive work, and aborts a hung call after 45 s so it cannot pin the
+  isolate. There is deliberately no model-wide circuit: an instant tap still
+  probes every configured key before it reports the ring exhausted. The key
+  never leaves the worker — not in a log, not in an error, not in the response.
+- **One tap walks the whole key ring, two requests at a time.** An interactive
+  lookup starts on one key; a single hedge may join after a second and a half,
+  and a fast retryable failure immediately refills its slot with the next unused
+  key, even while the hedge is still running (the cap stays at two in flight).
+  Healthy keys come first and keys still cooling follow in the same tap, so all
+  configured keys can be tried exactly once before the bubble reports
+  exhaustion; a rejected key is never retried in that tap. This
+  keeps a normal subtitle tap to one key while still surviving seventeen bad
+  projects. The lite attempt has a four-second tap budget, so a stalled request
+  reaches the fallback instead of waiting for both a full timeout and a slow
+  hedge.
 - **Quota health is remembered per key and model.** A quota failure rests that
   pair for a minute or Google's `retryDelay`, while an auth rejection rests it
-  for ten minutes. Later requests start on a healthy key and skip cooling keys
-  while any remain; if every key is cooling the whole ring is tried anyway,
-  because a cooldown is a hint rather than a guarantee. The memory is
-  isolate-local, like the answer cache and the rate limiter.
-- **Background prefetch may fail over, but only to one more key.** Prefetch has
-  its own rate-limit bucket and a two-key attempt cap, so warming upcoming
-  subtitles cannot exhaust the key ring before the reader's next tap.
+  for ten minutes. Later requests start on a healthy key and order cooling keys
+  after the healthy ones; an interactive tap can still reach the cooling keys
+  when every healthy key answers quota, because a cooldown is a hint rather than
+  a guarantee. Bulk work walks its rotation because it has no next tap to
+  recover on. The memory is isolate-local, like the answer cache and the rate
+  limiter.
+- **Background prefetch is deliberately stingy.** Prefetch has its own
+  rate-limit bucket, starts at most one batch every ten seconds, keeps one batch
+  in flight, tries at most two keys per batch, and never uses the stable
+  fallback. It shares the key cooldowns but not a model-wide circuit, so warming
+  upcoming subtitles cannot drain the instant or stable model's quota before the
+  reader's next tap.
+- **The stable-model fallback is a single key attempt.** When an instant
+  bubble has tried its keys and none answered, one retry on the stable model may
+  still answer the tap. It starts on the slot after the last key the tap tried
+  rather than replaying the whole ring, and when it also fails the original lite
+  error is reported so the reason stays truthful. Prefetch never takes this
+  path. The fallback gets its own 2.5-second clock, so even a completely stalled
+  lite request cannot stretch an instant bubble past roughly 6.5 seconds.
+- **Form hints are opt-in per request.** The `formHints` player setting defaults
+  to off. Instant and queue requests send it explicitly, so the worker never
+  needs a settings D1 round-trip on the tap path and Add with AI keeps its
+  existing lemma-form behaviour. When it is on, the instant prompts add the
+  base-form and separable-verb/fixed-preposition rules and the answer may carry
+  `lemma` and `formNote`; when it is off the prompts stay byte-identical and the
+  response keeps its old shape. The worker cache key and the browser cache both
+  include the flag, so toggling it never replays a plain answer as a hinted one.
 - **Instant bubbles rotate keys per request**: the `persian_only` task carries
   an incrementing `keyOffset`, and the worker uses it as the interactive start
   slot before hedging. Consecutive subtitle taps therefore land on different
@@ -280,14 +312,15 @@ INVALID_ARGUMENT` once arrays nest three deep (words → meanings →
   fails upstream, one retry on the stable model can still answer the tap; the
   successful result names the model that actually answered, so the route never
   caches that fallback under the requested model.
-- **The browser cache is model-aware too.** Each saved per-video answer records
-  the bubble model that produced it, and a read from another model is a miss.
-  The queued-word reuse path carries the same model tag, and background
-  prefetch warms the selected model rather than treating an old model's answer
-  as coverage. If the model changes while a bubble is spinning or showing an
+- **The browser cache is model- and hint-aware too.** Each saved per-video
+  answer records the bubble model that produced it and whether form hints were
+  requested, and a read from another model or hint setting is a miss. The
+  queued-word reuse path carries the same tags, and background prefetch warms
+  the selected model and answer shape rather than treating an old answer as
+  coverage. If the model changes while a bubble is spinning or showing an
   error, the open bubble re-asks automatically; a bubble that already shows a
-  successful answer is left alone. Switching models therefore never replays an
-  old answer or leaves an old quota message on screen.
+  successful answer is left alone. Switching models or form hints therefore
+  never replays an old answer or leaves an old quota message on screen.
 - **Errors are mapped once**, in `shared/mapGeminiError`, and reused by both
   sides: upstream status when Gemini gave one, else 502, with 429 reserved for
   quota and our own throttle. The messages are the spec's, byte for byte.

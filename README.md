@@ -72,9 +72,18 @@ want something to look at.
 
 Copy `.dev.vars.example` to `.dev.vars` and put one or more keys in
 `GEMINI_API_KEYS`, separated by commas, semicolons or whitespace, then restart
-`npm run dev`. Instant Persian lookups rotate across the keys, and a key that
-hits a quota or auth error rests briefly instead of being retried on every tap.
-Without a key the app still works; only the AI buttons reply with
+`npm run dev`. Instant Persian lookups rotate across the keys and walk every
+configured key before giving up, with at most two requests in flight and a 1.5 s
+hedge for a slow tap; a key that hits a quota or auth error rests briefly instead
+of being retried on every tap. The next tap starts on a fresh key, and one retry
+on the stable model can answer when the whole lite ring is exhausted. Background
+prefetch is throttled separately so it leaves quota for the words you actually
+tap.
+
+Google applies Gemini quota per **Google Cloud project**, not per API key. Keys
+created in the same project all share one quota, so rotating them cannot
+multiply the limit; create each key in its own project if you want independent
+buckets. Without a key the app still works; only the AI buttons reply with
 `No Gemini API keys are configured on the server.`
 
 For a deployed Worker:

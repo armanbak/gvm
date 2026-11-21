@@ -131,6 +131,54 @@ describe('instant Persian cache', () => {
     })
   })
 
+  it('scopes answers by form hints and keeps the lemma and form note', () => {
+    writePersianCache(
+      'yt:one',
+      'anfangen',
+      'Ich fange morgen an.',
+      {
+        persian: 'شروع کردن',
+        persianNote: null,
+        error: null,
+        source: 'ai',
+      },
+      LITE,
+    )
+
+    // A plain answer is not a hinted one, and vice versa.
+    expect(readPersianCache('yt:one', 'anfangen', 'Ich fange morgen an.', LITE, false)).toMatchObject(
+      { persian: 'شروع کردن' },
+    )
+    expect(readPersianCache('yt:one', 'anfangen', 'Ich fange morgen an.', LITE, true)).toBeNull()
+
+    writePersianCache(
+      'yt:one',
+      'anfangen',
+      'Ich fange morgen an.',
+      {
+        persian: 'شروع کردن',
+        persianNote: null,
+        lemma: 'anfangen',
+        formNote: 'فعل جداشدنی',
+        error: null,
+        source: 'ai',
+      },
+      LITE,
+      true,
+    )
+
+    expect(readPersianCache('yt:one', 'anfangen', 'Ich fange morgen an.', LITE, false)).toBeNull()
+    expect(readPersianCache('yt:one', 'anfangen', 'Ich fange morgen an.', LITE, true)).toMatchObject({
+      persian: 'شروع کردن',
+      lemma: 'anfangen',
+      formNote: 'فعل جداشدنی',
+    })
+    expect(listPersianCache('yt:one')[0]).toMatchObject({
+      model: LITE,
+      result: { lemma: 'anfangen', formNote: 'فعل جداشدنی' },
+    })
+  })
+
   it('normalizes spacing and case in the key, but not the sentence', () => {
     expect(persianCacheKey('  Haus ', 'Ein Satz.')).toBe(persianCacheKey('haus', ' Ein Satz. '))
     expect(persianCacheKey('Haus', 'Ein Satz.')).not.toBe(persianCacheKey('Haus', 'Anderer Satz.'))
