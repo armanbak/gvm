@@ -14,6 +14,7 @@ import { meRoutes } from './me'
 import { playlistsRoutes } from './playlists'
 import { readingTextsRoutes } from './readingTexts'
 import { sectionsRoutes } from './sections'
+import { syncRoutes } from './sync'
 import { usersRoutes } from './users'
 import { videosRoutes } from './videos'
 import { wordsRoutes } from './words'
@@ -35,6 +36,7 @@ api.route('/me', meRoutes)
 api.route('/categories', categoriesRoutes)
 api.route('/sections', sectionsRoutes)
 api.route('/words', wordsRoutes)
+api.route('/sync', syncRoutes)
 api.route('/ai', aiRoutes)
 api.route('/captions', captionsRoutes)
 api.route('/youtube', youtubeRoutes)

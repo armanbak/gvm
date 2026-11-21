@@ -1,4 +1,4 @@
-import { eq, inArray } from 'drizzle-orm'
+import { eq, inArray, sql } from 'drizzle-orm'
 import { DEFAULT_SETTINGS, normalizeSettings, settingsSchema, type Settings } from '@wortschatz/shared'
 import { ulid, nowIso } from '../lib/ids'
 import { getDb, runBatch, type Db } from './db'
@@ -99,4 +99,8 @@ export async function deleteUser(db: Db, id: string): Promise<void> {
     db.delete(t.sessions).where(eq(t.sessions.userId, id)),
     db.delete(t.users).where(eq(t.users.id, id)),
   ])
+  // Sync bookkeeping has no foreign key; the cascade above only touches data
+  // tables. Drop the feed after the deletes so its triggers cannot refill it.
+  await db.run(sql`DELETE FROM sync_meta WHERE user_id = ${id}`)
+  await db.run(sql`DELETE FROM sync_changes WHERE user_id = ${id}`)
 }
