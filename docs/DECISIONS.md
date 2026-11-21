@@ -253,30 +253,39 @@ INVALID_ARGUMENT` once arrays nest three deep (words → meanings →
   the model's own caveat before anything is written.
 - **Keys never leave the worker**: `runGemini` starts from a slot in the
   comma/semicolon/whitespace-separated `GEMINI_API_KEYS` secret (duplicates are
-  ignored), walks the remaining keys on quota or auth failures for batched and
+  ignored), fails over across keys on quota or auth failures for batched and
   interactive work, and aborts a hung call after 45 s so it cannot pin the
-  isolate. There is deliberately no model-wide circuit: an instant tap still
-  probes every configured key before it reports the ring exhausted. The key
-  never leaves the worker — not in a log, not in an error, not in the response.
-- **One tap walks the whole key ring, two requests at a time.** An interactive
+  isolate. There is deliberately no model-wide circuit: later instant taps keep
+  probing healthy keys until every configured key has had a turn. The key never
+  leaves the worker — not in a log, not in an error, not in the response.
+- **One tap probes a few healthy keys, two requests at a time.** An interactive
   lookup starts on one key; a single hedge may join after a second and a half,
-  and a fast retryable failure immediately refills its slot with the next unused
+  and a fast retryable failure immediately refills its slot with the next planned
   key, even while the hedge is still running (the cap stays at two in flight).
-  Healthy keys come first and keys still cooling follow in the same tap, so all
-  configured keys can be tried exactly once before the bubble reports
-  exhaustion; a rejected key is never retried in that tap. This
-  keeps a normal subtitle tap to one key while still surviving seventeen bad
-  projects. The lite attempt has a four-second tap budget, so a stalled request
-  reaches the fallback instead of waiting for both a full timeout and a slow
-  hedge.
+  A tap is capped at three healthy keys, and a key that answered quota or auth
+  is never retried in that tap. Walking all seventeen on every tap turned one
+  quota response into a burst across every project and left every later tap
+  re-walking the same cooling ring; keys the tap did not reach stay in rotation
+  for a later tap, so all of them remain reachable without a single-tap storm.
+  When every key is cooling, a tap probes exactly one and reports the cooldown
+  instead of replaying the ring. The bubble only claims “all keys” when that tap
+  actually tried every configured key. The lite attempt has a four-second tap
+  budget, so a stalled request reaches the fallback instead of waiting for both
+  a full timeout and a slow hedge.
 - **Quota health is remembered per key and model.** A quota failure rests that
   pair for a minute or Google's `retryDelay`, while an auth rejection rests it
-  for ten minutes. Later requests start on a healthy key and order cooling keys
-  after the healthy ones; an interactive tap can still reach the cooling keys
-  when every healthy key answers quota, because a cooldown is a hint rather than
-  a guarantee. Bulk work walks its rotation because it has no next tap to
-  recover on. The memory is isolate-local, like the answer cache and the rate
-  limiter.
+  for ten minutes. Later requests skip a cooling key while any healthy key
+  remains; when every key is cooling, an interactive tap probes one and the next
+  tap probes another, so a cooldown is a hint rather than a permanent block.
+  Bulk work walks its rotation because it has no next tap to recover on. The
+  memory is isolate-local, like the answer cache and the rate limiter.
+- **A known-good key wins until it cools.** The last key that successfully
+  answered for a model is remembered across tasks, including Add with AI. An
+  interactive tap starts on that key instead of rotating onto another exhausted
+  project; if it fails too, the tap falls back to the healthy rotation, skips the
+  cooled key, and remembers the next success. A cold isolate has no preferred
+  key yet, so the client's rotating `keyOffset` picks the first slot and first
+  taps still spread across the ring.
 - **Background prefetch is deliberately stingy.** Prefetch has its own
   rate-limit bucket, starts at most one batch every ten seconds, keeps one batch
   in flight, tries at most two keys per batch, and never uses the stable

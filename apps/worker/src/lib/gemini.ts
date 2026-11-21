@@ -97,6 +97,15 @@ const PERSIAN_BATCH_MAX_OUTPUT_TOKENS = 2_000
 const INTERACTIVE_HEDGE_MS = 1_500
 /** One interactive lookup may have the first key and one hedge in flight at once. */
 const MAX_INTERACTIVE_IN_FLIGHT = 2
+/**
+ * One tap tries at most this many healthy keys. Walking the whole ring on every
+ * tap turns one quota response into a burst against every project, and the next
+ * tap repeats it because all those keys now look cooling. The remaining keys
+ * stay in rotation for the next tap, so none becomes unreachable.
+ */
+const INTERACTIVE_MAX_ATTEMPTS = 3
+/** When every key is cooling, one probe is enough; the next tap probes another. */
+const INTERACTIVE_COOLING_PROBES = 1
 /** A quota-limited key/model pair rests for a minute or Google's retry delay. */
 const KEY_QUOTA_COOLDOWN_MS = 60_000
 /** A rejected key stays out of rotation until it is fixed or replaced. */
@@ -109,6 +118,14 @@ const PREFETCH_MAX_ATTEMPTS = 2
  * epoch milliseconds; a missing or expired entry means the key is usable.
  */
 const keyHealth = new Map<string, number>()
+/**
+ * Last key that successfully answered, per model. Interactive lookups start
+ * here instead of rotating onto an exhausted project; only a cooldown sends
+ * them back to the rotation. Bulk runs update this too, so a key that just
+ * served Add with AI is the first one the next bubble tries. Isolate-local,
+ * like `keyHealth`.
+ */
+const lastGoodKeyByModel = new Map<string, string>()
 /**
  * The bubble is latency-critical: the lite model answers a one-line JSON
  * payload noticeably faster than a full-entry model, and the prompt still
@@ -210,11 +227,25 @@ function noteKeyFailure(model: string, key: string, error: AiErrorInfo): void {
 
 function noteKeySuccess(model: string, key: string): void {
   keyHealth.delete(`${model}\u0000${key}`)
+  lastGoodKeyByModel.set(model, key)
 }
 
-/** Test hook: forget every key cooldown. */
+/** Last successful slot for interactive work, or null when it is unknown/cooling. */
+function lastGoodInteractiveSlot(keys: string[], model: string): number | null {
+  const key = lastGoodKeyByModel.get(model)
+  if (!key) return null
+  const slot = keys.indexOf(key)
+  if (slot < 0) {
+    lastGoodKeyByModel.delete(model)
+    return null
+  }
+  return keyIsCooling(model, key) ? null : slot
+}
+
+/** Test hook: forget every key cooldown and preferred slot. */
 export function clearKeyHealth(): void {
   keyHealth.clear()
+  lastGoodKeyByModel.clear()
 }
 
 /** A key rejection that another key can recover from; not an input problem. */
@@ -325,40 +356,27 @@ interface SlotPlan {
 }
 
 /**
- * Rotation order from `startSlot`, healthy keys first. Interactive work passes
- * `includeCooling` so a tap can still walk every configured key exactly once
- * when the healthy ones answer quota: the user asked for all keys to be tried,
- * and a cooling marker from an earlier request is not proof that this one will
- * fail. Bulk and prefetch keep the shorter healthy-only rotation.
+ * Rotation order from `startSlot`, healthy keys only while any exist. A cooling
+ * key is not retried in the same tap: that is what turned one quota response
+ * into a burst across the whole ring. When every key is cooling the rotation is
+ * still returned so the caller can probe one and report the cooldown, and the
+ * next tap can probe the next key.
  */
-function planSlots(
-  keys: string[],
-  model: string,
-  startSlot: number,
-  includeCooling: boolean,
-): SlotPlan {
+function planSlots(keys: string[], model: string, startSlot: number): SlotPlan {
   const count = keys.length
   const rotation: number[] = []
   for (let index = 0; index < count; index += 1) {
     rotation.push((startSlot + index) % count)
   }
   const healthy: number[] = []
-  const cooling: number[] = []
   let soonest = Number.POSITIVE_INFINITY
   for (const slot of rotation) {
     const remaining = keyCooldownRemaining(model, keys[slot]!)
     if (remaining <= 0) healthy.push(slot)
-    else {
-      cooling.push(slot)
-      if (remaining < soonest) soonest = remaining
-    }
+    else if (remaining < soonest) soonest = remaining
   }
   if (healthy.length > 0) {
-    return {
-      slots: includeCooling ? [...healthy, ...cooling] : healthy,
-      allCooling: false,
-      retryAfterSeconds: 0,
-    }
+    return { slots: healthy, allCooling: false, retryAfterSeconds: 0 }
   }
   return {
     slots: rotation,
@@ -447,28 +465,38 @@ async function runGeminiOnModel(options: GeminiOptions): Promise<GeminiResult> {
       ? options.keyOffset
       : null
   const offset = keyOffset ?? 0
-  // Interactive lookups name their rotating start slot through `keyOffset`:
-  // consecutive bubbles spread across keys instead of pinning the last one
-  // that answered. Bulk runs already rotate through `keyIndex`; callers that
-  // do not send an offset start on a random healthy key.
+  // A cold interactive lookup names its start slot through `keyOffset`, so a
+  // fresh isolate spreads first taps across the ring. Once a key has answered,
+  // sticky affinity wins: start there (it also covers a key that just served Add
+  // with AI) instead of rotating onto an exhausted project. If that key cools,
+  // the rotation finds the next healthy one. Bulk runs already rotate through
+  // `keyIndex`; callers without an offset start on a random healthy key.
   const explicitStartSlot = !batched && keyOffset !== null ? keyOffset % keys.length : null
+  const preferredSlot =
+    !batched && interactiveFailover ? lastGoodInteractiveSlot(keys, model) : null
   const startSlot = batched
     ? ((((options.keyIndex as number) + offset) % keys.length) + keys.length) % keys.length
-    : (explicitStartSlot ?? randomStartSlot(keys, model))
+    : (preferredSlot ?? explicitStartSlot ?? randomStartSlot(keys, model))
   // A cooling key is skipped while any healthy key remains. An interactive tap
-  // also keeps the cooling keys at the end of its plan: if every healthy key
-  // answers quota, the tap must still be able to try all configured keys
-  // exactly once before it reports the ring exhausted. Prefetch is capped
-  // separately so background warming cannot consume every key before the
-  // reader's next tap.
-  const plan = planSlots(keys, model, startSlot, !batched && interactiveFailover)
+  // is capped at a few healthy keys so one bad round cannot burst the whole
+  // ring; a tap that starts with every key cooling probes just one, and the
+  // next tap moves on. All keys stay reachable across taps. Bulk work keeps its
+  // full rotation because it has no next tap to recover on, and prefetch is
+  // capped separately so background warming cannot drain the reader's keys.
+  const plan = planSlots(keys, model, startSlot)
   const requestedAttempts =
     typeof options.maxAttempts === 'number' &&
     Number.isInteger(options.maxAttempts) &&
     options.maxAttempts > 0
       ? options.maxAttempts
       : Number.POSITIVE_INFINITY
-  const taskAttempts = prefetchBatch ? PREFETCH_MAX_ATTEMPTS : Number.POSITIVE_INFINITY
+  const taskAttempts = prefetchBatch
+    ? PREFETCH_MAX_ATTEMPTS
+    : interactiveFailover && !batched
+      ? plan.allCooling
+        ? INTERACTIVE_COOLING_PROBES
+        : INTERACTIVE_MAX_ATTEMPTS
+      : Number.POSITIVE_INFINITY
   const attempts = Math.min(plan.slots.length, requestedAttempts, failover ? taskAttempts : 1)
 
   // The instant bubble is latency-critical: race one extra key when the first
@@ -530,10 +558,11 @@ async function runGeminiOnModel(options: GeminiOptions): Promise<GeminiResult> {
 /**
  * Interactive tasks (the instant bubble and selection explanations) start one
  * key and race exactly one extra key after {@link INTERACTIVE_HEDGE_MS}. At
- * most two attempts are ever in flight, but a fast retryable error starts the
- * next unused key immediately, so a tap can walk every configured key exactly
- * once instead of pinning the first two. The first valid answer wins; slower
- * attempts are aborted so their tokens are not wasted.
+ * most two attempts are ever in flight, and a fast retryable error refills the
+ * freed slot with the next planned key up to the tap cap. That gives a stalled
+ * key a chance to be bypassed without turning every tap into a burst across the
+ * whole ring. The first valid answer wins; slower attempts are aborted so their
+ * tokens are not wasted.
  */
 async function runInteractiveHedged(
   keys: string[],

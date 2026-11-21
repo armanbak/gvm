@@ -4,13 +4,15 @@
 # per 10-word batch in fixed round-robin order, cycling when batches outnumber
 # keys; each run starts at a random offset so small imports spread across all
 # keys. Single-word lookups also rotate across keys, keep at most two requests
-# in flight (one hedge joins when the first is slow), walk every configured key
-# exactly once on fast quota/auth failures, and rest a key that answers quota or
-# auth errors for a short cooldown. Healthy keys come first and cooling keys stay
-# reachable later in the same tap; there is no model-wide circuit. Background
-# prefetch is throttled, tries at most two keys per batch, and never uses the
-# stable fallback. An exhausted instant bubble gets one retry on one stable-model
-# key, starting after the keys that tap already tried.
+# in flight (one hedge joins when the first is slow), and probe at most three
+# healthy keys per tap. A key that answers quota or auth errors rests for a short
+# cooldown and is not retried in the same tap; the rest stay reachable for a
+# later tap. Once a key has answered, the next tap starts on it (including a key
+# that just served Add with AI) until it cools; before any success, taps rotate.
+# If every key is cooling, one is probed per tap so none becomes unreachable.
+# Background prefetch is throttled, tries at most two keys per batch, and never
+# uses the stable fallback. An exhausted instant bubble gets one retry on one
+# stable-model key, starting after the keys that tap already tried.
 # Quota is per Google Cloud project, not per key: keys from the same project
 # share one limit, so use separate projects for independent quota buckets.
 # Keys are never exposed to the browser.
