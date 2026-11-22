@@ -168,8 +168,10 @@ export interface GeminiOptions {
   /** Random per-run start offset from the browser; spreads small runs across keys. */
   keyOffset?: number
   /**
-   * Internal attempt cap. The stable-model fallback sets this to one so a quota
-   * exhaustion does not replay the whole key ring on a second model.
+   * Internal attempt cap. The stable-model fallback raises it to the full key
+   * count: Add with AI proves that a working key may sit anywhere in the ring,
+   * and a single probe can miss it. All cooling keys still collapse to one
+   * probe, so this cannot turn a later tap into a whole-ring burst.
    */
   maxAttempts?: number
   /** Internal per-attempt timeout; the instant fallback uses a shorter one. */
@@ -288,12 +290,12 @@ export async function runGemini(options: GeminiOptions): Promise<GeminiResult> {
   if (result.ok || !shouldFallBackToStableModel(options, requestedModel, result.error)) {
     return result
   }
-  // The chosen model is overloaded, unreachable or too slow. One explicit
-  // retry on a stable model is better than showing an empty page; when that
-  // also fails, report the original error so the reason stays truthful. The
-  // retry is a single key attempt: replaying the whole ring would multiply the
-  // quota cost of an already exhausted model. Move past every slot the failed
-  // tap already used so the fallback starts on the next project in rotation.
+  // The chosen model is overloaded, unreachable or too slow. Retry on the
+  // stable model; when that also fails, report the original error so the reason
+  // stays truthful. The stable ring may be walked once because Add with AI
+  // proves a working key can sit anywhere in it and a single probe often misses
+  // it. Move past every slot the failed tap already used, and keep the same
+  // hedged, two-in-flight cap so the walk cannot fan out all at once.
   const triedSlots = result.slot?.tried
   const lastTried = triedSlots?.[triedSlots.length - 1]
   const fallbackOffset =
@@ -301,7 +303,11 @@ export async function runGemini(options: GeminiOptions): Promise<GeminiResult> {
   const fallback = await runGeminiOnModel({
     ...options,
     model: FALLBACK_MODEL_ID,
-    maxAttempts: 1,
+    // Only the bubble walks the whole fallback ring: the other tasks either
+    // already walked their own ring (bulk) or have no next tap to recover on.
+    // `runGeminiOnModel` still collapses an all-cooling ring to one probe.
+    maxAttempts:
+      options.task === 'persian_only' ? Math.max(1, splitKeys(options.keys).length) : 1,
     keyOffset: fallbackOffset,
     // The lite attempt may already have spent the whole tap budget. Give the
     // stable model a short, separate clock instead of restarting the full one.
@@ -330,8 +336,8 @@ function shouldFallBackToStableModel(
   if (requestedModel === FALLBACK_MODEL_ID) return false
   if (!isModelId(FALLBACK_MODEL_ID)) return false
   // The instant bubble already failed over across the configured keys. Quota
-  // is often tracked per model, so one retry on the stable model can still
-  // answer the tap instead of leaving the word empty.
+  // is often tracked per model, so a retry on the stable model can still answer
+  // the tap instead of leaving the word empty.
   if (options.task === 'persian_only') {
     return (
       error.kind === 'quota' ||
@@ -495,9 +501,12 @@ async function runGeminiOnModel(options: GeminiOptions): Promise<GeminiResult> {
     : interactiveFailover && !batched
       ? plan.allCooling
         ? INTERACTIVE_COOLING_PROBES
-        : INTERACTIVE_MAX_ATTEMPTS
+        : // An explicit cap (the stable fallback) may exceed the normal tap cap.
+          requestedAttempts === Number.POSITIVE_INFINITY
+          ? INTERACTIVE_MAX_ATTEMPTS
+          : requestedAttempts
       : Number.POSITIVE_INFINITY
-  const attempts = Math.min(plan.slots.length, requestedAttempts, failover ? taskAttempts : 1)
+  const attempts = Math.min(plan.slots.length, failover ? taskAttempts : 1)
 
   // The instant bubble is latency-critical: race one extra key when the first
   // one is slow instead of waiting for a timeout. Fast quota/auth errors move

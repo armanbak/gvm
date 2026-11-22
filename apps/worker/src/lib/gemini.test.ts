@@ -788,6 +788,43 @@ describe('runGemini', () => {
     expect(seen[1]).toContain('/models/gemini-3.5-flash:')
   })
 
+  it('walks the stable ring to find the key Add with AI can use', async () => {
+    const success = new Response(
+      JSON.stringify({
+        candidates: [
+          {
+            content: {
+              parts: [{ text: JSON.stringify({ persian: 'شروع کردن', persianNote: null }) }],
+            },
+          },
+        ],
+      }),
+    )
+    const stableKeys: string[] = []
+    const fetchImpl = responder((url, init) => {
+      if (String(url).includes('/models/gemini-3.5-flash-lite:')) {
+        return new Response('quota exceeded', { status: 429 })
+      }
+      const key = new Headers(init.headers).get('x-goog-api-key') ?? ''
+      stableKeys.push(key)
+      // Mirror production: the lite ring is exhausted, and the first stable
+      // keys do not answer either. Only a later key still has quota.
+      return stableKeys.length < 3 ? new Response('quota exceeded', { status: 429 }) : success.clone()
+    })
+    const result = await runGemini(
+      options({
+        keys: 'k0,k1,k2',
+        task: 'persian_only',
+        keyOffset: 0,
+        params: { selection: 'anfangen', context: 'Ich fange morgen an' },
+        fetchImpl,
+      }),
+    )
+    expect(result.ok).toBe(true)
+    expect(result.ok && result.model).toBe('gemini-3.5-flash')
+    expect(new Set(stableKeys)).toEqual(new Set(['k0', 'k1', 'k2']))
+  })
+
   it('fails the Persian bubble over to the next keys on quota', async () => {
     const success = new Response(
       JSON.stringify({
@@ -996,15 +1033,18 @@ describe('runGemini', () => {
         }),
       )
       // The lite budget closes at four seconds, then the stable fallback gets
-      // its own shorter clock instead of restarting the full timeout.
+      // its own shorter clock instead of restarting the full timeout. Its hedge
+      // puts a second stable key in flight before that clock closes too.
       await vi.advanceTimersByTimeAsync(4_000)
-      await vi.advanceTimersByTimeAsync(2_500)
+      await vi.advanceTimersByTimeAsync(4_000)
       const result = await pending
       expect(result.ok).toBe(false)
       expect(result.ok === false && result.error.kind).toBe('timeout')
-      expect(seen).toHaveLength(3)
-      expect(seen[0]).toContain('/models/gemini-3.5-flash-lite:')
-      expect(seen[2]).toContain('/models/gemini-3.5-flash:')
+      // Two lite attempts, then the stable fallback keeps refilling its freed
+      // slot until its own clock closes; never more than two are in flight.
+      expect(seen.filter((url) => url.includes('/models/gemini-3.5-flash-lite:'))).toHaveLength(2)
+      expect(seen.slice(2).every((url) => url.includes('/models/gemini-3.5-flash:'))).toBe(true)
+      expect(seen.length).toBeGreaterThanOrEqual(4)
     } finally {
       vi.useRealTimers()
     }
@@ -1115,9 +1155,13 @@ describe('runGemini', () => {
     // One tap probes the first three healthy keys, not all seventeen. The rest
     // stay in rotation for the next tap instead of being hammered at once.
     expect(lite.map((attempt) => attempt.key)).toEqual(['k0', 'k1', 'k2'])
-    // The fallback model is one retry, not a second ring.
+    // The fallback walks the stable ring once, because Add with AI proves the
+    // working key can sit anywhere in it. All stable keys are cooling after
+    // this tap, so a later tap collapses back to one probe.
     const stable = attempts.filter((attempt) => attempt.model === 'gemini-3.5-flash')
-    expect(stable).toHaveLength(1)
+    expect(new Set(stable.map((attempt) => attempt.key))).toEqual(
+      new Set(Array.from({ length: 17 }, (_, i) => `k${i}`)),
+    )
     if (result.ok === false) {
       expect(result.error.message).not.toContain('All 17 configured Gemini keys')
       expect(result.error.message).toContain('Usage limit reached for this key/model')

@@ -11,8 +11,9 @@
 # that just served Add with AI) until it cools; before any success, taps rotate.
 # If every key is cooling, one is probed per tap so none becomes unreachable.
 # Background prefetch is throttled, tries at most two keys per batch, and never
-# uses the stable fallback. An exhausted instant bubble gets one retry on one
-# stable-model key, starting after the keys that tap already tried.
+# uses the stable fallback. An exhausted instant bubble walks the healthy
+# stable-model ring once, starting after the keys that tap already tried; if
+# every stable key is cooling, it probes just one.
 # Quota is per Google Cloud project, not per key: keys from the same project
 # share one limit, so use separate projects for independent quota buckets.
 # Keys are never exposed to the browser.

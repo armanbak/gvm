@@ -292,13 +292,17 @@ INVALID_ARGUMENT` once arrays nest three deep (words → meanings →
   fallback. It shares the key cooldowns but not a model-wide circuit, so warming
   upcoming subtitles cannot drain the instant or stable model's quota before the
   reader's next tap.
-- **The stable-model fallback is a single key attempt.** When an instant
-  bubble has tried its keys and none answered, one retry on the stable model may
-  still answer the tap. It starts on the slot after the last key the tap tried
-  rather than replaying the whole ring, and when it also fails the original lite
-  error is reported so the reason stays truthful. Prefetch never takes this
-  path. The fallback gets its own 2.5-second clock, so even a completely stalled
-  lite request cannot stretch an instant bubble past roughly 6.5 seconds.
+- **The stable-model fallback walks the healthy ring once.** When an instant
+  bubble has tried its keys and none answered, it retries on the stable model.
+  Add with AI proves that a working key may sit anywhere in the ring, so a
+  single stable probe can miss the key that is actually answering; the fallback
+  may instead probe every healthy stable key once, still at most two in flight.
+  It starts after the slot the failed tap last used, and if every stable key is
+  already cooling it collapses to one probe, exactly like the primary tap. When
+  nothing answers, the original lite error is reported so the reason stays
+  truthful. Prefetch never takes this path. The fallback gets its own
+  2.5-second per-attempt clock and 4-second total, so a stalled lite request
+  cannot stretch an instant bubble indefinitely.
 - **Form hints are opt-in per request.** The `formHints` player setting defaults
   to off. Instant and queue requests send it explicitly, so the worker never
   needs a settings D1 round-trip on the tap path and Add with AI keeps its
@@ -318,9 +322,9 @@ INVALID_ARGUMENT` once arrays nest three deep (words → meanings →
   the tap and the prefetch batch; the worker validates it like every other task
   and keeps the answer cache keyed by model so a lite answer is never served
   under a stronger choice. When the chosen model exhausts its keys on quota or
-  fails upstream, one retry on the stable model can still answer the tap; the
-  successful result names the model that actually answered, so the route never
-  caches that fallback under the requested model.
+  fails upstream, the bubble walks the healthy stable ring once and can still
+  answer the tap; the successful result names the model that actually answered,
+  so the route never caches that fallback under the requested model.
 - **The browser cache is model- and hint-aware too.** Each saved per-video
   answer records the bubble model that produced it and whether form hints were
   requested, and a read from another model or hint setting is a miss. The
