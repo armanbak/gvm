@@ -84,8 +84,12 @@ import type {
   YoutubeSuggestions,
   YoutubeVideoSummary,
 } from '@wortschatz/shared'
-import { exportQueryParams, listQueryParams } from '@wortschatz/shared'
-import { nextInteractiveKeyOffset } from '../ai/keyRotation'
+import { DEFAULT_MODEL_ID, exportQueryParams, listQueryParams } from '@wortschatz/shared'
+import {
+  knownInteractiveKeySlot,
+  nextInteractiveKeyOffset,
+  rememberInteractiveKeySlot,
+} from '../ai/keyRotation'
 
 /**
  * Same-origin in production (the worker serves the SPA and the API), but tests
@@ -285,17 +289,32 @@ export const apiSlice = createApi({
         keyOffset?: number
       }
     >({
-      query: (body) => ({
-        url: '/ai',
-        method: 'POST',
-        // Every instant bubble advances to the next key slot, exactly like the
-        // bulk import's batches, so one exhausted key does not rate-limit taps.
-        body: {
-          task: 'persian_only',
-          ...body,
-          keyOffset: body.keyOffset ?? nextInteractiveKeyOffset(),
-        },
-      }),
+      query: (body) => {
+        const model = body.model ?? DEFAULT_MODEL_ID
+        return {
+          url: '/ai',
+          method: 'POST',
+          // Start on the slot that last answered for this model when one is
+          // remembered; a cold session falls back to the rotating slot so taps
+          // still spread across keys.
+          body: {
+            task: 'persian_only',
+            ...body,
+            keyOffset:
+              body.keyOffset ?? knownInteractiveKeySlot(model) ?? nextInteractiveKeyOffset(),
+          },
+        }
+      },
+      async onQueryStarted(body, { queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled
+          if (typeof data.slot?.index === 'number') {
+            rememberInteractiveKeySlot(body.model ?? DEFAULT_MODEL_ID, data.slot.index)
+          }
+        } catch {
+          // A failed tap keeps the last good slot; the worker skips cooling keys.
+        }
+      },
     }),
     generatePersianBatch: builder.mutation<
       { items: PersianBatchItem[]; invalid?: []; slot?: AiSlot },

@@ -294,12 +294,19 @@ export async function runGemini(options: GeminiOptions): Promise<GeminiResult> {
   // stable model; when that also fails, report the original error so the reason
   // stays truthful. The stable ring may be walked once because Add with AI
   // proves a working key can sit anywhere in it and a single probe often misses
-  // it. Move past every slot the failed tap already used, and keep the same
+  // it. Start from the browser's remembered slot when the bubble names one,
+  // since it survives an isolate restart; otherwise move past the slot the
+  // failed tap used. The worker's own affinity for the stable model still wins
+  // when it exists, covering a key that just served Add with AI. Keep the same
   // hedged, two-in-flight cap so the walk cannot fan out all at once.
   const triedSlots = result.slot?.tried
   const lastTried = triedSlots?.[triedSlots.length - 1]
   const fallbackOffset =
-    lastTried !== undefined ? lastTried + 1 : options.keyOffset
+    options.task === 'persian_only' && options.keyOffset !== undefined
+      ? options.keyOffset
+      : lastTried !== undefined
+        ? lastTried + 1
+        : options.keyOffset
   const fallback = await runGeminiOnModel({
     ...options,
     model: FALLBACK_MODEL_ID,

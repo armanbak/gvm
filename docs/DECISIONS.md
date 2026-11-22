@@ -283,9 +283,9 @@ INVALID_ARGUMENT` once arrays nest three deep (words → meanings →
   answered for a model is remembered across tasks, including Add with AI. An
   interactive tap starts on that key instead of rotating onto another exhausted
   project; if it fails too, the tap falls back to the healthy rotation, skips the
-  cooled key, and remembers the next success. A cold isolate has no preferred
-  key yet, so the client's rotating `keyOffset` picks the first slot and first
-  taps still spread across the ring.
+  cooled key, and remembers the next success. The browser also remembers the last
+  successful slot per model, so the preference survives a fresh isolate. A cold
+  session still rotates via `keyOffset`, so first taps spread across the ring.
 - **Background prefetch is deliberately stingy.** Prefetch has its own
   rate-limit bucket, starts at most one batch every ten seconds, keeps one batch
   in flight, tries at most two keys per batch, and never uses the stable

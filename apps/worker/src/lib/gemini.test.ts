@@ -825,6 +825,44 @@ describe('runGemini', () => {
     expect(new Set(stableKeys)).toEqual(new Set(['k0', 'k1', 'k2']))
   })
 
+  it('reaches a working key near the end of a full stable ring', async () => {
+    const keys = Array.from({ length: 17 }, (_, index) => `k${index}`)
+    const success = new Response(
+      JSON.stringify({
+        candidates: [
+          {
+            content: {
+              parts: [{ text: JSON.stringify({ persian: 'شروع کردن', persianNote: null }) }],
+            },
+          },
+        ],
+      }),
+    )
+    const stableKeys: string[] = []
+    const fetchImpl = responder((url, init) => {
+      if (String(url).includes('/models/gemini-3.5-flash-lite:')) {
+        return new Response('quota exceeded', { status: 429 })
+      }
+      const key = new Headers(init.headers).get('x-goog-api-key') ?? ''
+      stableKeys.push(key)
+      // Every stable key before the last one is also cooling; only the last
+      // one still answers, like the one Add with AI eventually reaches.
+      return key === 'k16' ? success.clone() : new Response('quota exceeded', { status: 429 })
+    })
+    const result = await runGemini(
+      options({
+        keys: keys.join(','),
+        task: 'persian_only',
+        keyOffset: 0,
+        params: { selection: 'anfangen', context: 'Ich fange morgen an' },
+        fetchImpl,
+      }),
+    )
+    expect(result.ok).toBe(true)
+    expect(result.ok && result.model).toBe('gemini-3.5-flash')
+    expect(stableKeys).toContain('k16')
+  })
+
   it('fails the Persian bubble over to the next keys on quota', async () => {
     const success = new Response(
       JSON.stringify({
@@ -1168,6 +1206,28 @@ describe('runGemini', () => {
       expect(result.slot?.tried).toEqual([0, 1, 2])
     } else {
       expect.unreachable('expected a quota failure')
+    }
+
+    // Every stable key is cooling now, so the next tap must not replay the
+    // whole stable ring again: the lite probes stay capped and the fallback
+    // collapses to a single probe.
+    attempts.length = 0
+    const next = await runGemini(
+      options({
+        keys,
+        task: 'persian_only',
+        keyOffset: 3,
+        params: { selection: 'anfangen', context: 'Ich fange morgen an' },
+        fetchImpl: allQuota,
+      }),
+    )
+    expect(attempts.filter((attempt) => attempt.model === 'gemini-3.5-flash-lite')).toHaveLength(3)
+    expect(attempts.filter((attempt) => attempt.model === 'gemini-3.5-flash')).toHaveLength(1)
+    expect(next.ok).toBe(false)
+    if (next.ok === false) {
+      // The original lite error stays truthful; the stable fallback only
+      // contributes attempts, not its cooling message.
+      expect(next.error.message).toContain('Usage limit reached')
     }
   })
 
