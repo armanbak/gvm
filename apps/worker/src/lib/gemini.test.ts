@@ -376,7 +376,7 @@ describe('runGemini', () => {
     }
   })
 
-  it('starts a cold instant lookup on the slot named by its rotation offset', async () => {
+  it('sends each instant request to exactly one key in wrapping queue order', async () => {
     const success = () =>
       new Response(
         JSON.stringify({
@@ -398,11 +398,9 @@ describe('runGemini', () => {
       [0, 'k0'],
       [1, 'k1'],
       [2, 'k2'],
+      [3, 'k0'],
       [4, 'k1'],
     ] as const) {
-      // A fresh isolate has no known-good key yet, so the browser offset picks
-      // the first slot.
-      clearKeyHealth()
       seen.length = 0
       const result = await runGemini(
         options({
@@ -415,44 +413,135 @@ describe('runGemini', () => {
       )
       expect(result.ok).toBe(true)
       expect(seen).toEqual([expected])
+      if (result.ok && 'persian' in result.data) {
+        expect(result.model).toBe('gemini-3.5-flash-lite')
+        expect(result.slot).toEqual({ index: offset % 3, count: 3, tried: [offset % 3] })
+      } else {
+        expect.unreachable('expected a Persian answer')
+      }
     }
   })
 
-  it('reuses the key that just answered on the next instant tap', async () => {
-    const success = () =>
-      new Response(
-        JSON.stringify({
-          candidates: [
-            {
-              content: {
-                parts: [{ text: JSON.stringify({ persian: 'شروع کردن', persianNote: null }) }],
-              },
-            },
-          ],
-        }),
-      )
+  it('shows the selected key error and leaves the next key for Retry', async () => {
     const seen: string[] = []
-    const fetchImpl = responder((_, init) => {
+    const quota = responder((_, init) => {
       seen.push(new Headers(init.headers).get('x-goog-api-key') ?? '')
-      return success()
+      return new Response('quota exceeded', { status: 429 })
     })
     const call = (keyOffset: number) =>
       runGemini(
         options({
-          keys: 'k0,k1,k2',
+          keys: 'k0,k1',
           task: 'persian_only',
           keyOffset,
+          params: { selection: 'anfangen', context: 'Ich fange morgen an' },
+          fetchImpl: quota,
+        }),
+      )
+
+    const first = await call(0)
+    expect(seen).toEqual(['k0'])
+    expect(first.ok).toBe(false)
+    if (first.ok === false) {
+      expect(first.error.kind).toBe('quota')
+      expect(first.error.message).toContain('Usage limit reached')
+      expect(first.error.message).not.toContain('All 2 configured')
+      expect(first.slot).toEqual({ index: 0, count: 2, tried: [0] })
+    } else {
+      expect.unreachable('expected a quota failure')
+    }
+
+    // Retry is a new request, so it takes the next key instead of replaying k0.
+    seen.length = 0
+    const second = await call(1)
+    expect(seen).toEqual(['k1'])
+    if (second.ok === false) {
+      expect(second.slot).toEqual({ index: 1, count: 2, tried: [1] })
+    } else {
+      expect.unreachable('expected a quota failure')
+    }
+
+    // The queue wraps back to the first key after the last one.
+    seen.length = 0
+    expect((await call(2)).ok).toBe(false)
+    expect(seen).toEqual(['k0'])
+  })
+
+  it('does not retry an instant failure on another key or model', async () => {
+    for (const status of [429, 503] as const) {
+      const calls: string[] = []
+      const fetchImpl = responder((url) => {
+        calls.push(String(url))
+        return new Response('nope', { status })
+      })
+      const result = await runGemini(
+        options({
+          keys: 'k0,k1,k2',
+          task: 'persian_only',
+          keyOffset: 1,
           params: { selection: 'anfangen', context: 'Ich fange morgen an' },
           fetchImpl,
         }),
       )
+      expect(result.ok).toBe(false)
+      expect(calls).toHaveLength(1)
+      expect(calls[0]).toContain('/models/gemini-3.5-flash-lite:')
+    }
+  })
 
-    expect((await call(0)).ok).toBe(true)
-    expect(seen).toEqual(['k0'])
-    seen.length = 0
-    // The next tap would rotate to k2, but k0 is known good and still healthy.
-    expect((await call(2)).ok).toBe(true)
-    expect(seen).toEqual(['k0'])
+  it('picks one key when an instant request has no queue offset', async () => {
+    const seen: string[] = []
+    const fetchImpl = responder((_, init) => {
+      seen.push(new Headers(init.headers).get('x-goog-api-key') ?? '')
+      return new Response('quota exceeded', { status: 429 })
+    })
+    const result = await runGemini(
+      options({
+        keys: 'k0,k1,k2',
+        task: 'persian_only',
+        params: { selection: 'anfangen', context: 'Ich fange morgen an' },
+        fetchImpl,
+      }),
+    )
+    expect(seen).toHaveLength(1)
+    expect(['k0', 'k1', 'k2']).toContain(seen[0])
+    if (result.ok === false && result.slot) {
+      expect(result.slot.tried).toEqual([result.slot.index])
+    } else {
+      expect.unreachable('expected a quota failure')
+    }
+  })
+
+  it('times out a stalled instant request after one attempt', async () => {
+    vi.useFakeTimers()
+    try {
+      const calls: string[] = []
+      const fetchImpl = responder((url, init) => {
+        calls.push(String(url))
+        return new Promise<Response>((_, reject) => {
+          init.signal?.addEventListener('abort', () =>
+            reject(new DOMException('Aborted', 'AbortError')),
+          )
+        })
+      })
+      const pending = runGemini(
+        options({
+          keys: 'k0,k1,k2',
+          task: 'persian_only',
+          keyOffset: 0,
+          params: { selection: 'anfangen', context: 'Ich fange morgen an' },
+          fetchImpl,
+        }),
+      )
+      await vi.advanceTimersByTimeAsync(4_000)
+      const result = await pending
+      expect(result.ok).toBe(false)
+      expect(result.ok === false && result.error.kind).toBe('timeout')
+      expect(calls).toHaveLength(1)
+      expect(calls[0]).toContain('/models/gemini-3.5-flash-lite:')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('tries the next keys on quota and discloses every attempt', async () => {
@@ -532,115 +621,6 @@ describe('runGemini', () => {
       seen.length = 0
       expect((await call()).ok).toBe(true)
       expect(seen).toEqual(['k0', 'k1'])
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it('does not start an instant bubble on a cooling key', async () => {
-    const success = new Response(
-      JSON.stringify({
-        candidates: [
-          {
-            content: {
-              parts: [{ text: JSON.stringify({ persian: 'شروع کردن', persianNote: null }) }],
-            },
-          },
-        ],
-      }),
-    )
-    const seen: string[] = []
-    const fetchImpl = responder((_, init) => {
-      const key = new Headers(init.headers).get('x-goog-api-key') ?? ''
-      seen.push(key)
-      if (key === 'k0') return new Response('quota exceeded', { status: 429 })
-      return success.clone()
-    })
-    const call = () =>
-      runGemini(
-        options({
-          keys: 'k0,k1',
-          task: 'persian_only',
-          keyOffset: 0,
-          params: { selection: 'anfangen', context: 'Ich fange morgen an' },
-          fetchImpl,
-        }),
-      )
-
-    expect((await call()).ok).toBe(true)
-    expect(seen).toEqual(['k0', 'k1'])
-
-    seen.length = 0
-    expect((await call()).ok).toBe(true)
-    // k0 answered quota on the lite model, so the next tap starts on k1.
-    expect(seen).toEqual(['k1'])
-  })
-
-  it('skips a cooling key for the rest of the tap and restores it after cooldown', async () => {
-    vi.useFakeTimers()
-    try {
-      const success = () =>
-        new Response(
-          JSON.stringify({
-            candidates: [
-              {
-                content: {
-                  parts: [{ text: JSON.stringify({ persian: 'شروع کردن', persianNote: null }) }],
-                },
-              },
-            ],
-          }),
-        )
-      let phase = 1
-      const liteSeen: string[] = []
-      const fetchImpl = responder((url, init) => {
-        const key = new Headers(init.headers).get('x-goog-api-key') ?? ''
-        if (String(url).includes('/models/gemini-3.5-flash-lite:')) liteSeen.push(key)
-        if (phase === 1) {
-          if (key === 'k0') return new Response('quota exceeded', { status: 429 })
-          return success()
-        }
-        if (phase === 2) return new Response('quota exceeded', { status: 429 })
-        // The preferred key and its neighbour fail again after their cooldowns,
-        // so the tap must move on and reach the previously cooling k0.
-        if (key === 'k1' || key === 'k2') {
-          return new Response('quota exceeded', { status: 429 })
-        }
-        return success()
-      })
-      const call = () =>
-        runGemini(
-          options({
-            keys: 'k0,k1,k2',
-            task: 'persian_only',
-            keyOffset: 0,
-            params: { selection: 'anfangen', context: 'Ich fange morgen an' },
-            fetchImpl,
-          }),
-        )
-
-      expect((await call()).ok).toBe(true)
-      expect(liteSeen).toEqual(['k0', 'k1'])
-
-      phase = 2
-      liteSeen.length = 0
-      const second = await call()
-      expect(second.ok).toBe(false)
-      // k0 is cooling: the tap tries the other healthy keys and never cycles
-      // back onto it before failing; only the stable fallback may use it.
-      expect(liteSeen).toEqual(['k1', 'k2'])
-      if (second.ok === false) {
-        expect(second.error.message).not.toContain('All 3 configured Gemini keys')
-        expect(second.slot?.tried).toEqual([1, 2])
-      }
-
-      phase = 3
-      await vi.advanceTimersByTimeAsync(61_000)
-      liteSeen.length = 0
-      expect((await call()).ok).toBe(true)
-      // The cooldown expired, so the tap can fall back past the preferred key
-      // and reach k0 again.
-      expect(liteSeen).toEqual(['k1', 'k2', 'k0'])
     } finally {
       vi.useRealTimers()
     }
@@ -754,340 +734,6 @@ describe('runGemini', () => {
     expect(calls.every((url) => url.includes('/models/gemini-3.5-flash-lite:'))).toBe(true)
   })
 
-  it('retries an exhausted instant lookup on the stable fallback model', async () => {
-    const success = new Response(
-      JSON.stringify({
-        candidates: [
-          {
-            content: {
-              parts: [{ text: JSON.stringify({ persian: 'شروع کردن', persianNote: null }) }],
-            },
-          },
-        ],
-      }),
-    )
-    const seen: string[] = []
-    const fetchImpl = responder((url) => {
-      seen.push(String(url))
-      if (String(url).includes('/models/gemini-3.5-flash-lite:')) {
-        return new Response('quota exceeded', { status: 429 })
-      }
-      return success.clone()
-    })
-    const result = await runGemini(
-      options({
-        keys: 'k0',
-        task: 'persian_only',
-        params: { selection: 'anfangen', context: 'Ich fange morgen an' },
-        fetchImpl,
-      }),
-    )
-    expect(result.ok).toBe(true)
-    expect(result.ok && result.model).toBe('gemini-3.5-flash')
-    expect(seen).toHaveLength(2)
-    expect(seen[1]).toContain('/models/gemini-3.5-flash:')
-  })
-
-  it('walks the stable ring to find the key Add with AI can use', async () => {
-    const success = new Response(
-      JSON.stringify({
-        candidates: [
-          {
-            content: {
-              parts: [{ text: JSON.stringify({ persian: 'شروع کردن', persianNote: null }) }],
-            },
-          },
-        ],
-      }),
-    )
-    const stableKeys: string[] = []
-    const fetchImpl = responder((url, init) => {
-      if (String(url).includes('/models/gemini-3.5-flash-lite:')) {
-        return new Response('quota exceeded', { status: 429 })
-      }
-      const key = new Headers(init.headers).get('x-goog-api-key') ?? ''
-      stableKeys.push(key)
-      // Mirror production: the lite ring is exhausted, and the first stable
-      // keys do not answer either. Only a later key still has quota.
-      return stableKeys.length < 3 ? new Response('quota exceeded', { status: 429 }) : success.clone()
-    })
-    const result = await runGemini(
-      options({
-        keys: 'k0,k1,k2',
-        task: 'persian_only',
-        keyOffset: 0,
-        params: { selection: 'anfangen', context: 'Ich fange morgen an' },
-        fetchImpl,
-      }),
-    )
-    expect(result.ok).toBe(true)
-    expect(result.ok && result.model).toBe('gemini-3.5-flash')
-    expect(new Set(stableKeys)).toEqual(new Set(['k0', 'k1', 'k2']))
-  })
-
-  it('reaches a working key near the end of a full stable ring', async () => {
-    const keys = Array.from({ length: 17 }, (_, index) => `k${index}`)
-    const success = new Response(
-      JSON.stringify({
-        candidates: [
-          {
-            content: {
-              parts: [{ text: JSON.stringify({ persian: 'شروع کردن', persianNote: null }) }],
-            },
-          },
-        ],
-      }),
-    )
-    const stableKeys: string[] = []
-    const fetchImpl = responder((url, init) => {
-      if (String(url).includes('/models/gemini-3.5-flash-lite:')) {
-        return new Response('quota exceeded', { status: 429 })
-      }
-      const key = new Headers(init.headers).get('x-goog-api-key') ?? ''
-      stableKeys.push(key)
-      // Every stable key before the last one is also cooling; only the last
-      // one still answers, like the one Add with AI eventually reaches.
-      return key === 'k16' ? success.clone() : new Response('quota exceeded', { status: 429 })
-    })
-    const result = await runGemini(
-      options({
-        keys: keys.join(','),
-        task: 'persian_only',
-        keyOffset: 0,
-        params: { selection: 'anfangen', context: 'Ich fange morgen an' },
-        fetchImpl,
-      }),
-    )
-    expect(result.ok).toBe(true)
-    expect(result.ok && result.model).toBe('gemini-3.5-flash')
-    expect(stableKeys).toContain('k16')
-  })
-
-  it('fails the Persian bubble over to the next keys on quota', async () => {
-    const success = new Response(
-      JSON.stringify({
-        candidates: [
-          {
-            content: {
-              parts: [{ text: JSON.stringify({ persian: 'شروع کردن', persianNote: null }) }],
-            },
-          },
-        ],
-      }),
-    )
-    const seen: string[] = []
-    let calls = 0
-    const fetchImpl = responder((_, init) => {
-      const key = new Headers(init.headers).get('x-goog-api-key') ?? ''
-      seen.push(key)
-      calls += 1
-      // Fail whichever key is tried first, so the failover path is exercised
-      // regardless of the random start slot.
-      if (calls === 1) return new Response('quota exceeded', { status: 429 })
-      return success.clone()
-    })
-    const result = await runGemini(
-      options({
-        keys: 'k0,k1',
-        task: 'persian_only',
-        params: { selection: 'anfangen', context: 'Ich fange morgen an' },
-        fetchImpl,
-      }),
-    )
-    expect(result.ok).toBe(true)
-    expect(seen).toHaveLength(2)
-    expect(new Set(seen)).toEqual(new Set(['k0', 'k1']))
-    if (result.ok && 'persian' in result.data) {
-      expect(result.data.persian).toBe('شروع کردن')
-      expect(result.slot.count).toBe(2)
-      expect([...result.slot.tried].sort()).toEqual([0, 1])
-      expect(result.slot.index).toBe(result.slot.tried[result.slot.tried.length - 1])
-    } else {
-      expect.unreachable('expected a Persian answer')
-    }
-  })
-
-  it('hedges a slow Persian lookup with the next key', async () => {
-    vi.useFakeTimers()
-    try {
-      const success = new Response(
-        JSON.stringify({
-          candidates: [
-            {
-              content: {
-                parts: [{ text: JSON.stringify({ persian: 'شروع کردن', persianNote: null }) }],
-              },
-            },
-          ],
-        }),
-      )
-      let calls = 0
-      const fetchImpl = responder(() => {
-        calls += 1
-        // The first key hangs; only the hedge can answer this tap.
-        if (calls === 1) return new Promise<Response>(() => {})
-        return success.clone()
-      })
-      const pending = runGemini(
-        options({
-          keys: 'k0,k1',
-          task: 'persian_only',
-          params: { selection: 'anfangen', context: 'Ich fange morgen an' },
-          fetchImpl,
-        }),
-      )
-      await vi.advanceTimersByTimeAsync(2_000)
-      const result = await pending
-      expect(result.ok).toBe(true)
-      expect(fetchImpl).toHaveBeenCalledTimes(2)
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it('keeps at most one hedge in flight on a slow instant lookup', async () => {
-    vi.useFakeTimers()
-    try {
-      const seen: string[] = []
-      const fetchImpl = responder((_, init) => {
-        const key = new Headers(init.headers).get('x-goog-api-key') ?? ''
-        seen.push(key)
-        if (seen.length === 1) {
-          return new Promise<Response>((resolve) => {
-            setTimeout(
-              () =>
-                resolve(
-                  new Response(
-                    JSON.stringify({
-                      candidates: [
-                        {
-                          content: {
-                            parts: [
-                              {
-                                text: JSON.stringify({
-                                  persian: 'شروع کردن',
-                                  persianNote: null,
-                                }),
-                              },
-                            ],
-                          },
-                        },
-                      ],
-                    }),
-                  ),
-                ),
-              2_100,
-            )
-          })
-        }
-        // The hedge is aborted as soon as the first answer lands.
-        return new Promise<Response>(() => {})
-      })
-      const keys = Array.from({ length: 17 }, (_, index) => `k${index}`).join(',')
-      const pending = runGemini(
-        options({
-          keys,
-          task: 'persian_only',
-          keyOffset: 0,
-          params: { selection: 'anfangen', context: 'Ich fange morgen an' },
-          fetchImpl,
-        }),
-      )
-      await vi.advanceTimersByTimeAsync(2_100)
-      const result = await pending
-      expect(result.ok).toBe(true)
-      // Only the original attempt and the single hedge reach Gemini while
-      // both are still in flight; fast failures are what walk the ring.
-      expect(seen).toHaveLength(2)
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it('keeps advancing after a fast failure when the hedge is slow', async () => {
-    vi.useFakeTimers()
-    try {
-      const success = new Response(
-        JSON.stringify({
-          candidates: [
-            {
-              content: {
-                parts: [{ text: JSON.stringify({ persian: 'شروع کردن', persianNote: null }) }],
-              },
-            },
-          ],
-        }),
-      )
-      const seen: string[] = []
-      const fetchImpl = responder((url, init) => {
-        const key = new Headers(init.headers).get('x-goog-api-key') ?? ''
-        seen.push(key)
-        if (key === 'k0') return new Response('quota exceeded', { status: 429 })
-        if (key === 'k1') return new Promise<Response>(() => {})
-        return String(url).includes('gemini-3.5-flash-lite:')
-          ? success.clone()
-          : new Response('quota exceeded', { status: 429 })
-      })
-      const pending = runGemini(
-        options({
-          keys: 'k0,k1,k2',
-          task: 'persian_only',
-          keyOffset: 0,
-          params: { selection: 'anfangen', context: 'Ich fange morgen an' },
-          fetchImpl,
-        }),
-      )
-      // The first key rejects at once; the hedge stalls. The tap must still
-      // reach k2 instead of waiting out the budget and blaming the key ring.
-      await vi.advanceTimersByTimeAsync(4_500)
-      const result = await pending
-      expect(result.ok).toBe(true)
-      if (result.ok) expect(result.model).toBe('gemini-3.5-flash-lite')
-      expect(seen).toEqual(['k0', 'k1', 'k2'])
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it('hands a stalled instant lookup to the stable fallback on a fixed budget', async () => {
-    vi.useFakeTimers()
-    try {
-      const seen: string[] = []
-      const fetchImpl = responder((url, init) => {
-        seen.push(String(url))
-        return new Promise<Response>((_, reject) => {
-          init.signal?.addEventListener('abort', () =>
-            reject(new DOMException('Aborted', 'AbortError')),
-          )
-        })
-      })
-      const pending = runGemini(
-        options({
-          keys: 'k0,k1,k2',
-          task: 'persian_only',
-          keyOffset: 0,
-          params: { selection: 'anfangen', context: 'Ich fange morgen an' },
-          fetchImpl,
-        }),
-      )
-      // The lite budget closes at four seconds, then the stable fallback gets
-      // its own shorter clock instead of restarting the full timeout. Its hedge
-      // puts a second stable key in flight before that clock closes too.
-      await vi.advanceTimersByTimeAsync(4_000)
-      await vi.advanceTimersByTimeAsync(4_000)
-      const result = await pending
-      expect(result.ok).toBe(false)
-      expect(result.ok === false && result.error.kind).toBe('timeout')
-      // Two lite attempts, then the stable fallback keeps refilling its freed
-      // slot until its own clock closes; never more than two are in flight.
-      expect(seen.filter((url) => url.includes('/models/gemini-3.5-flash-lite:'))).toHaveLength(2)
-      expect(seen.slice(2).every((url) => url.includes('/models/gemini-3.5-flash:'))).toBe(true)
-      expect(seen.length).toBeGreaterThanOrEqual(4)
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
   it('probes one cooling key per tap instead of re-walking the whole ring', async () => {
     vi.useFakeTimers()
     try {
@@ -1164,243 +810,6 @@ describe('runGemini', () => {
     // instead of collapsing to a single cooling probe.
     await call()
     expect(quota).toHaveBeenCalledTimes(4)
-  })
-
-  it('caps an instant tap at three healthy keys and never claims the whole ring', async () => {
-    const attempts: { model: string; key: string }[] = []
-    const allQuota = responder((url, init) => {
-      const model = String(url).includes('/models/gemini-3.5-flash-lite:')
-        ? 'gemini-3.5-flash-lite'
-        : 'gemini-3.5-flash'
-      attempts.push({
-        model,
-        key: new Headers(init.headers).get('x-goog-api-key') ?? '',
-      })
-      return new Response('quota exceeded', { status: 429 })
-    })
-    const keys = Array.from({ length: 17 }, (_, index) => `k${index}`).join(',')
-    const result = await runGemini(
-      options({
-        keys,
-        task: 'persian_only',
-        keyOffset: 0,
-        params: { selection: 'anfangen', context: 'Ich fange morgen an' },
-        fetchImpl: allQuota,
-      }),
-    )
-    expect(result.ok).toBe(false)
-    const lite = attempts.filter((attempt) => attempt.model === 'gemini-3.5-flash-lite')
-    // One tap probes the first three healthy keys, not all seventeen. The rest
-    // stay in rotation for the next tap instead of being hammered at once.
-    expect(lite.map((attempt) => attempt.key)).toEqual(['k0', 'k1', 'k2'])
-    // The fallback walks the stable ring once, because Add with AI proves the
-    // working key can sit anywhere in it. All stable keys are cooling after
-    // this tap, so a later tap collapses back to one probe.
-    const stable = attempts.filter((attempt) => attempt.model === 'gemini-3.5-flash')
-    expect(new Set(stable.map((attempt) => attempt.key))).toEqual(
-      new Set(Array.from({ length: 17 }, (_, i) => `k${i}`)),
-    )
-    if (result.ok === false) {
-      expect(result.error.message).not.toContain('All 17 configured Gemini keys')
-      expect(result.error.message).toContain('Usage limit reached for this key/model')
-      expect(result.slot?.tried).toEqual([0, 1, 2])
-    } else {
-      expect.unreachable('expected a quota failure')
-    }
-
-    // Every stable key is cooling now, so the next tap must not replay the
-    // whole stable ring again: the lite probes stay capped and the fallback
-    // collapses to a single probe.
-    attempts.length = 0
-    const next = await runGemini(
-      options({
-        keys,
-        task: 'persian_only',
-        keyOffset: 3,
-        params: { selection: 'anfangen', context: 'Ich fange morgen an' },
-        fetchImpl: allQuota,
-      }),
-    )
-    expect(attempts.filter((attempt) => attempt.model === 'gemini-3.5-flash-lite')).toHaveLength(3)
-    expect(attempts.filter((attempt) => attempt.model === 'gemini-3.5-flash')).toHaveLength(1)
-    expect(next.ok).toBe(false)
-    if (next.ok === false) {
-      // The original lite error stays truthful; the stable fallback only
-      // contributes attempts, not its cooling message.
-      expect(next.error.message).toContain('Usage limit reached')
-    }
-  })
-
-  it('keeps walking healthy keys after earlier failures instead of reusing or blocking them', async () => {
-    const success = new Response(
-      JSON.stringify({
-        candidates: [
-          {
-            content: {
-              parts: [{ text: JSON.stringify({ persian: 'شروع کردن', persianNote: null }) }],
-            },
-          },
-        ],
-      }),
-    )
-    const liteKeys: string[] = []
-    const fetchImpl = responder((url, init) => {
-      const key = new Headers(init.headers).get('x-goog-api-key') ?? ''
-      if (!String(url).includes('/models/gemini-3.5-flash-lite:')) {
-        return new Response('quota exceeded', { status: 429 })
-      }
-      liteKeys.push(key)
-      // The first two slots are exhausted; the rest of the ring is healthy.
-      return key === 'k0' || key === 'k1'
-        ? new Response('quota exceeded', { status: 429 })
-        : success.clone()
-    })
-    const keys = Array.from({ length: 17 }, (_, index) => `k${index}`).join(',')
-    const result = await runGemini(
-      options({
-        keys,
-        task: 'persian_only',
-        keyOffset: 0,
-        params: { selection: 'anfangen', context: 'Ich fange morgen an' },
-        fetchImpl,
-      }),
-    )
-    expect(result.ok).toBe(true)
-    // The tap reaches the first healthy project inside its three-key cap.
-    expect(liteKeys).toEqual(['k0', 'k1', 'k2'])
-    if (result.ok) expect(result.slot.tried).toEqual([0, 1, 2])
-  })
-
-  it('keeps every configured key reachable across taps without a single-tap burst', async () => {
-    const liteKeys: string[] = []
-    const fetchImpl = responder((url, init) => {
-      if (String(url).includes('/models/gemini-3.5-flash-lite:')) {
-        liteKeys.push(new Headers(init.headers).get('x-goog-api-key') ?? '')
-      }
-      return new Response('quota exceeded', { status: 429 })
-    })
-    const keys = Array.from({ length: 17 }, (_, index) => `k${index}`).join(',')
-    const call = (keyOffset: number) =>
-      runGemini(
-        options({
-          keys,
-          task: 'persian_only',
-          keyOffset,
-          params: { selection: 'anfangen', context: 'Ich fange morgen an' },
-          fetchImpl,
-        }),
-      )
-
-    for (const offset of [0, 3, 6, 9, 12, 15]) {
-      expect((await call(offset)).ok).toBe(false)
-    }
-    // Six taps touch all seventeen keys exactly once. No key is permanently
-    // blocked, and no single tap fans out across the whole ring.
-    expect(liteKeys).toEqual(Array.from({ length: 17 }, (_, index) => `k${index}`))
-  })
-
-  it('prefers the key that most recently answered, including one used by Add with AI', async () => {
-    const success = () =>
-      new Response(
-        JSON.stringify({
-          candidates: [
-            {
-              content: {
-                parts: [{ text: JSON.stringify({ persian: 'شروع کردن', persianNote: null }) }],
-              },
-            },
-          ],
-        }),
-      )
-    const liteKeys: string[] = []
-    const fetchImpl = responder((url, init) => {
-      if (!String(url).includes('/models/gemini-3.5-flash-lite:')) {
-        return new Response('quota exceeded', { status: 429 })
-      }
-      const key = new Headers(init.headers).get('x-goog-api-key') ?? ''
-      liteKeys.push(key)
-      // k1 is exhausted; every other key answers.
-      return key === 'k1' ? new Response('quota exceeded', { status: 429 }) : success()
-    })
-    const keys = 'k0,k1,k2,k3,k4'
-
-    // Make k1 cooling; k2 answers and becomes the known-good key.
-    expect(
-      (
-        await runGemini(
-          options({
-            keys,
-            task: 'persian_only',
-            keyOffset: 1,
-            params: { selection: 'anfangen', context: 'Ich fange morgen an' },
-            fetchImpl,
-          }),
-        )
-      ).ok,
-    ).toBe(true)
-    expect(liteKeys).toEqual(['k1', 'k2'])
-
-    // Add with AI then succeeds on k0. That success is remembered for the
-    // instant path too.
-    const bulkFetch = responder(() => {
-      liteKeys.push('k0')
-      return new Response(
-        JSON.stringify({
-          candidates: [{ content: { parts: [{ text: JSON.stringify(NOUN_ANSWER) }] } }],
-        }),
-      )
-    })
-    liteKeys.length = 0
-    expect((await runGemini(options({ keys, keyIndex: 0, fetchImpl: bulkFetch }))).ok).toBe(true)
-    expect(liteKeys).toEqual(['k0'])
-
-    // The next tap starts on k0 despite its own rotating offset naming k4. It
-    // never lands on another bad project first.
-    liteKeys.length = 0
-    expect(
-      (
-        await runGemini(
-          options({
-            keys,
-            task: 'persian_only',
-            keyOffset: 4,
-            params: { selection: 'anfangen', context: 'Ich fange morgen an' },
-            fetchImpl,
-          }),
-        )
-      ).ok,
-    ).toBe(true)
-    expect(liteKeys).toEqual(['k0'])
-  })
-
-  it('retries the Persian bubble immediately on a server error', async () => {
-    const success = new Response(
-      JSON.stringify({
-        candidates: [
-          {
-            content: {
-              parts: [{ text: JSON.stringify({ persian: 'شروع کردن', persianNote: null }) }],
-            },
-          },
-        ],
-      }),
-    )
-    let calls = 0
-    const fetchImpl = responder(() => {
-      calls += 1
-      if (calls === 1) return new Response('temporarily unavailable', { status: 503 })
-      return success.clone()
-    })
-    const result = await runGemini(
-      options({
-        keys: 'k0,k1',
-        task: 'persian_only',
-        params: { selection: 'anfangen', context: 'Ich fange morgen an' },
-        fetchImpl,
-      }),
-    )
-    expect(result.ok).toBe(true)
-    expect(fetchImpl).toHaveBeenCalledTimes(2)
   })
 
   it('sends the Persian bubble on the fast path: deterministic, low thinking, tiny budget', async () => {

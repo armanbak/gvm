@@ -72,20 +72,13 @@ want something to look at.
 
 Copy `.dev.vars.example` to `.dev.vars` and put one or more keys in
 `GEMINI_API_KEYS`, separated by commas, semicolons or whitespace, then restart
-`npm run dev`. Instant Persian lookups rotate across the keys and probe at most
-three healthy keys per tap, with at most two requests in flight and a 1.5 s hedge
-for a slow tap; a key that hits a quota or auth error rests briefly and is not
-retried in the same tap. The rest stay in rotation for the next tap, so every
-configured key remains reachable without one tap bursting the whole ring. Once a
-key has answered, the next tap reuses it until it cools (including a key that
-just served Add with AI), and the browser remembers the last answering slot so a
-fresh worker still starts there; before any success, taps rotate across the
-ring. A tap
-that starts with every key cooling probes one and reports the wait. When the lite
-keys are exhausted, the bubble walks the healthy stable-model ring once before
-giving up — the same ring Add with AI searches — so one working key is enough.
-Background prefetch is throttled separately so it leaves quota for the words you
-actually tap.
+`npm run dev`. Instant Persian lookups use a simple key queue: each tap sends
+exactly one request to the next key, and after the last key the queue wraps back
+to the first. If that key fails with a quota, auth, timeout or network error, the
+bubble shows that error and does not retry another key or switch models; tap
+Retry and the next request takes the next key. Add with AI and queue fetching
+keep their existing round-robin batches. Background prefetch is throttled
+separately so it leaves quota for the words you actually tap.
 
 Google applies Gemini quota per **Google Cloud project**, not per API key. Keys
 created in the same project all share one quota, so rotating them cannot

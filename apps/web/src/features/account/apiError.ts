@@ -65,8 +65,10 @@ export function detailsFor(error: unknown, fallback: string): AiFailureDetails {
 export function slotText(slot: AiFailureDetails['slot']): string | null {
   if (!slot) return null
   const tried = slot.tried.map((index) => index + 1)
+  // The instant bubble uses exactly one key, so naming it once is enough; the
+  // longer "tried keys" detail is only useful when a task actually walked more.
   const detail =
-    tried.length === 0
+    tried.length <= 1
       ? ''
       : tried.length >= slot.count
         ? `all ${slot.count} keys tried`

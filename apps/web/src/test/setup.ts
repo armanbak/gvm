@@ -2,12 +2,7 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterEach, vi } from 'vitest'
 
-afterEach(() => {
-  cleanup()
-  // Key-slot affinity and the Persian cache are per browser; reset them so one
-  // component test cannot warm the next.
-  localStorage.clear()
-})
+afterEach(() => cleanup())
 
 /**
  * Node 26 only exposes localStorage behind --localstorage-file, and jsdom does

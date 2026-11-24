@@ -1,7 +1,5 @@
 import { configureStore } from '@reduxjs/toolkit'
-import { DEFAULT_MODEL_ID } from '@wortschatz/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { knownInteractiveKeySlot } from '../ai/keyRotation'
 import { apiSlice } from './apiSlice'
 
 function makeStore() {
@@ -23,25 +21,6 @@ function respond(body: unknown, status = 200): Promise<Response> {
   )
 }
 
-/** The unit suite runs in node; give the storage-backed key affinity a map. */
-function memoryStorage(): Storage {
-  const values = new Map<string, string>()
-  return {
-    get length() {
-      return values.size
-    },
-    clear: () => values.clear(),
-    getItem: (key) => values.get(key) ?? null,
-    key: (index) => [...values.keys()][index] ?? null,
-    removeItem: (key) => {
-      values.delete(key)
-    },
-    setItem: (key, value) => {
-      values.set(key, String(value))
-    },
-  }
-}
-
 /** RTK Query hands `fetch` a fully built Request, so read the url off it. */
 function lastRequest() {
   const input = fetchMock.mock.calls.at(-1)![0]
@@ -50,7 +29,6 @@ function lastRequest() {
 }
 
 beforeEach(() => {
-  vi.stubGlobal('localStorage', memoryStorage())
   fetchMock.mockReset()
   vi.stubGlobal('fetch', fetchMock)
 })
@@ -129,41 +107,8 @@ describe('apiSlice instant Persian', () => {
       expect(typeof body.keyOffset).toBe('number')
       offsets.push(body.keyOffset!)
     }
-    // Consecutive cold bubbles start on consecutive key slots, like bulk batches.
+    // Consecutive bubbles start on consecutive key slots, like bulk batches.
     expect(offsets[1]).toBe(offsets[0]! + 1)
-  })
-
-  it('reuses the slot that answered after an isolate is gone', async () => {
-    fetchMock.mockImplementation(() =>
-      respond({
-        persian: 'سلام',
-        persianNote: null,
-        slot: { index: 4, count: 17, tried: [4] },
-      }),
-    )
-    const store = makeStore()
-
-    await store.dispatch(
-      apiSlice.endpoints.generatePersianOnly.initiate({
-        selection: 'Hallo',
-        context: 'Hallo Welt',
-        model: DEFAULT_MODEL_ID,
-      }),
-    )
-    await vi.waitFor(() => expect(knownInteractiveKeySlot(DEFAULT_MODEL_ID)).toBe(4))
-
-    fetchMock.mockClear()
-    await store.dispatch(
-      apiSlice.endpoints.generatePersianOnly.initiate({
-        selection: 'Tschüss',
-        context: 'Tschüss zusammen',
-        model: DEFAULT_MODEL_ID,
-      }),
-    )
-    const input = fetchMock.mock.calls.at(-1)![0]
-    const request = input instanceof Request ? input : new Request(String(input))
-    const body = (await request.json()) as { keyOffset?: number }
-    expect(body.keyOffset).toBe(4)
   })
 })
 

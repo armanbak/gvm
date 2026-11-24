@@ -20,6 +20,18 @@ describe('persianErrorMessage', () => {
     expect(message).not.toContain('AIza')
   })
 
+  it('names the one key an instant lookup tried without repeating it', () => {
+    const message = persianErrorMessage(
+      failure({
+        error: 'Usage limit reached for this key/model.',
+        code: 'quota',
+        slot: { index: 4, count: 17, tried: [4] },
+      }),
+    )
+    expect(message).toContain('key 5 of 17')
+    expect(message).not.toContain('tried keys')
+  })
+
   it('says that every configured key was tried', () => {
     const tried = Array.from({ length: 17 }, (_, index) => index)
     const message = persianErrorMessage(

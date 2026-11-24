@@ -251,58 +251,36 @@ INVALID_ARGUMENT` once arrays nest three deep (words → meanings →
   fails at validation instead of in the model. The response is `AiWord[]`, not
   `Word[]`, so the browser still sees `needsReview`/`reviewNote` and can show
   the model's own caveat before anything is written.
-- **Keys never leave the worker**: `runGemini` starts from a slot in the
-  comma/semicolon/whitespace-separated `GEMINI_API_KEYS` secret (duplicates are
-  ignored), fails over across keys on quota or auth failures for batched and
-  interactive work, and aborts a hung call after 45 s so it cannot pin the
-  isolate. There is deliberately no model-wide circuit: later instant taps keep
-  probing healthy keys until every configured key has had a turn. The key never
-  leaves the worker — not in a log, not in an error, not in the response.
-- **One tap probes a few healthy keys, two requests at a time.** An interactive
-  lookup starts on one key; a single hedge may join after a second and a half,
-  and a fast retryable failure immediately refills its slot with the next planned
-  key, even while the hedge is still running (the cap stays at two in flight).
-  A tap is capped at three healthy keys, and a key that answered quota or auth
-  is never retried in that tap. Walking all seventeen on every tap turned one
-  quota response into a burst across every project and left every later tap
-  re-walking the same cooling ring; keys the tap did not reach stay in rotation
-  for a later tap, so all of them remain reachable without a single-tap storm.
-  When every key is cooling, a tap probes exactly one and reports the cooldown
-  instead of replaying the ring. The bubble only claims “all keys” when that tap
-  actually tried every configured key. The lite attempt has a four-second tap
-  budget, so a stalled request reaches the fallback instead of waiting for both
-  a full timeout and a slow hedge.
-- **Quota health is remembered per key and model.** A quota failure rests that
-  pair for a minute or Google's `retryDelay`, while an auth rejection rests it
-  for ten minutes. Later requests skip a cooling key while any healthy key
-  remains; when every key is cooling, an interactive tap probes one and the next
-  tap probes another, so a cooldown is a hint rather than a permanent block.
-  Bulk work walks its rotation because it has no next tap to recover on. The
-  memory is isolate-local, like the answer cache and the rate limiter.
-- **A known-good key wins until it cools.** The last key that successfully
-  answered for a model is remembered across tasks, including Add with AI. An
-  interactive tap starts on that key instead of rotating onto another exhausted
-  project; if it fails too, the tap falls back to the healthy rotation, skips the
-  cooled key, and remembers the next success. The browser also remembers the last
-  successful slot per model, so the preference survives a fresh isolate. A cold
-  session still rotates via `keyOffset`, so first taps spread across the ring.
+- **Keys never leave the worker**: `runGemini` reads the
+  comma/semicolon/whitespace-separated `GEMINI_API_KEYS` secret and ignores
+  duplicates. The instant bubble uses one key per request; batched bulk work and
+  selection explanations may fail over across keys on quota or auth failures. A
+  hung call is aborted at its task budget so it cannot pin the isolate. There is
+  deliberately no model-wide circuit. The key never leaves the worker — not in a
+  log, not in an error, not in the response.
+- **The instant bubble is a wrapping key queue.** Every `persian_only` request
+  carries an incrementing `keyOffset`. The worker sends it to exactly one key at
+  `keyOffset % keyCount` and reports that key's slot. There is no hedge, no second
+  key and no model fallback: a quota, auth, timeout or network error is shown
+  as-is, and Retry is the next request, which takes the next key. After the last
+  key the queue wraps to the first, so every configured key is used evenly and
+  none can be stranded by isolate-local health memory.
+- **Other tasks keep their rotation.** Bulk `generate` pins each batch to its own
+  slot in fixed round-robin order. Selection explanations may hedge and walk a
+  capped rotation, with quota/auth cooldowns remembered per key and model; a
+  known-good key is preferred within an isolate. The memory is isolate-local,
+  like the answer cache and the rate limiter.
 - **Background prefetch is deliberately stingy.** Prefetch has its own
   rate-limit bucket, starts at most one batch every ten seconds, keeps one batch
   in flight, tries at most two keys per batch, and never uses the stable
   fallback. It shares the key cooldowns but not a model-wide circuit, so warming
   upcoming subtitles cannot drain the instant or stable model's quota before the
   reader's next tap.
-- **The stable-model fallback walks the healthy ring once.** When an instant
-  bubble has tried its keys and none answered, it retries on the stable model.
-  Add with AI proves that a working key may sit anywhere in the ring, so a
-  single stable probe can miss the key that is actually answering; the fallback
-  may instead probe every healthy stable key once, still at most two in flight.
-  It starts after the slot the failed tap last used, and if every stable key is
-  already cooling it collapses to one probe, exactly like the primary tap. When
-  nothing answers, the original lite error is reported so the reason stays
-  truthful. Prefetch never takes this path. The fallback gets its own
-  2.5-second per-attempt clock and 4-second total, so a stalled lite request
-  cannot stretch an instant bubble indefinitely.
+- **Stable-model fallback is for non-bubble tasks.** A server outage, timeout or
+  network failure on a background or structured task may retry once on Gemini
+  3.5 Flash. Quota and validation errors are not retried, because another model
+  cannot fix them. The instant bubble and prefetch never switch models behind
+  the reader's back.
 - **Form hints are opt-in per request.** The `formHints` player setting defaults
   to off. Instant and queue requests send it explicitly, so the worker never
   needs a settings D1 round-trip on the tap path and Add with AI keeps its
@@ -311,20 +289,13 @@ INVALID_ARGUMENT` once arrays nest three deep (words → meanings →
   `lemma` and `formNote`; when it is off the prompts stay byte-identical and the
   response keeps its old shape. The worker cache key and the browser cache both
   include the flag, so toggling it never replays a plain answer as a hinted one.
-- **Instant bubbles rotate keys per request**: the `persian_only` task carries
-  an incrementing `keyOffset`, and the worker uses it as the interactive start
-  slot before hedging. Consecutive subtitle taps therefore land on different
-  `GEMINI_API_KEYS` instead of pinning the last key that answered — the same
-  spreading bulk `generate` gets from its per-batch offset.
 - **The bubble model is a preference, not a hard pin**: `persian_only` and
   `persian_batch` default to the lite model, but the player settings can pick
   another offered Gemini model. The client sends the chosen `bubbleModel` with
   the tap and the prefetch batch; the worker validates it like every other task
   and keeps the answer cache keyed by model so a lite answer is never served
-  under a stronger choice. When the chosen model exhausts its keys on quota or
-  fails upstream, the bubble walks the healthy stable ring once and can still
-  answer the tap; the successful result names the model that actually answered,
-  so the route never caches that fallback under the requested model.
+  under a stronger choice. A failed bubble reports the chosen model's error; it
+  never switches models behind the reader's back.
 - **The browser cache is model- and hint-aware too.** Each saved per-video
   answer records the bubble model that produced it and whether form hints were
   requested, and a read from another model or hint setting is a miss. The

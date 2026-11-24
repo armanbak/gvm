@@ -71,17 +71,14 @@ const TRANSLATION_TIMEOUT_MS = 30_000
 /** A generated reading passage is short; switch to the fallback model sooner. */
 const READING_TIMEOUT_MS = 25_000
 /**
- * If the user's model is overloaded or too slow, one retry on this stable model
- * beats leaving the page with "nothing came back". The instant Persian bubble
- * uses it only after its own key ring is exhausted.
+ * If a background or structured task hits an outage, one retry on this stable
+ * model beats leaving the page with "nothing came back". The instant bubble
+ * never takes this path: it reports its one key's error and lets Retry advance
+ * the queue.
  */
 const FALLBACK_MODEL_ID = 'gemini-3.5-flash'
 /** Instant Persian bubble: tiny JSON answer, so fail fast and let the UI retry. */
 const PERSIAN_ONLY_TIMEOUT_MS = 4_000
-/** A tap must answer or hand off to the stable fallback within this budget. */
-const PERSIAN_ONLY_TOTAL_TIMEOUT_MS = 4_000
-/** The stable fallback still has to feel instant; do not restart a long clock. */
-const PERSIAN_ONLY_FALLBACK_TIMEOUT_MS = 2_500
 /** Background batch prefetch: larger answer, but still bounded. */
 const PERSIAN_BATCH_TIMEOUT_MS = 20_000
 /** Instant Persian bubble: one meaning plus its short explanation, kept tight. */
@@ -89,22 +86,21 @@ const PERSIAN_ONLY_MAX_OUTPUT_TOKENS = 400
 /** Enough for ten compact items plus their CEFR levels and meaning notes. */
 const PERSIAN_BATCH_MAX_OUTPUT_TOKENS = 2_000
 /**
- * Interactive lookups race exactly one extra key if the first has not answered
- * by now. Normal calls finish well before this, so only a genuinely stalled key
- * pays for a hedge; the delay must stay well above a typical lite answer or
- * every tap would spend quota on two keys.
+ * A selection explanation races exactly one extra key if the first has not
+ * answered by now. Normal calls finish well before this, so only a genuinely
+ * stalled key pays for a hedge. The instant bubble never hedges: it uses one
+ * key and reports that key's error.
  */
 const INTERACTIVE_HEDGE_MS = 1_500
-/** One interactive lookup may have the first key and one hedge in flight at once. */
+/** One selection explanation may have the first key and one hedge in flight. */
 const MAX_INTERACTIVE_IN_FLIGHT = 2
 /**
- * One tap tries at most this many healthy keys. Walking the whole ring on every
- * tap turns one quota response into a burst against every project, and the next
- * tap repeats it because all those keys now look cooling. The remaining keys
- * stay in rotation for the next tap, so none becomes unreachable.
+ * A selection explanation tries at most this many healthy keys. Walking the
+ * whole ring on every request turns one quota response into a burst against
+ * every project.
  */
 const INTERACTIVE_MAX_ATTEMPTS = 3
-/** When every key is cooling, one probe is enough; the next tap probes another. */
+/** When every key is cooling, a selection explanation probes just one. */
 const INTERACTIVE_COOLING_PROBES = 1
 /** A quota-limited key/model pair rests for a minute or Google's retry delay. */
 const KEY_QUOTA_COOLDOWN_MS = 60_000
@@ -119,11 +115,10 @@ const PREFETCH_MAX_ATTEMPTS = 2
  */
 const keyHealth = new Map<string, number>()
 /**
- * Last key that successfully answered, per model. Interactive lookups start
+ * Last key that successfully answered, per model. Selection explanations start
  * here instead of rotating onto an exhausted project; only a cooldown sends
- * them back to the rotation. Bulk runs update this too, so a key that just
- * served Add with AI is the first one the next bubble tries. Isolate-local,
- * like `keyHealth`.
+ * them back to the rotation. Bulk runs update this too. Isolate-local, like
+ * `keyHealth`.
  */
 const lastGoodKeyByModel = new Map<string, string>()
 /**
@@ -165,17 +160,12 @@ export interface GeminiOptions {
    * random pick.
    */
   keyIndex?: number
-  /** Random per-run start offset from the browser; spreads small runs across keys. */
-  keyOffset?: number
   /**
-   * Internal attempt cap. The stable-model fallback raises it to the full key
-   * count: Add with AI proves that a working key may sit anywhere in the ring,
-   * and a single probe can miss it. All cooling keys still collapse to one
-   * probe, so this cannot turn a later tap into a whole-ring burst.
+   * Interactive queue position from the browser. The instant bubble treats it
+   * as the exact key slot for this request and advances it on every tap; bulk
+   * runs use it to shift their per-batch slot.
    */
-  maxAttempts?: number
-  /** Internal per-attempt timeout; the instant fallback uses a shorter one. */
-  timeoutMs?: number
+  keyOffset?: number
   /** Injected in tests so the network is never touched. */
   fetchImpl?: typeof fetch
 }
@@ -211,11 +201,11 @@ function keyIsCooling(model: string, key: string, now = Date.now()): boolean {
 }
 
 /**
- * Remembers key-specific failures. A quota or auth rejection cools that
- * key/model pair; every other key stays available, so one rejected project
- * never makes the whole model look dead. There is deliberately no model-wide
- * circuit: if several keys fail, an instant tap still walks the rest of the
- * ring before it declares the ring exhausted or hands off to the fallback.
+ * Remembers key-specific failures for tasks that rotate within one request.
+ * A quota or auth rejection cools that key/model pair; every other key stays
+ * available, so one rejected project never makes the whole model look dead.
+ * The instant bubble ignores this memory: its queue advances by one key per
+ * request, so a rejected key is simply skipped by the next request.
  */
 function noteKeyFailure(model: string, key: string, error: AiErrorInfo): void {
   let cooldown = 0
@@ -283,42 +273,52 @@ function isFailoverError(error: AiErrorInfo): boolean {
   return isKeyAuthError(error)
 }
 
+/**
+ * Instant bubble: exactly one key per request. The browser advances
+ * `keyOffset` by one on every tap, so the configured keys behave as a wrapping
+ * queue. A failed request reports that key's error unchanged; Retry is simply
+ * the next request and takes the next key. No hedge, no second key and no
+ * model fallback.
+ */
+async function runPersianOnly(options: GeminiOptions): Promise<GeminiResult> {
+  const keys = splitKeys(options.keys)
+  if (keys.length === 0) return { ok: false, error: mapGeminiError({ noKeys: true }) }
+
+  const model = resolvedModel(options)
+  if (!isModelId(model)) {
+    return { ok: false, error: { kind: 'client', status: 400, message: 'Unknown AI model.' } }
+  }
+
+  const offset =
+    typeof options.keyOffset === 'number' &&
+    Number.isInteger(options.keyOffset) &&
+    options.keyOffset >= 0
+      ? options.keyOffset
+      : Math.floor(Math.random() * keys.length)
+  const index = offset % keys.length
+  const slot: AiSlot = { index, count: keys.length, tried: [index] }
+  const result = await attemptGemini(keys[index]!, options, model)
+  return result.ok ? { ...result, slot, model } : { ok: false, error: result.error, slot }
+}
+
 /** Sends one task to Gemini and returns either a validated answer or a message. */
 export async function runGemini(options: GeminiOptions): Promise<GeminiResult> {
+  if (options.task === 'persian_only') return runPersianOnly(options)
+
   const requestedModel = resolvedModel(options)
   const result = await runGeminiOnModel(options)
   if (result.ok || !shouldFallBackToStableModel(options, requestedModel, result.error)) {
     return result
   }
-  // The chosen model is overloaded, unreachable or too slow. Retry on the
+  // The chosen model is overloaded, unreachable or too slow. Retry once on the
   // stable model; when that also fails, report the original error so the reason
-  // stays truthful. The stable ring may be walked once because Add with AI
-  // proves a working key can sit anywhere in it and a single probe often misses
-  // it. Start from the browser's remembered slot when the bubble names one,
-  // since it survives an isolate restart; otherwise move past the slot the
-  // failed tap used. The worker's own affinity for the stable model still wins
-  // when it exists, covering a key that just served Add with AI. Keep the same
-  // hedged, two-in-flight cap so the walk cannot fan out all at once.
+  // stays truthful. The fallback starts after the slot that just failed.
   const triedSlots = result.slot?.tried
   const lastTried = triedSlots?.[triedSlots.length - 1]
-  const fallbackOffset =
-    options.task === 'persian_only' && options.keyOffset !== undefined
-      ? options.keyOffset
-      : lastTried !== undefined
-        ? lastTried + 1
-        : options.keyOffset
   const fallback = await runGeminiOnModel({
     ...options,
     model: FALLBACK_MODEL_ID,
-    // Only the bubble walks the whole fallback ring: the other tasks either
-    // already walked their own ring (bulk) or have no next tap to recover on.
-    // `runGeminiOnModel` still collapses an all-cooling ring to one probe.
-    maxAttempts:
-      options.task === 'persian_only' ? Math.max(1, splitKeys(options.keys).length) : 1,
-    keyOffset: fallbackOffset,
-    // The lite attempt may already have spent the whole tap budget. Give the
-    // stable model a short, separate clock instead of restarting the full one.
-    ...(options.task === 'persian_only' ? { timeoutMs: PERSIAN_ONLY_FALLBACK_TIMEOUT_MS } : {}),
+    keyOffset: lastTried !== undefined ? lastTried + 1 : options.keyOffset,
   })
   return fallback.ok ? fallback : result
 }
@@ -342,17 +342,6 @@ function shouldFallBackToStableModel(
 ): boolean {
   if (requestedModel === FALLBACK_MODEL_ID) return false
   if (!isModelId(FALLBACK_MODEL_ID)) return false
-  // The instant bubble already failed over across the configured keys. Quota
-  // is often tracked per model, so a retry on the stable model can still answer
-  // the tap instead of leaving the word empty.
-  if (options.task === 'persian_only') {
-    return (
-      error.kind === 'quota' ||
-      error.kind === 'server' ||
-      error.kind === 'timeout' ||
-      error.kind === 'network'
-    )
-  }
   // Background prefetch is speculative: never spend the stable model's quota
   // on it, or warming one subtitle can starve the reader's next tap.
   if (options.task === 'persian_batch') return false
@@ -370,10 +359,10 @@ interface SlotPlan {
 
 /**
  * Rotation order from `startSlot`, healthy keys only while any exist. A cooling
- * key is not retried in the same tap: that is what turned one quota response
- * into a burst across the whole ring. When every key is cooling the rotation is
- * still returned so the caller can probe one and report the cooldown, and the
- * next tap can probe the next key.
+ * key is not retried in the same request: that is what turned one quota
+ * response into a burst across the whole ring. When every key is cooling the
+ * rotation is still returned so the caller can probe one and report the
+ * cooldown, and the next request can probe the next key.
  */
 function planSlots(keys: string[], model: string, startSlot: number): SlotPlan {
   const count = keys.length
@@ -459,16 +448,15 @@ async function runGeminiOnModel(options: GeminiOptions): Promise<GeminiResult> {
 
   // Batched bulk generate pins each batch to its own slot (fixed round-robin,
   // cycling via modulo, starting from the run's random offset).
-  // Single-word interactive tasks (`persian_only` bubble, `meaning_for_selection`)
-  // fail over across all keys too: a quota/auth failure tries the next unused
-  // key in order with every attempt disclosed. Everything else keeps the
+  // Selection explanations fail over across a few keys: a quota/auth failure
+  // tries the next unused key in order with every attempt disclosed. The
+  // instant bubble never reaches this function. Everything else keeps the
   // random single-attempt pick.
   const batched =
     typeof options.keyIndex === 'number' &&
     Number.isInteger(options.keyIndex) &&
     options.keyIndex >= 0
-  const interactiveFailover =
-    options.task === 'persian_only' || options.task === 'meaning_for_selection'
+  const interactiveFailover = options.task === 'meaning_for_selection'
   const prefetchBatch = options.task === 'persian_batch'
   const failover = batched || interactiveFailover || prefetchBatch
   const keyOffset =
@@ -478,47 +466,38 @@ async function runGeminiOnModel(options: GeminiOptions): Promise<GeminiResult> {
       ? options.keyOffset
       : null
   const offset = keyOffset ?? 0
-  // A cold interactive lookup names its start slot through `keyOffset`, so a
-  // fresh isolate spreads first taps across the ring. Once a key has answered,
-  // sticky affinity wins: start there (it also covers a key that just served Add
-  // with AI) instead of rotating onto an exhausted project. If that key cools,
-  // the rotation finds the next healthy one. Bulk runs already rotate through
-  // `keyIndex`; callers without an offset start on a random healthy key.
+  // A selection explanation names its start slot through `keyOffset`, so a
+  // fresh isolate spreads first requests across the ring. Once a key has
+  // answered, sticky affinity wins: start there instead of rotating onto an
+  // exhausted project. If that key cools, the rotation finds the next healthy
+  // one. Bulk runs already rotate through `keyIndex`; callers without an offset
+  // start on a random healthy key. The instant bubble never reaches this plan.
   const explicitStartSlot = !batched && keyOffset !== null ? keyOffset % keys.length : null
   const preferredSlot =
     !batched && interactiveFailover ? lastGoodInteractiveSlot(keys, model) : null
   const startSlot = batched
     ? ((((options.keyIndex as number) + offset) % keys.length) + keys.length) % keys.length
     : (preferredSlot ?? explicitStartSlot ?? randomStartSlot(keys, model))
-  // A cooling key is skipped while any healthy key remains. An interactive tap
-  // is capped at a few healthy keys so one bad round cannot burst the whole
-  // ring; a tap that starts with every key cooling probes just one, and the
-  // next tap moves on. All keys stay reachable across taps. Bulk work keeps its
-  // full rotation because it has no next tap to recover on, and prefetch is
-  // capped separately so background warming cannot drain the reader's keys.
+  // A cooling key is skipped while any healthy key remains. A selection
+  // explanation is capped at a few healthy keys so one bad round cannot burst
+  // the whole ring; when every key is cooling it probes just one, and the next
+  // request moves on. Bulk work keeps its full rotation because it has no next
+  // tap to recover on, and prefetch is capped separately so background warming
+  // cannot drain the reader's keys.
   const plan = planSlots(keys, model, startSlot)
-  const requestedAttempts =
-    typeof options.maxAttempts === 'number' &&
-    Number.isInteger(options.maxAttempts) &&
-    options.maxAttempts > 0
-      ? options.maxAttempts
-      : Number.POSITIVE_INFINITY
   const taskAttempts = prefetchBatch
     ? PREFETCH_MAX_ATTEMPTS
     : interactiveFailover && !batched
       ? plan.allCooling
         ? INTERACTIVE_COOLING_PROBES
-        : // An explicit cap (the stable fallback) may exceed the normal tap cap.
-          requestedAttempts === Number.POSITIVE_INFINITY
-          ? INTERACTIVE_MAX_ATTEMPTS
-          : requestedAttempts
+        : INTERACTIVE_MAX_ATTEMPTS
       : Number.POSITIVE_INFINITY
   const attempts = Math.min(plan.slots.length, failover ? taskAttempts : 1)
 
-  // The instant bubble is latency-critical: race one extra key when the first
-  // one is slow instead of waiting for a timeout. Fast quota/auth errors move
-  // straight to the next unused key; the race keeps at most two attempts in
-  // flight while the tap walks the whole ring. Batched bulk jobs stay
+  // Selection explanations are latency-critical: race one extra key when the
+  // first one is slow instead of waiting for a timeout. Fast quota/auth errors
+  // move straight to the next unused key; the race keeps at most two attempts
+  // in flight while it walks its capped rotation. Batched bulk jobs stay
   // sequential so one run never fans out across all keys at once.
   if (!batched && interactiveFailover && plan.slots.length > 1 && attempts > 1) {
     return runInteractiveHedged(keys, plan, options, model, attempts)
@@ -572,13 +551,12 @@ async function runGeminiOnModel(options: GeminiOptions): Promise<GeminiResult> {
 }
 
 /**
- * Interactive tasks (the instant bubble and selection explanations) start one
- * key and race exactly one extra key after {@link INTERACTIVE_HEDGE_MS}. At
- * most two attempts are ever in flight, and a fast retryable error refills the
- * freed slot with the next planned key up to the tap cap. That gives a stalled
- * key a chance to be bypassed without turning every tap into a burst across the
- * whole ring. The first valid answer wins; slower attempts are aborted so their
- * tokens are not wasted.
+ * Selection explanations start one key and race exactly one extra key after
+ * {@link INTERACTIVE_HEDGE_MS}. At most two attempts are ever in flight, and a
+ * fast retryable error refills the freed slot with the next planned key up to
+ * the attempt cap. That gives a stalled key a chance to be bypassed without
+ * turning every request into a burst across the whole ring. The first valid
+ * answer wins; slower attempts are aborted so their tokens are not wasted.
  */
 async function runInteractiveHedged(
   keys: string[],
@@ -598,17 +576,12 @@ async function runInteractiveHedged(
   let lastError: AiErrorInfo | null = null
   let lastSlot: number | null = null
   let hedgeTimer: ReturnType<typeof setTimeout> | null = null
-  let deadlineTimer: ReturnType<typeof setTimeout> | null = null
 
   return new Promise<GeminiResult>((resolve) => {
     function finish(result: GeminiResult): void {
       if (settled) return
       settled = true
       cancelHedge()
-      if (deadlineTimer) {
-        clearTimeout(deadlineTimer)
-        deadlineTimer = null
-      }
       for (const controller of controllers.values()) {
         if (!controller.signal.aborted) controller.abort()
       }
@@ -676,7 +649,7 @@ async function runInteractiveHedged(
         // A fast quota/auth failure frees a slot: fill it with the next key
         // immediately, even while the hedge is still running. Waiting for the
         // hedge first lets one stalled key hide the rest of the ring until the
-        // tap budget expires, which looks like a false "all keys exhausted".
+        // attempt budget expires, which looks like a false "all keys exhausted".
         if (
           isRetryableInteractiveError(result.error) &&
           launched < limit &&
@@ -686,20 +659,12 @@ async function runInteractiveHedged(
           return
         }
         // The failure is not retryable, or the ring is spent: if a hedge is
-        // still running, let it answer before declaring the tap exhausted.
+        // still running, let it answer before declaring the request exhausted.
         if (inFlight > 0) return
         finish(failure(lastError ?? mapGeminiError({ noKeys: true })))
       })
     }
 
-    // A tap must not sit through a second full attempt timeout just because
-    // the hedge is also slow. Hand off to the stable fallback on budget.
-    if (options.task === 'persian_only') {
-      deadlineTimer = setTimeout(() => {
-        deadlineTimer = null
-        finish(failure(mapGeminiError({ timedOut: true })))
-      }, PERSIAN_ONLY_TOTAL_TIMEOUT_MS)
-    }
     launch()
   })
 }
@@ -807,10 +772,7 @@ async function attemptGemini(
                   : isPersianBatch
                     ? PERSIAN_BATCH_TIMEOUT_MS
                     : TIMEOUT_MS
-  const timer = setTimeout(
-    () => controller.abort(),
-    options.timeoutMs && options.timeoutMs > 0 ? options.timeoutMs : defaultTimeoutMs,
-  )
+  const timer = setTimeout(() => controller.abort(), defaultTimeoutMs)
   const fetchImpl = options.fetchImpl ?? fetch
   const release = (): void => {
     clearTimeout(timer)

@@ -3,17 +3,11 @@
 # Duplicate keys are ignored. Bulk imports (word list / Add with AI) use one key
 # per 10-word batch in fixed round-robin order, cycling when batches outnumber
 # keys; each run starts at a random offset so small imports spread across all
-# keys. Single-word lookups also rotate across keys, keep at most two requests
-# in flight (one hedge joins when the first is slow), and probe at most three
-# healthy keys per tap. A key that answers quota or auth errors rests for a short
-# cooldown and is not retried in the same tap; the rest stay reachable for a
-# later tap. Once a key has answered, the next tap starts on it (including a key
-# that just served Add with AI) until it cools; before any success, taps rotate.
-# If every key is cooling, one is probed per tap so none becomes unreachable.
-# Background prefetch is throttled, tries at most two keys per batch, and never
-# uses the stable fallback. An exhausted instant bubble walks the healthy
-# stable-model ring once, starting after the keys that tap already tried; if
-# every stable key is cooling, it probes just one.
+# keys. Instant Persian lookups are a simple queue: each request goes to exactly
+# one key at the next slot, wrapping back to the first after the last. A failed
+# request shows that key's error and does not retry another key or model; tap
+# Retry and the next request takes the next key. Background prefetch is throttled
+# and tries at most two keys per batch.
 # Quota is per Google Cloud project, not per key: keys from the same project
 # share one limit, so use separate projects for independent quota buckets.
 # Keys are never exposed to the browser.

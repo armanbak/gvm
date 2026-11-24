@@ -76,9 +76,9 @@ aiRoutes.post('/', requireUser, async (c) => {
       model: input.model,
       task: input.task,
       // Bulk generate batches pin each batch to its own key slot server-side
-      // (fixed round-robin from the run's offset). Single-word tasks omit this
-      // and start from a random slot, with quota/auth failover across keys.
-      // Prefetch sends a rotating batch index so it spreads across keys too.
+      // (fixed round-robin from the run's offset). The instant bubble sends its
+      // queue slot through `keyOffset` and uses exactly that one key. Prefetch
+      // sends a rotating batch index so it spreads across keys too.
       keyIndex: input.batchIndex,
       keyOffset: input.keyOffset,
       params: {
