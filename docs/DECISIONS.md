@@ -240,6 +240,13 @@ INVALID_ARGUMENT` once arrays nest three deep (words → meanings →
   `settingsSlice`; `SettingsPush` in `SessionGate` already PUTs `/me` after
   400 ms, so there is no second save path to keep in step. The test mounts
   `SessionGate` for exactly that reason.
+- **Navigation order and visibility are saved by stable id**: the sidebar and
+  bottom bar read one `navOrder` plus `hiddenNavItems`, so both surfaces always
+  agree. Hidden destinations stay in the order (showing one returns it to its
+  old slot) and unknown ids in old settings are ignored. The settings list
+  stays reachable from the quick menu even when every destination is hidden;
+  in that case the phone bottom bar disappears instead of leaving an empty
+  strip.
 - **Account deletion is gated by typing the profile name** — the field stays
   disabled until it matches exactly, so a stray click cannot reach the
   confirmation, and the confirmation itself names what is lost.

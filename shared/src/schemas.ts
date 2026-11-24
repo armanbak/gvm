@@ -23,6 +23,7 @@ import {
   FONT_WEIGHTS,
   HIGHLIGHT_COLORS,
   MOTION_CHOICES,
+  NAV_ITEM_IDS,
   PLAYER_SEEK_OPTIONS,
   PLAYER_SPEEDS,
   PLAYER_SUBTITLE_FONT_MAX,
@@ -286,6 +287,11 @@ export const settingsSchema = z.object({
   showQuickPersian: z.boolean().default(true),
   showQuickSignOut: z.boolean().default(true),
   showQuickAccounts: z.boolean().default(true),
+  navOrder: z
+    .array(z.enum(NAV_ITEM_IDS))
+    .max(NAV_ITEM_IDS.length)
+    .default([...NAV_ITEM_IDS]),
+  hiddenNavItems: z.array(z.enum(NAV_ITEM_IDS)).max(NAV_ITEM_IDS.length).default([]),
   aiBatchSize: z.number().int().min(1).max(5).default(5),
   temperature: z.number().min(0).max(1).default(0.2),
   thinkingLevel: z.enum(['low', 'medium', 'high']).default('medium'),

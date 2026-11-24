@@ -2,7 +2,7 @@ import { NavLink } from 'react-router-dom'
 import { useAppSelector } from '../../app/hooks'
 import { libraryPathForScope } from '../../features/scope/scopeSlice'
 import { prefetchPage } from '../../pagePreload'
-import { NAV_ITEMS } from './navItems'
+import { navItemsFor } from './navItems'
 
 /**
  * Fixed bottom bar for phones: icons only. The accent pill slides between
@@ -13,10 +13,16 @@ import { NAV_ITEMS } from './navItems'
 export function BottomNav() {
   const scope = useAppSelector((state) => state.scope)
   const classicDesign = useAppSelector((state) => state.settings.classicDesign)
+  const navOrder = useAppSelector((state) => state.settings.navOrder)
+  const hiddenNavItems = useAppSelector((state) => state.settings.hiddenNavItems)
+  const items = navItemsFor(navOrder, hiddenNavItems)
+  // Hiding the last destination removes the bar instead of leaving an empty
+  // strip that still reserves the home-indicator space.
+  if (items.length === 0) return null
   return (
     <nav className="bottom-nav md:hidden" aria-label="Main">
       <ul className="mx-auto flex h-full max-w-[560px] items-stretch justify-between px-1">
-        {NAV_ITEMS.map((item) => {
+        {items.map((item) => {
           const to = item.to === '/library' ? libraryPathForScope(scope) : item.to
           // One stable handler per item: touchstart on phones, hover/focus on desktop.
           const warm = () => prefetchPage(to)

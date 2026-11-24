@@ -186,6 +186,22 @@ export type WordsPerPage = (typeof WORDS_PER_PAGE_OPTIONS)[number]
 export const QUEUE_LIMIT_OPTIONS = [20, 50, 100, 200] as const
 export type QueueLimit = (typeof QUEUE_LIMIT_OPTIONS)[number]
 
+/**
+ * Primary navigation destinations, in the default order. Stable ids let a
+ * saved order survive label, route and icon changes.
+ */
+export const NAV_ITEM_IDS = [
+  'library',
+  'read',
+  'learn',
+  'watch',
+  'lab',
+  'review',
+  'categories',
+  'import',
+] as const
+export type NavItemId = (typeof NAV_ITEM_IDS)[number]
+
 export interface Settings {
   theme: ThemeChoice
   /**
@@ -267,6 +283,14 @@ export interface Settings {
   showQuickSignOut: boolean
   /** Show profile switching inside the header quick-access menu. */
   showQuickAccounts: boolean
+  /**
+   * Order of the primary navigation destinations, including hidden ones.
+   * Normalization keeps every known id exactly once, so a new destination
+   * appends to an old saved order instead of disappearing.
+   */
+  navOrder: NavItemId[]
+  /** Primary navigation destinations hidden from the sidebar and bottom bar. */
+  hiddenNavItems: NavItemId[]
   /** Words per AI request (1-5). Fewer words per request means fewer cut-off answers. */
   aiBatchSize: number
   /** Sampling temperature for word generation (0-1). Lower is more exact. */
@@ -383,6 +407,8 @@ export const DEFAULT_SETTINGS: Settings = {
   showQuickPersian: true,
   showQuickSignOut: true,
   showQuickAccounts: true,
+  navOrder: [...NAV_ITEM_IDS],
+  hiddenNavItems: [],
   aiBatchSize: 5,
   temperature: 0.2,
   thinkingLevel: 'medium',
@@ -486,6 +512,22 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
   if (typeof raw.showQuickAccounts !== 'boolean') {
     merged.showQuickAccounts = DEFAULT_SETTINGS.showQuickAccounts
   }
+  // Keep every known destination once, append destinations missing from an
+  // old saved order, and drop ids this build no longer knows. Hidden items stay
+  // in the order so showing one again returns it to its old position.
+  const savedOrder = Array.isArray(raw.navOrder) ? raw.navOrder : []
+  const order: NavItemId[] = []
+  for (const id of savedOrder) {
+    if ((NAV_ITEM_IDS as readonly unknown[]).includes(id) && !order.includes(id)) {
+      order.push(id)
+    }
+  }
+  for (const id of NAV_ITEM_IDS) {
+    if (!order.includes(id)) order.push(id)
+  }
+  merged.navOrder = order
+  const savedHidden = Array.isArray(raw.hiddenNavItems) ? raw.hiddenNavItems : []
+  merged.hiddenNavItems = NAV_ITEM_IDS.filter((id) => savedHidden.includes(id))
   merged.customBackground = hexOrEmpty(raw.customBackground)
   merged.customSurface = hexOrEmpty(raw.customSurface)
   merged.customText = hexOrEmpty(raw.customText)

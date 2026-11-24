@@ -3,7 +3,7 @@ import { Logo } from '../brand/Logo'
 import { useAppSelector } from '../../app/hooks'
 import { libraryPathForScope } from '../../features/scope/scopeSlice'
 import { prefetchPage } from '../../pagePreload'
-import { NAV_ITEMS } from './navItems'
+import { navItemsFor } from './navItems'
 
 /**
  * Left navigation: a 248px panel on desktop and a 72px icon rail on tablet.
@@ -12,6 +12,9 @@ import { NAV_ITEMS } from './navItems'
 export function Sidebar() {
   const scope = useAppSelector((state) => state.scope)
   const classicDesign = useAppSelector((state) => state.settings.classicDesign)
+  const navOrder = useAppSelector((state) => state.settings.navOrder)
+  const hiddenNavItems = useAppSelector((state) => state.settings.hiddenNavItems)
+  const items = navItemsFor(navOrder, hiddenNavItems)
   return (
     <aside
       className={[
@@ -44,7 +47,7 @@ export function Sidebar() {
         ].join(' ')}
         aria-label="Main"
       >
-        {NAV_ITEMS.map((item) => {
+        {items.map((item) => {
           const to = item.to === '/library' ? libraryPathForScope(scope) : item.to
           const warm = () => prefetchPage(to)
           return (

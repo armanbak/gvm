@@ -108,6 +108,27 @@ describe('SettingsPage', () => {
     )
   })
 
+  it('reorders and hides navigation destinations', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Settings' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Move Learn up' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Show Library' }))
+    expect(screen.getByRole('switch', { name: 'Show Library' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    )
+
+    await waitFor(async () => {
+      const saves = (await mutations()).filter((call) => call.method === 'PUT')
+      expect(saves).toHaveLength(1)
+    })
+    const saves = (await mutations()).filter((call) => call.method === 'PUT')
+    const body = saves[0]?.body as Settings
+    expect(body.navOrder.slice(0, 3)).toEqual(['library', 'learn', 'read'])
+    expect(body.hiddenNavItems).toEqual(['library'])
+  })
+
   it('pushes a changed preference to the account', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })

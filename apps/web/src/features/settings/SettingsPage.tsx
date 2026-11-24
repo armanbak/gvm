@@ -12,6 +12,7 @@ import type { ExportFormat } from '../export/exportDownload'
 import { AccountSection } from './AccountSection'
 import { AiSection } from './AiSection'
 import { AppearanceSection } from './AppearanceSection'
+import { NavigationSection } from './NavigationSection'
 import { PlayerSection } from './PlayerSection'
 import { ReadingSection } from './ReadingSection'
 import {
@@ -124,6 +125,8 @@ export default function SettingsPage() {
               />
             </div>
           </section>
+
+          <NavigationSection />
         </div>
       )}
 

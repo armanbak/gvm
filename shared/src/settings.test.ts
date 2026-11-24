@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_SETTINGS, normalizeSettings } from './settings'
+import { DEFAULT_SETTINGS, NAV_ITEM_IDS, normalizeSettings } from './settings'
 
 describe('normalizeSettings', () => {
   it('fills missing keys with defaults', () => {
@@ -48,6 +48,24 @@ describe('normalizeSettings', () => {
     expect(normalizeSettings({ autoFetchBatchSize: 3 }).autoFetchBatchSize).toBe(3)
     expect(normalizeSettings({ autoFetchBatchSize: 10 }).autoFetchBatchSize).toBe(10)
     expect(normalizeSettings({ autoFetchBatchSize: 7 as never }).autoFetchBatchSize).toBe(5)
+  })
+
+  it('normalizes navigation order and hidden destinations', () => {
+    expect(normalizeSettings({})).toMatchObject({
+      navOrder: [...NAV_ITEM_IDS],
+      hiddenNavItems: [],
+    })
+
+    const custom = normalizeSettings({
+      navOrder: ['watch', 'library', 'watch', 'missing' as never],
+      hiddenNavItems: ['lab', 'lab', 'missing' as never],
+    })
+    expect(custom.navOrder).toEqual([
+      'watch',
+      'library',
+      ...NAV_ITEM_IDS.filter((id) => id !== 'watch' && id !== 'library'),
+    ])
+    expect(custom.hiddenNavItems).toEqual(['lab'])
   })
 
   it('defaults the highlight color and falls back for unknown values', () => {

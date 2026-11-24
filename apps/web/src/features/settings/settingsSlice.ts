@@ -13,6 +13,8 @@ import {
   type HighlightColor,
   type LemmaForm,
   type MotionChoice,
+  NAV_ITEM_IDS,
+  type NavItemId,
   type PlayerSpeed,
   type PlayerSeekSeconds,
   type PlayerSubtitleLayout,
@@ -180,6 +182,27 @@ const settingsSlice = createSlice({
     setShowQuickAccounts(state, action: PayloadAction<boolean>) {
       state.showQuickAccounts = action.payload
     },
+    /** Swap one destination with its neighbour; hidden items keep their slot. */
+    moveNavItem(state, action: PayloadAction<{ id: NavItemId; direction: 'up' | 'down' }>) {
+      const index = state.navOrder.indexOf(action.payload.id)
+      if (index < 0) return
+      const next = action.payload.direction === 'up' ? index - 1 : index + 1
+      if (next < 0 || next >= state.navOrder.length) return
+      const [item] = state.navOrder.splice(index, 1)
+      if (item) state.navOrder.splice(next, 0, item)
+    },
+    setNavItemHidden(state, action: PayloadAction<{ id: NavItemId; hidden: boolean }>) {
+      const hidden = new Set(state.hiddenNavItems)
+      if (action.payload.hidden) hidden.add(action.payload.id)
+      else hidden.delete(action.payload.id)
+      // Store in default order so the saved list stays stable regardless of
+      // the sequence the reader toggled the switches.
+      state.hiddenNavItems = NAV_ITEM_IDS.filter((id) => hidden.has(id))
+    },
+    resetNavItems(state) {
+      state.navOrder = [...NAV_ITEM_IDS]
+      state.hiddenNavItems = []
+    },
     setAiBatchSize(state, action: PayloadAction<number>) {
       const size = Math.round(action.payload)
       if (Number.isFinite(size)) state.aiBatchSize = Math.min(5, Math.max(1, size))
@@ -344,6 +367,9 @@ export const {
   setShowQuickPersian,
   setShowQuickSignOut,
   setShowQuickAccounts,
+  moveNavItem,
+  setNavItemHidden,
+  resetNavItems,
   setAiBatchSize,
   setTemperature,
   setThinkingLevel,
