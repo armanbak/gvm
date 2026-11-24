@@ -26,10 +26,7 @@ const word: StoredWord = {
       prepositionCase: null,
       isMain: true,
       similarWords: [],
-      examples: [
-        { german: 'Ich warte am Bahnhof.' },
-        { german: 'Der Bahnhof ist nah.' },
-      ],
+      examples: [{ german: 'Ich warte am Bahnhof.' }, { german: 'Der Bahnhof ist nah.' }],
     },
   ],
   createdAt: '2026-01-01',
@@ -155,7 +152,9 @@ describe('LibraryPage', () => {
     renderPage('/library/category/c1')
 
     expect(await screen.findByRole('heading', { name: 'Library' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Daily' })).toHaveClass('bg-accent-soft')
+    // Categories load separately from the page shell; wait for the link before
+    // asserting its active styling.
+    expect(await screen.findByRole('link', { name: 'Daily' })).toHaveClass('bg-accent-soft')
     await waitFor(() => {
       const urls = fetchMock.mock.calls.map((call) => requestUrl(call[0]))
       expect(urls.some((url) => url.includes('/words') && url.includes('categoryId=c1'))).toBe(true)
@@ -182,8 +181,8 @@ describe('LibraryPage', () => {
     renderPage()
     await screen.findByText('Wort0')
 
-    const limits = fetchMock.mock.calls.map(
-      (call) => new URL(requestUrl(call[0])).searchParams.get('limit'),
+    const limits = fetchMock.mock.calls.map((call) =>
+      new URL(requestUrl(call[0])).searchParams.get('limit'),
     )
     expect(limits).toContain('10')
     expect(screen.queryByText('Wort10')).not.toBeInTheDocument()
