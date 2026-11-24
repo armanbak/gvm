@@ -256,39 +256,66 @@ INVALID_ARGUMENT` once arrays nest three deep (words → meanings →
   duplicates. The instant bubble uses one key per request; batched bulk work and
   selection explanations may fail over across keys on quota or auth failures. A
   hung call is aborted at its task budget so it cannot pin the isolate. There is
-  deliberately no model-wide circuit. The key never leaves the worker — not in a
-  log, not in an error, not in the response.
+  deliberately no model-wide circuit and no cross-request key health: a key that
+  returned quota is still attempted on the next request instead of being skipped
+  for a cooldown. The key never leaves the worker — not in a log, not in an
+  error, not in the response.
 - **The instant bubble is a wrapping key queue.** Every `persian_only` request
   carries an incrementing `keyOffset`. The worker sends it to exactly one key at
   `keyOffset % keyCount` and reports that key's slot. There is no hedge, no second
   key and no model fallback: a quota, auth, timeout or network error is shown
   as-is, and Retry is the next request, which takes the next key. After the last
   key the queue wraps to the first, so every configured key is used evenly and
-  none can be stranded by isolate-local health memory.
+  no remembered failure can strand one.
 - **Other tasks keep their rotation.** Bulk `generate` pins each batch to its own
   slot in fixed round-robin order. Selection explanations may hedge and walk a
-  capped rotation, with quota/auth cooldowns remembered per key and model; a
-  known-good key is preferred within an isolate. The memory is isolate-local,
-  like the answer cache and the rate limiter.
+  capped rotation; prefetch walks its own capped rotation. Those caps are
+  per-request attempt limits, not key blacklists: the next request starts its
+  rotation fresh and may try the same keys again. A failure is disclosed through
+  the `slot` list and the upstream message, never converted into an "all keys
+  exhausted" claim.
+- **A 429 is not proof that every key or model is exhausted.** Google returns
+  429/RESOURCE_EXHAUSTED for a per-minute rate limit, a project quota, billing
+  or location restrictions, and other causes. AI Studio can show no daily quota
+  used while a request is still throttled for the minute or by its project. The
+  app therefore reports the upstream error for the key that hit it, plus the
+  slots actually attempted; it never infers exhaustion from a cooldown or from
+  one failed request.
 - **Background prefetch is deliberately stingy.** Prefetch has its own
   rate-limit bucket, starts at most one batch every ten seconds, keeps one batch
   in flight, tries at most two keys per batch, and never uses the stable
-  fallback. It shares the key cooldowns but not a model-wide circuit, so warming
-  upcoming subtitles cannot drain the instant or stable model's quota before the
-  reader's next tap.
+  fallback. It has no client-side quota cooldown, so a failed batch is retried
+  on a later tick instead of being suppressed; the ten-second interval and the
+  single in-flight batch keep it from draining the keys the reader is about to
+  tap.
 - **Stable-model fallback is for non-bubble tasks.** A server outage, timeout or
   network failure on a background or structured task may retry once on Gemini
   3.5 Flash. Quota and validation errors are not retried, because another model
   cannot fix them. The instant bubble and prefetch never switch models behind
   the reader's back.
+- **The instant bubble translates the tapped text, not its neighbours.** The
+  client sends the exact surface form of the selection and the tapped line; it
+  no longer recombines a separable verb or guesses a particle before the
+  request. The model decides from that line whether the form is a separable
+  verb with a stranded prefix, a verb with a fixed preposition, a reflexive
+  form, a phrase or an idiom. The prompt forbids including objects, adverbs or
+  other sentence words that are not part of the selection, so tapping "fange"
+  in "Ich fange mit dem Training an" explains that verb in that line without
+  borrowing the meaning of "Training" or translating the whole clause.
+  Background prefetch plans the same surface forms and caches a renamed answer
+  (for example the model returns the infinitive) under the tapped surface, so
+  the warmed answer is the one the tap requests. Queue rows keep the raw
+  surface; the old tap-time `infinitive`/`particle` hints are display-only for
+  rows saved by older builds.
 - **Form hints are opt-in per request.** The `formHints` player setting defaults
   to off. Instant and queue requests send it explicitly, so the worker never
   needs a settings D1 round-trip on the tap path and Add with AI keeps its
   existing lemma-form behaviour. When it is on, the instant prompts add the
-  base-form and separable-verb/fixed-preposition rules and the answer may carry
-  `lemma` and `formNote`; when it is off the prompts stay byte-identical and the
-  response keeps its old shape. The worker cache key and the browser cache both
-  include the flag, so toggling it never replays a plain answer as a hinted one.
+  base-form, phrase and separable-verb/fixed-preposition rules and the answer
+  may carry `lemma` and `formNote`; when it is off the prompts stay
+  byte-identical and the response keeps its old shape. The worker cache key and
+  the browser cache both include the flag, so toggling it never replays a plain
+  answer as a hinted one.
 - **The bubble model is a preference, not a hard pin**: `persian_only` and
   `persian_batch` default to the lite model, but the player settings can pick
   another offered Gemini model. The client sends the chosen `bubbleModel` with

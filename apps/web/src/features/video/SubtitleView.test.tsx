@@ -87,7 +87,7 @@ describe('SubtitleView', () => {
     expect(onSeek).toHaveBeenCalledWith(7.01)
   })
 
-  it('recombines a split verb before looking up its full meaning', async () => {
+  it('sends the tapped word unchanged and lets the model resolve the split', async () => {
     const onLookup = vi.fn()
     function Wrapper() {
       const [openBubbleKey, setOpenBubbleKey] = useState<string | null>(null)
@@ -115,10 +115,13 @@ describe('SubtitleView', () => {
     render(<Wrapper />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Show Persian meaning of fange' }))
-    expect(await screen.findByText('fange … an → anfangen')).toBeInTheDocument()
+    expect(
+      await screen.findByRole('dialog', { name: 'Persian meaning of fange' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('fange … an → anfangen')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Full meaning' }))
     expect(onLookup).toHaveBeenCalledWith(
-      'anfangen',
+      'fange',
       'Hallo Welt Ich fange morgen an Gute Nacht',
       'Ich fange morgen an',
     )
@@ -131,10 +134,6 @@ describe('SubtitleView', () => {
     expect(onQueue).toHaveBeenCalledWith(
       'fange',
       'Hallo Welt Ich fange morgen an Gute Nacht',
-      {
-        infinitive: 'anfangen',
-        particle: 'an',
-      },
       4,
       'Ich fange morgen an',
     )
@@ -254,7 +253,6 @@ describe('SubtitleView', () => {
     expect(onQueue).toHaveBeenCalledWith(
       'Hallo',
       'Hallo Welt Ich fange morgen an Gute Nacht',
-      null,
       1,
       'Hallo Welt',
     )
@@ -451,10 +449,6 @@ describe('SubtitleView', () => {
     expect(onQueue).toHaveBeenCalledWith(
       'fange',
       'Hallo Welt Ich fange morgen an Gute Nacht',
-      {
-        infinitive: 'anfangen',
-        particle: 'an',
-      },
       4,
       'Ich fange morgen an',
     )
@@ -744,13 +738,7 @@ describe('SubtitleView', () => {
     fireEvent.pointerDown(button)
     expect(onExplainPersian).not.toHaveBeenCalled()
     fireEvent.click(button)
-    expect(onQueue).toHaveBeenCalledWith(
-      'fange',
-      sentence,
-      { infinitive: 'anfangen', particle: 'an' },
-      4,
-      'Ich fange morgen an',
-    )
+    expect(onQueue).toHaveBeenCalledWith('fange', sentence, 4, 'Ich fange morgen an')
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(onExplainPersian).not.toHaveBeenCalled()
   })
@@ -859,10 +847,6 @@ describe('SubtitleView', () => {
     expect(onQueue).toHaveBeenCalledWith(
       'fange',
       'Hallo Welt Ich fange morgen an Gute Nacht',
-      {
-        infinitive: 'anfangen',
-        particle: 'an',
-      },
       4,
       'Ich fange morgen an',
     )
@@ -907,7 +891,7 @@ describe('SubtitleView', () => {
     expect(screen.queryByRole('dialog', { name: 'Persian meaning of fange' })).toBeNull()
   })
 
-  it('recombines a split verb spread across two subtitle lines', async () => {
+  it('sends a verb whose particle is on the next line unchanged', async () => {
     const cues = [
       { start: 1, end: 3, text: 'Ich fange morgen' },
       { start: 4, end: 6, text: 'mit dem Training an' },
@@ -947,11 +931,13 @@ describe('SubtitleView', () => {
     expect(onQueue).toHaveBeenCalledWith(
       'fange',
       'Ich fange morgen mit dem Training an Gute Nacht',
-      { infinitive: 'anfangen', particle: 'an' },
       1,
       'Ich fange morgen',
     )
-    expect(await screen.findByText('fange … an → anfangen')).toBeInTheDocument()
+    expect(
+      await screen.findByRole('dialog', { name: 'Persian meaning of fange' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('fange … an → anfangen')).toBeNull()
   })
 
   it('pauses auto-focus on manual scroll and resumes from the jump button', () => {
@@ -1003,7 +989,7 @@ describe('SubtitleView', () => {
     }
   })
 
-  it('shows the separable infinitive and its sentence explanation in the bubble', async () => {
+  it('shows the tapped word and its sentence explanation in the bubble', async () => {
     function Wrapper() {
       const [openBubbleKey, setOpenBubbleKey] = useState<string | null>(null)
       const store = configureStore({
@@ -1036,6 +1022,9 @@ describe('SubtitleView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show Persian meaning of fange' }))
     expect(await screen.findByText('شروع کردن')).toBeInTheDocument()
     expect(screen.getByText('یعنی کاری را آغاز کردن')).toBeInTheDocument()
-    expect(screen.getByText('fange … an → anfangen')).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Persian meaning of fange' })).toHaveTextContent(
+      'fange',
+    )
+    expect(screen.queryByText('fange … an → anfangen')).toBeNull()
   })
 })

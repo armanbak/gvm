@@ -28,7 +28,7 @@ describe('planReadingWords', () => {
     expect(plan[0]?.selection).toBe('Ich')
   })
 
-  it('resolves a separated verb stem with its sentence', () => {
+  it('keeps the separated verb stem and carries its sentence', () => {
     const plan = planReadingWords({
       text: TEXT,
       from: 6,
@@ -36,10 +36,11 @@ describe('planReadingWords', () => {
       minLevel: 'A1',
       levelOf: () => 'B1',
     })
-    expect(plan.find((item) => item.selection === 'aufgeben')).toMatchObject({
+    expect(plan.find((item) => item.selection === 'gebe')).toMatchObject({
       surface: 'gebe',
       sentence: 'Ich gebe nicht auf.',
     })
+    expect(plan.map((item) => item.selection)).not.toContain('aufgeben')
   })
 
   it('skips below-level words and never retries unknown ones', () => {

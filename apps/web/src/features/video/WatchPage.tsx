@@ -32,7 +32,6 @@ import {
   X,
 } from '@phosphor-icons/react'
 import {
-  detectSeparableVerb,
   type CaptionCue,
   type LibraryVideo,
   type WatchHistoryItem,
@@ -974,8 +973,9 @@ export default function WatchPage() {
       const cached = readPersianCache(videoKey, selection, sentence, bubbleModel, formHints)
       if (cached) return cached
 
-      // Queue cache is keyed by the tapped surface form; the AI request carries
-      // the recombined infinitive so trennbar verbs translate correctly.
+      // Queue cache is keyed by the tapped surface form. The AI request sends
+      // that surface unchanged and lets the model decide separable verbs,
+      // fixed prepositions and phrases from the tapped line.
       dispatch(
         persianLoading({ surface: word, sentence, videoKey, model: bubbleModel, formHints }),
       )
@@ -1062,13 +1062,7 @@ export default function WatchPage() {
   )
 
   const handleQueue = useCallback(
-    (
-      surface: string,
-      sentence: string,
-      tapped?: { infinitive: string; particle: string } | null,
-      atTime?: number,
-      cue?: string,
-    ) => {
+    (surface: string, sentence: string, atTime?: number, cue?: string) => {
       const normalized = surface.toLowerCase()
       const existing = currentQueue.find(
         (item) => item.surface.toLowerCase() === normalized && item.sentence === sentence,
@@ -1085,16 +1079,6 @@ export default function WatchPage() {
         return
       }
       setQueueFull(false)
-      // Prefer the tap-time detection: it saw the cue line break, which the
-      // joined sentence alone no longer carries.
-      const detected = detectSeparableVerb(surface, sentence)
-      const infinitive =
-        tapped && tapped.infinitive.toLowerCase() !== normalized
-          ? tapped.infinitive
-          : detected && detected.infinitive.toLowerCase() !== normalized
-            ? detected.infinitive
-            : null
-      const particle = tapped?.particle ?? detected?.particle ?? null
       dispatch(
         enqueue({
           surface,
@@ -1108,8 +1092,6 @@ export default function WatchPage() {
           time: atTime ?? time,
           groupId: playing?.groupId ?? null,
           categoryId: playing?.categoryId ?? null,
-          infinitive,
-          particle,
         }),
       )
     },

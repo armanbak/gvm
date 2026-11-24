@@ -22,9 +22,12 @@ export interface QueueItem {
    * reducer fills it on enqueue.
    */
   videoKey?: string
-  /** Recombined trennbar infinitive (e.g. "anfangen" for "fange … an"); null when none. */
+  /**
+   * Legacy tap-time trennbar infinitive (e.g. "anfangen" for "fange … an").
+   * New rows leave it null: the model resolves the form from the sentence.
+   */
   infinitive?: string | null
-  /** Split particle found with the infinitive (e.g. "an"); null when none. */
+  /** Legacy split particle that came with `infinitive` (e.g. "an"). */
   particle?: string | null
   /** Persian meaning from an instant lookup; absent until looked up. */
   persian?: string | null

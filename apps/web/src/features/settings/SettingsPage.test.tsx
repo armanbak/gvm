@@ -335,7 +335,7 @@ describe('SettingsPage', () => {
     openTab('Player')
 
     fireEvent.click(
-      screen.getByRole('switch', { name: 'Recognize base forms and verb particles' }),
+      screen.getByRole('switch', { name: 'Recognize base forms, phrases and verb particles' }),
     )
 
     await waitFor(async () => {

@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { CaptionCue, SubtitleTap } from '@wortschatz/shared'
 import { useAppSelector } from '../../app/hooks'
-import { detailsFor, statusOf } from '../account/apiError'
 import { useGeneratePersianBatchMutation } from '../api/apiSlice'
 import { prefetchMayRun } from './aiActivity'
 import { readPersianBatch } from './persianBatch'
@@ -23,11 +22,6 @@ const MAX_WORDS_PER_RUN = 24
 const RUN_INTERVAL_MS = 10_000
 /** One in-flight batch; a second can wait for the next tick. */
 const MAX_IN_FLIGHT_BATCHES = 1
-/** Back off after a failed batch; rate limits carry their own wait. */
-const ERROR_COOLDOWN_MS = 20_000
-/** A quota signal means the whole model needs room, not just one batch. */
-const QUOTA_COOLDOWN_MS = 60_000
-const OFFLINE_COOLDOWN_MS = 60_000
 
 interface PersianPrefetchOptions {
   cues: CaptionCue[] | null
@@ -61,18 +55,15 @@ export function usePersianPrefetch({
   const inFlightRef = useRef(new Set<string>())
   const batchesInFlightRef = useRef(0)
   const lastRunRef = useRef(0)
-  const cooldownUntilRef = useRef(0)
 
   // A new video starts with a fresh window even if the clock barely moved.
   useEffect(() => {
     lastRunRef.current = 0
-    cooldownUntilRef.current = 0
   }, [videoKey])
 
   useEffect(() => {
     if (!enabled || tap === 'queue' || !cues || !videoKey || !playing) return
     const now = Date.now()
-    if (now < cooldownUntilRef.current) return
     if (now - lastRunRef.current < RUN_INTERVAL_MS) return
     if (!prefetchMayRun(now)) return
     // A slow model must not let every tick pile another batch onto the wire.
@@ -90,8 +81,7 @@ export function usePersianPrefetch({
         item.persianStatus === 'loading' ||
         (typeof item.persian === 'string' && item.persianSentence === item.sentence)
       if (!reusable) continue
-      const selection = item.infinitive ?? item.surface
-      queued.add(persianCacheKey(selection, item.sentence))
+      queued.add(persianCacheKey(item.surface, item.sentence))
     }
 
     const candidates = planPrefetchWords({
@@ -103,9 +93,7 @@ export function usePersianPrefetch({
       levelOf: readPersianLevel,
       include: (candidate) => {
         if (inFlightRef.current.has(candidate.key)) return false
-        if (
-          readPersianCache(videoKey, candidate.selection, candidate.sentence, model, formHints)
-        )
+        if (readPersianCache(videoKey, candidate.selection, candidate.sentence, model, formHints))
           return false
         return !queued.has(candidate.key)
       },
@@ -131,10 +119,6 @@ export function usePersianPrefetch({
         }).unwrap()
 
         const items = response.items ?? []
-        if (items.length === 0) {
-          cooldownUntilRef.current = Date.now() + ERROR_COOLDOWN_MS
-          return
-        }
         const { levels, accepted } = readPersianBatch(batch, items, minLevel)
         if (levels.length > 0) writePersianLevels(levels)
         if (accepted.length > 0) {
@@ -156,20 +140,10 @@ export function usePersianPrefetch({
             })),
           )
         }
-      } catch (error) {
-        const details = detailsFor(error, '')
-        const status = details.httpStatus ?? statusOf(error)
-        const limited =
-          details.code === 'rate_limited' || details.code === 'quota' || status === 429
-        const retryAfter = details.retryAfterSeconds
-        if (limited) {
-          cooldownUntilRef.current =
-            Date.now() + Math.max(QUOTA_COOLDOWN_MS, (retryAfter ?? 0) * 1_000)
-        } else if (status === 'FETCH_ERROR') {
-          cooldownUntilRef.current = Date.now() + OFFLINE_COOLDOWN_MS
-        } else {
-          cooldownUntilRef.current = Date.now() + ERROR_COOLDOWN_MS
-        }
+      } catch {
+        // Failures are not remembered here. The next tick retries the same
+        // words, and the worker decides which key to try; a client cooldown
+        // must never stop a lookup from reaching Gemini.
       } finally {
         for (const candidate of batch) inFlightRef.current.delete(candidate.key)
         batchesInFlightRef.current = Math.max(0, batchesInFlightRef.current - 1)

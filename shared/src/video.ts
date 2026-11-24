@@ -1,8 +1,8 @@
 /**
- * Video subtitle learning: caption cues, YouTube sources and the separable
- * verb particles the lookup uses to recombine split verbs ("fange … an" →
- * "anfangen"). Transport only — fetching lives in the worker, rendering in
- * the web app.
+ * Video subtitle learning: caption cues, YouTube sources and the German
+ * separable-verb helpers used by photo extraction and legacy queue hints
+ * ("fange … an" → "anfangen"). Transport only — fetching lives in the worker,
+ * rendering in the web app.
  */
 import { z } from 'zod'
 
@@ -142,9 +142,9 @@ export const importPlaylistVideosSchema = z.object({
 export type ImportPlaylistVideos = z.infer<typeof importPlaylistVideosSchema>
 
 /**
- * German separable verb particles that are (almost) never anything else. When
- * one of these ends the clause after a verb stem ("fange … an"), the lookup
- * recombines them ("anfangen") before asking the AI.
+ * German separable verb particles that are (almost) never anything else.
+ * Photo extraction uses them to normalise a marked stem whose prefix is
+ * stranded at the end of its clause ("fange … an" → "anfangen").
  */
 export const SEPARABLE_PREFIXES = [
   'ab',

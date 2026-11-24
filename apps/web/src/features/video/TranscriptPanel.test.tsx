@@ -61,16 +61,7 @@ describe('TranscriptPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Queue fange' }))
 
-    expect(onQueue).toHaveBeenCalledWith(
-      'fange',
-      SENTENCE,
-      {
-        infinitive: 'anfangen',
-        particle: 'an',
-      },
-      4,
-      'Ich fange morgen an',
-    )
+    expect(onQueue).toHaveBeenCalledWith('fange', SENTENCE, 4, 'Ich fange morgen an')
     expect(onExplainPersian).not.toHaveBeenCalled()
   })
 

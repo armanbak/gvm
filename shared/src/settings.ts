@@ -244,8 +244,8 @@ export interface Settings {
   lemmaForm: LemmaForm
   /**
    * Optional word-form hints for instant Persian meanings and queue lookups:
-   * return the base form/lemma and recognise separable verbs and fixed
-   * prepositions. Off keeps the plain contextual meaning.
+   * return the base form/lemma and let the model recognise separable verbs,
+   * fixed prepositions and phrases. Off keeps the plain contextual meaning.
    */
   formHints: boolean
   /** Accept entries with empty optional fields (e.g. adjectives without a superlative) instead of rejecting them. */

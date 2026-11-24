@@ -6,8 +6,10 @@
 # keys. Instant Persian lookups are a simple queue: each request goes to exactly
 # one key at the next slot, wrapping back to the first after the last. A failed
 # request shows that key's error and does not retry another key or model; tap
-# Retry and the next request takes the next key. Background prefetch is throttled
-# and tries at most two keys per batch.
+# Retry and the next request takes the next key. The worker keeps no cross-request
+# key cooldown, so a key that failed is tried again on a later request instead of
+# being skipped; a 429 is reported for that request, not as "all keys exhausted".
+# Background prefetch is throttled and tries at most two keys per batch.
 # Quota is per Google Cloud project, not per key: keys from the same project
 # share one limit, so use separate projects for independent quota buckets.
 # Keys are never exposed to the browser.

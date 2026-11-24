@@ -1,11 +1,11 @@
-import { detectSeparableVerb, type CaptionCue, type CefrLevel } from '@wortschatz/shared'
+import type { CaptionCue, CefrLevel } from '@wortschatz/shared'
 import { cueContext } from '../../lib/captions'
 import { cefrAtLeast, readPersianLevel } from './persianLevels'
 import { persianCacheKey } from './persianCache'
 import { tokenize } from './subtitleTokens'
 
 export interface PrefetchCandidate {
-  /** Recombined form used for the lookup and the cache key. */
+  /** Surface form used for the lookup and the cache key. */
   selection: string
   /** Word as it appears in the cue, kept for diagnostics and queue rows. */
   surface: string
@@ -66,13 +66,11 @@ function planWindow(
     if (cue.end <= skipBefore) continue
 
     const sentence = cueContext(cues, index)
-    const nextCue = cues[index + 1]?.text
     for (const token of tokenize(cue.text)) {
       // The batch request caps each selection at 120 chars; a giant compound
       // or a malformed cue line would otherwise fail the whole request.
       if (token.word.length < 2 || token.word.length > 120 || !/\p{L}/u.test(token.word)) continue
-      const detected = detectSeparableVerb(token.word, sentence, cue.text, nextCue)
-      const selection = detected?.infinitive ?? token.word
+      const selection = token.word
       if (selection.length > 120) continue
       const key = persianCacheKey(selection, sentence)
       if (seen.has(key)) continue

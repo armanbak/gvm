@@ -1,11 +1,11 @@
-import { detectSeparableVerb, type CefrLevel } from '@wortschatz/shared'
+import type { CefrLevel } from '@wortschatz/shared'
 import { persianCacheKey } from '../video/persianCache'
 import { cefrAtLeast, readPersianLevel } from '../video/persianLevels'
 import { normalizeReadingWord, sentenceAround, tokenizeReading } from './readingText'
 
 /** One reading word the planner wants warmed, tied to the tap it will answer. */
 export interface ReadingCandidate {
-  /** Recombined form used for the lookup and the cache key. */
+  /** Surface form used for the lookup and the cache key. */
   selection: string
   /** Word as it appears in the passage, kept for diagnostics. */
   surface: string
@@ -60,8 +60,7 @@ export function planReadingWords(input: ReadingPlanInput): ReadingCandidate[] {
     // a malformed token would otherwise fail the whole request.
     if (word.length < 2 || word.length > 120 || !/\p{L}/u.test(word)) continue
     const sentence = sentenceAround(text, token.start)
-    const detected = detectSeparableVerb(word, sentence)
-    const selection = detected?.infinitive ?? word
+    const selection = word
     if (selection.length > 120) continue
     const key = persianCacheKey(selection, sentence)
     if (seen.has(key)) continue

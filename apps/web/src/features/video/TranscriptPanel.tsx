@@ -2,20 +2,14 @@ import { X } from '@phosphor-icons/react'
 import type { CaptionCue } from '@wortschatz/shared'
 import { cueContext } from '../../lib/captions'
 import { formatSeconds } from './watch/cards'
-import { SubtitleText, type TappedSeparable } from './SubtitleText'
+import { SubtitleText } from './SubtitleText'
 import type { PersianResult } from './persian'
 
 interface TranscriptPanelProps {
   cues: CaptionCue[]
   videoKey: string | null
   onSeek: (time: number) => void
-  onQueue: (
-    surface: string,
-    sentence: string,
-    separable?: TappedSeparable | null,
-    atTime?: number,
-    cue?: string,
-  ) => void
+  onQueue: (surface: string, sentence: string, atTime?: number, cue?: string) => void
   onLookup: (selection: string, sentence: string, cue?: string) => void
   onExplainPersian: (
     word: string,
@@ -94,11 +88,10 @@ export function TranscriptPanel({
                   <SubtitleText
                     text={cue.text}
                     sentence={sentence}
-                    nextCue={cues[index + 1]?.text}
                     tap="queue"
                     onLookup={onLookup}
-                    onQueue={(surface, tappedSentence, separable, tappedCue) =>
-                      onQueue(surface, tappedSentence, separable, cue.start, tappedCue)
+                    onQueue={(surface, tappedSentence, tappedCue) =>
+                      onQueue(surface, tappedSentence, cue.start, tappedCue)
                     }
                     onExplainPersian={onExplainPersian}
                     openBubbleKey={openBubbleKey}

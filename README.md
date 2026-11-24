@@ -76,9 +76,13 @@ Copy `.dev.vars.example` to `.dev.vars` and put one or more keys in
 exactly one request to the next key, and after the last key the queue wraps back
 to the first. If that key fails with a quota, auth, timeout or network error, the
 bubble shows that error and does not retry another key or switch models; tap
-Retry and the next request takes the next key. Add with AI and queue fetching
-keep their existing round-robin batches. Background prefetch is throttled
-separately so it leaves quota for the words you actually tap.
+Retry and the next request takes the next key. The worker keeps no cross-request
+key cooldown, so a key that failed is tried again on a later request instead of
+being skipped. A 429 is reported as a usage/rate limit for the request that hit
+it; the app does not claim that every configured key or model is exhausted. Add
+with AI and queue fetching keep their existing round-robin batches. Background
+prefetch is throttled separately so it leaves quota for the words you actually
+tap.
 
 Google applies Gemini quota per **Google Cloud project**, not per API key. Keys
 created in the same project all share one quota, so rotating them cannot

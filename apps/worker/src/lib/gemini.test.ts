@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   CLASSIC_SYSTEM_PROMPT,
   INSTANT_FORM_HINTS_RULE,
@@ -9,14 +9,7 @@ import {
   taskBlock,
   type AiWord,
 } from '@wortschatz/shared'
-import {
-  clearKeyHealth,
-  pickKey,
-  pickKeyForSlot,
-  runGemini,
-  splitKeys,
-  type GeminiOptions,
-} from './gemini'
+import { pickKey, pickKeyForSlot, runGemini, splitKeys, type GeminiOptions } from './gemini'
 
 const NOUN_ANSWER = {
   words: [
@@ -88,10 +81,6 @@ describe('pickKeyForSlot', () => {
 })
 
 describe('runGemini', () => {
-  beforeEach(() => {
-    clearKeyHealth()
-  })
-
   it('reports a missing key before touching the network', async () => {
     const fetchImpl = responder(() => new Response('{}'))
     const result = await runGemini(options({ keys: undefined, fetchImpl }))
@@ -566,16 +555,22 @@ describe('runGemini', () => {
     }
   })
 
-  it('reports quota with tried slots when every key is exhausted', async () => {
+  it('reports quota with tried slots without claiming every key is exhausted', async () => {
     const quota = responder(() => new Response('quota exceeded', { status: 429 }))
     const exhausted = await runGemini(options({ keys: 'k0,k1', keyIndex: 0, fetchImpl: quota }))
     expect(exhausted.ok).toBe(false)
-    expect(exhausted.ok === false && exhausted.error.kind).toBe('quota')
-    expect(exhausted.ok === false && exhausted.error.message).toContain(
-      'All 2 configured Gemini keys hit their limit',
-    )
+    if (exhausted.ok === false) {
+      expect(exhausted.error.kind).toBe('quota')
+      expect(exhausted.error.message).toContain('Usage limit reached')
+      // A 429 can be a short per-minute limit; never turn one failed request
+      // into a claim that the configured keys are permanently exhausted.
+      expect(exhausted.error.message).not.toContain('All 2 configured')
+      expect(exhausted.error.message).not.toContain('cooling')
+      expect(exhausted.slot).toMatchObject({ count: 2, tried: [0, 1] })
+    } else {
+      expect.unreachable('expected a quota failure')
+    }
     expect(quota).toHaveBeenCalledTimes(2)
-    expect(exhausted.ok === false && exhausted.slot).toMatchObject({ count: 2, tried: [0, 1] })
 
     const malformed = responder(() => new Response('not json at all'))
     const bad = await runGemini(options({ keys: 'k0,k1', keyIndex: 0, fetchImpl: malformed }))
@@ -592,69 +587,29 @@ describe('runGemini', () => {
     )
   })
 
-  it('rests a quota-limited key, skips it next time, and restores it after the cooldown', async () => {
-    vi.useFakeTimers()
-    try {
-      const success = new Response(
-        JSON.stringify({
-          candidates: [{ content: { parts: [{ text: JSON.stringify(NOUN_ANSWER) }] } }],
-        }),
-      )
-      const seen: string[] = []
-      const fetchImpl = responder((_, init) => {
-        const key = new Headers(init.headers).get('x-goog-api-key') ?? ''
-        seen.push(key)
-        if (key === 'k0') return new Response('quota exceeded', { status: 429 })
-        return success.clone()
-      })
-      const call = () => runGemini(options({ keys: 'k0,k1', keyIndex: 0, fetchImpl }))
-
-      expect((await call()).ok).toBe(true)
-      expect(seen).toEqual(['k0', 'k1'])
-
-      seen.length = 0
-      expect((await call()).ok).toBe(true)
-      // k0 is cooling: the next batch starts directly on k1.
-      expect(seen).toEqual(['k1'])
-
-      await vi.advanceTimersByTimeAsync(61_000)
-      seen.length = 0
-      expect((await call()).ok).toBe(true)
-      expect(seen).toEqual(['k0', 'k1'])
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it('keeps quota cooldowns per model so another model can still use the key', async () => {
+  it('tries a key again on the next request after it returned quota', async () => {
     const success = new Response(
       JSON.stringify({
         candidates: [{ content: { parts: [{ text: JSON.stringify(NOUN_ANSWER) }] } }],
       }),
     )
     const seen: string[] = []
-    const fetchImpl = responder((url, init) => {
+    const fetchImpl = responder((_, init) => {
       const key = new Headers(init.headers).get('x-goog-api-key') ?? ''
       seen.push(key)
-      if (String(url).includes('/models/gemini-3.5-flash-lite:') && key === 'k0') {
-        return new Response('quota exceeded', { status: 429 })
-      }
+      if (key === 'k0') return new Response('quota exceeded', { status: 429 })
       return success.clone()
     })
+    const call = () => runGemini(options({ keys: 'k0,k1', keyIndex: 0, fetchImpl }))
 
-    const lite = await runGemini(
-      options({ keys: 'k0,k1', model: 'gemini-3.5-flash-lite', keyIndex: 0, fetchImpl }),
-    )
-    expect(lite.ok).toBe(true)
+    expect((await call()).ok).toBe(true)
     expect(seen).toEqual(['k0', 'k1'])
 
     seen.length = 0
-    const stronger = await runGemini(
-      options({ keys: 'k0,k1', model: 'gemini-3.8-flash', keyIndex: 0, fetchImpl }),
-    )
-    expect(stronger.ok).toBe(true)
-    expect(stronger.ok && stronger.model).toBe('gemini-3.8-flash')
-    expect(seen).toEqual(['k0'])
+    expect((await call()).ok).toBe(true)
+    // No isolate-local cooldown: k0 is attempted again on the next request and
+    // fails over afresh instead of being skipped for the rest of the minute.
+    expect(seen).toEqual(['k0', 'k1'])
   })
 
   it('caps prefetch failover at two keys', async () => {
@@ -709,9 +664,8 @@ describe('runGemini', () => {
 
     liteKeys.length = 0
     expect((await prefetch(4)).ok).toBe(false)
-    // Cooling keys are skipped while a healthy one remains; no circuit is
-    // allowed to stop background warming completely.
-    expect(liteKeys).toEqual(['k4'])
+    // No key is blacklisted: the rotation wraps to k0 and tries it again.
+    expect(liteKeys).toEqual(['k4', 'k0'])
   })
 
   it('does not spend the stable model on a failed prefetch batch', async () => {
@@ -734,64 +688,52 @@ describe('runGemini', () => {
     expect(calls.every((url) => url.includes('/models/gemini-3.5-flash-lite:'))).toBe(true)
   })
 
-  it('probes one cooling key per tap instead of re-walking the whole ring', async () => {
-    vi.useFakeTimers()
-    try {
-      const seen: string[] = []
-      const quota = responder((_, init) => {
-        seen.push(new Headers(init.headers).get('x-goog-api-key') ?? '')
-        return new Response('quota exceeded', { status: 429 })
-      })
-      const call = (keyOffset: number) =>
-        runGemini(
-          options({
-            keys: 'k0,k1',
-            task: 'meaning_for_selection',
-            keyOffset,
-            params: { selection: 'anfangen', context: 'Ich fange morgen an' },
-            fetchImpl: quota,
-          }),
-        )
+  it('keeps retrying selection keys after a quota failure instead of cooling them', async () => {
+    const seen: string[] = []
+    const quota = responder((_, init) => {
+      seen.push(new Headers(init.headers).get('x-goog-api-key') ?? '')
+      return new Response('quota exceeded', { status: 429 })
+    })
+    const call = (keyOffset: number) =>
+      runGemini(
+        options({
+          keys: 'k0,k1',
+          task: 'meaning_for_selection',
+          keyOffset,
+          params: { selection: 'anfangen', context: 'Ich fange morgen an' },
+          fetchImpl: quota,
+        }),
+      )
 
-      const first = await call(0)
-      expect(first.ok).toBe(false)
-      expect(seen).toHaveLength(2)
-      if (first.ok === false) {
-        expect(first.error.message).toContain('All 2 configured Gemini keys')
-      } else {
-        expect.unreachable('expected a quota failure')
-      }
-
-      seen.length = 0
-      const second = await call(0)
-      expect(second.ok).toBe(false)
-      // Every key is cooling: one probe is enough to report the cooldown, and
-      // the next tap must not fan out across the ring again.
-      expect(seen).toEqual(['k0'])
-      if (second.ok === false) {
-        expect(second.error.message).toContain('Every configured Gemini key is cooling')
-        expect(second.error.retryAfterSeconds ?? 0).toBeGreaterThan(0)
-        expect(second.slot?.tried).toEqual([0])
-      } else {
-        expect.unreachable('expected a quota failure')
-      }
-
-      seen.length = 0
-      expect((await call(1)).ok).toBe(false)
-      // The next tap probes the next cooling key, so none becomes unreachable.
-      expect(seen).toEqual(['k1'])
-
-      await vi.advanceTimersByTimeAsync(61_000)
-      seen.length = 0
-      expect((await call(0)).ok).toBe(false)
-      // After the cooldown both keys are healthy again and are tried in order.
-      expect(seen).toEqual(['k0', 'k1'])
-    } finally {
-      vi.useRealTimers()
+    const first = await call(0)
+    expect(first.ok).toBe(false)
+    expect(seen).toEqual(['k0', 'k1'])
+    if (first.ok === false) {
+      expect(first.error.message).not.toContain('All 2 configured')
+      expect(first.error.message).not.toContain('cooling')
+      expect(first.slot?.tried).toEqual([0, 1])
+    } else {
+      expect.unreachable('expected a quota failure')
     }
+
+    seen.length = 0
+    const second = await call(0)
+    expect(second.ok).toBe(false)
+    // The next request starts its rotation fresh; keys that just returned quota
+    // are attempted again instead of being remembered as cooling.
+    expect(seen).toEqual(['k0', 'k1'])
+    if (second.ok === false) {
+      expect(second.slot?.tried).toEqual([0, 1])
+    } else {
+      expect.unreachable('expected a quota failure')
+    }
+
+    seen.length = 0
+    expect((await call(1)).ok).toBe(false)
+    expect(seen).toEqual(['k1', 'k0'])
   })
 
-  it('keeps walking the rotation for batched work when every key is cooling', async () => {
+  it('walks the full rotation on every bulk request, even after quota failures', async () => {
     const quota = responder(() => new Response('quota exceeded', { status: 429 }))
     const call = () =>
       runGemini(
@@ -806,8 +748,7 @@ describe('runGemini', () => {
 
     await call()
     expect(quota).toHaveBeenCalledTimes(2)
-    // Bulk work has no next tap to recover on, so it still walks the ring
-    // instead of collapsing to a single cooling probe.
+    // No cross-request health: the next run tries the same keys again.
     await call()
     expect(quota).toHaveBeenCalledTimes(4)
   })

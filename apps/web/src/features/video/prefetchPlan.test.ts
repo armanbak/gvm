@@ -23,7 +23,7 @@ describe('planPrefetchWords', () => {
     expect(planned.map((word) => word.selection)).not.toContain('Bahnhof')
   })
 
-  it('recombines a split verb and carries the tap sentence', () => {
+  it('keeps the tapped surface form and carries the tap sentence', () => {
     const planned = planPrefetchWords({
       cues: CUES,
       time: 0,
@@ -31,15 +31,16 @@ describe('planPrefetchWords', () => {
       minLevel: 'A1',
       levelOf: () => undefined,
     })
-    const anfangen = planned.find((word) => word.selection === 'anfangen')
-    expect(anfangen).toBeDefined()
-    expect(anfangen?.surface).toBe('fange')
-    expect(anfangen?.sentence).toContain('Ich fange morgen an')
+    const fange = planned.find((word) => word.selection === 'fange')
+    expect(fange).toBeDefined()
+    expect(fange?.surface).toBe('fange')
+    expect(fange?.sentence).toContain('Ich fange morgen an')
+    expect(planned.map((word) => word.selection)).not.toContain('anfangen')
   })
 
   it('filters cached levels below the minimum and skips unknown levels', () => {
     const levels = new Map<string, 'A2' | 'B2' | null>([
-      ['anfangen', 'A2'],
+      ['fange', 'A2'],
       ['Bank', 'B2'],
       ['Holz', null],
     ])
@@ -51,7 +52,7 @@ describe('planPrefetchWords', () => {
       levelOf: (selection) => levels.get(selection),
     })
     expect(planned.map((word) => word.selection)).toContain('Bank')
-    expect(planned.map((word) => word.selection)).not.toContain('anfangen')
+    expect(planned.map((word) => word.selection)).not.toContain('fange')
     expect(planned.map((word) => word.selection)).not.toContain('Holz')
     // Never seen: still worth asking once.
     expect(planned.map((word) => word.selection)).toContain('Morgen')

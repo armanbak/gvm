@@ -227,7 +227,14 @@ describe('QueuePanel auto-fetch', () => {
 
   it('fetches leftovers in a second batch', async () => {
     renderPanel(
-      [item('Haus', 1), item('Baum', 2), item('Wasser', 3), item('Auto', 4), item('Fünf', 5), item('Sechs', 6)],
+      [
+        item('Haus', 1),
+        item('Baum', 2),
+        item('Wasser', 3),
+        item('Auto', 4),
+        item('Fünf', 5),
+        item('Sechs', 6),
+      ],
       { autoFetchBatchSize: 3 },
     )
 
@@ -263,10 +270,10 @@ describe('QueuePanel auto-fetch', () => {
   })
 
   it('chunks manual lookups by the AI batch size with one shared key offset', async () => {
-    renderPanel(
-      [item('Haus', 1), item('Baum', 2), item('Wasser', 3), item('Auto', 4)],
-      { autoFetchBatchSize: 10, aiBatchSize: 2 },
-    )
+    renderPanel([item('Haus', 1), item('Baum', 2), item('Wasser', 3), item('Auto', 4)], {
+      autoFetchBatchSize: 10,
+      aiBatchSize: 2,
+    })
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 100))
     })
@@ -284,11 +291,32 @@ describe('QueuePanel auto-fetch', () => {
     expect(aiBodies[0]?.keyOffset).toBe(aiBodies[1]?.keyOffset)
   })
 
+  it('sends the tapped surface form instead of a stored separable infinitive', async () => {
+    renderPanel(
+      [
+        item('fange', 1, {
+          sentence: 'Ich fange morgen an',
+          cue: 'Ich fange morgen an',
+          infinitive: 'anfangen',
+          particle: 'an',
+        }),
+      ],
+      { autoFetchBatchSize: 10 },
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Look up all 1' }))
+    expect(await screen.findByRole('button', { name: 'Save 1 word' })).toBeInTheDocument()
+    expect(aiBodies[0]?.words).toEqual(['fange'])
+    expect(aiBodies[0]?.contexts).toEqual(['Ich fange morgen an'])
+  })
+
   it('restores cached meanings after a refresh without refetching', async () => {
     const items = [item('Haus', 1), item('Baum', 2)]
     localStorage.setItem(
       RESULTS_STORAGE_KEY,
-      JSON.stringify(items.map((entry) => ({ item: entry, word: { ...AI_WORD, lemma: entry.surface } }))),
+      JSON.stringify(
+        items.map((entry) => ({ item: entry, word: { ...AI_WORD, lemma: entry.surface } })),
+      ),
     )
     renderPanel(items, { autoFetchBatchSize: 10 })
 
@@ -300,7 +328,9 @@ describe('QueuePanel auto-fetch', () => {
     const items = [item('Haus', 1), item('Baum', 2)]
     localStorage.setItem(
       RESULTS_STORAGE_KEY,
-      JSON.stringify(items.map((entry) => ({ item: entry, word: { ...AI_WORD, lemma: entry.surface } }))),
+      JSON.stringify(
+        items.map((entry) => ({ item: entry, word: { ...AI_WORD, lemma: entry.surface } })),
+      ),
     )
     renderPanel(items, { autoFetchBatchSize: 10 })
 
@@ -321,7 +351,9 @@ describe('QueuePanel auto-fetch', () => {
     const items = [item('Haus', 1), item('Baum', 2)]
     localStorage.setItem(
       RESULTS_STORAGE_KEY,
-      JSON.stringify(items.map((entry) => ({ item: entry, word: { ...AI_WORD, lemma: entry.surface } }))),
+      JSON.stringify(
+        items.map((entry) => ({ item: entry, word: { ...AI_WORD, lemma: entry.surface } })),
+      ),
     )
     renderPanel(items, { autoFetchBatchSize: 10 })
 
@@ -358,9 +390,7 @@ describe('QueuePanel auto-fetch', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Save 2 words' }))
 
-    expect(
-      await screen.findByText('Saved 1 word; skipped 1 duplicate lemma.'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('Saved 1 word; skipped 1 duplicate lemma.')).toBeInTheDocument()
     expect(posted).toHaveLength(1)
     expect(store.getState().videoQueue).toHaveLength(0)
   })
@@ -369,7 +399,9 @@ describe('QueuePanel auto-fetch', () => {
     const items = [item('Haus', 1), item('Baum', 2)]
     localStorage.setItem(
       RESULTS_STORAGE_KEY,
-      JSON.stringify(items.map((entry) => ({ item: entry, word: { ...AI_WORD, lemma: entry.surface } }))),
+      JSON.stringify(
+        items.map((entry) => ({ item: entry, word: { ...AI_WORD, lemma: entry.surface } })),
+      ),
     )
     const posted: { word?: { lemma?: string } }[] = []
     fetchMock.mockImplementation(async (input, init) => {
@@ -391,9 +423,7 @@ describe('QueuePanel auto-fetch', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Save 2 words' }))
 
-    expect(
-      await screen.findByText('Saved 1 word; skipped 1 duplicate lemma.'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('Saved 1 word; skipped 1 duplicate lemma.')).toBeInTheDocument()
     expect(posted).toHaveLength(1)
     expect(posted[0]?.word?.lemma).toBe('Baum')
     expect(store.getState().videoQueue).toHaveLength(0)
@@ -439,7 +469,9 @@ describe('QueuePanel auto-fetch', () => {
     const items = [item('Haus', 1), item('Baum', 2)]
     localStorage.setItem(
       RESULTS_STORAGE_KEY,
-      JSON.stringify(items.map((entry) => ({ item: entry, word: { ...AI_WORD, lemma: entry.surface } }))),
+      JSON.stringify(
+        items.map((entry) => ({ item: entry, word: { ...AI_WORD, lemma: entry.surface } })),
+      ),
     )
     let created = 0
     fetchMock.mockImplementation(async (input, init) => {
@@ -465,7 +497,9 @@ describe('QueuePanel auto-fetch', () => {
     const items = [item('Haus', 1), item('Baum', 2)]
     localStorage.setItem(
       RESULTS_STORAGE_KEY,
-      JSON.stringify(items.map((entry) => ({ item: entry, word: { ...AI_WORD, lemma: entry.surface } }))),
+      JSON.stringify(
+        items.map((entry) => ({ item: entry, word: { ...AI_WORD, lemma: entry.surface } })),
+      ),
     )
     renderPanel(items, { autoFetchBatchSize: 10 })
     expect(await screen.findByRole('button', { name: 'Save 2 words' })).toBeInTheDocument()
@@ -474,7 +508,9 @@ describe('QueuePanel auto-fetch', () => {
     expect(await screen.findByRole('button', { name: 'Save 1 word' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Save 2 words' })).toBeNull()
     await waitFor(() => {
-      const stored = JSON.parse(localStorage.getItem(RESULTS_STORAGE_KEY) ?? '[]') as { item: { id: string } }[]
+      const stored = JSON.parse(localStorage.getItem(RESULTS_STORAGE_KEY) ?? '[]') as {
+        item: { id: string }
+      }[]
       expect(stored.map((entry) => entry.item.id)).toEqual(['q2'])
     })
     expect(aiCalls).toHaveLength(0)
@@ -484,7 +520,9 @@ describe('QueuePanel auto-fetch', () => {
     const items = [item('Haus', 1), item('Baum', 2)]
     localStorage.setItem(
       RESULTS_STORAGE_KEY,
-      JSON.stringify(items.map((entry) => ({ item: entry, word: { ...AI_WORD, lemma: entry.surface } }))),
+      JSON.stringify(
+        items.map((entry) => ({ item: entry, word: { ...AI_WORD, lemma: entry.surface } })),
+      ),
     )
     renderPanel(items, { autoFetchBatchSize: 10 })
     expect(await screen.findByRole('button', { name: 'Save 2 words' })).toBeInTheDocument()
@@ -496,7 +534,9 @@ describe('QueuePanel auto-fetch', () => {
     expect(screen.getByRole('button', { name: 'Remove Baum from the queue' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Look up all 2' })).toBeInTheDocument()
     await waitFor(() => {
-      const stored = JSON.parse(localStorage.getItem(RESULTS_STORAGE_KEY) ?? '[]') as { item: { id: string } }[]
+      const stored = JSON.parse(localStorage.getItem(RESULTS_STORAGE_KEY) ?? '[]') as {
+        item: { id: string }
+      }[]
       expect(stored.map((entry) => entry.item.id)).toEqual(['q2'])
     })
     // Clearing must stick: the auto-fetch skips the discarded word.
@@ -510,7 +550,9 @@ describe('QueuePanel auto-fetch', () => {
     const items = [item('Haus', 1), item('Baum', 2)]
     localStorage.setItem(
       RESULTS_STORAGE_KEY,
-      JSON.stringify(items.map((entry) => ({ item: entry, word: { ...AI_WORD, lemma: entry.surface } }))),
+      JSON.stringify(
+        items.map((entry) => ({ item: entry, word: { ...AI_WORD, lemma: entry.surface } })),
+      ),
     )
     renderPanel(items, { autoFetchBatchSize: 10 })
     expect(await screen.findByRole('button', { name: 'Save 2 words' })).toBeInTheDocument()
@@ -534,7 +576,9 @@ describe('QueuePanel auto-fetch', () => {
     const items = [item('Haus', 1), item('Baum', 2)]
     localStorage.setItem(
       RESULTS_STORAGE_KEY,
-      JSON.stringify(items.map((entry) => ({ item: entry, word: { ...AI_WORD, lemma: entry.surface } }))),
+      JSON.stringify(
+        items.map((entry) => ({ item: entry, word: { ...AI_WORD, lemma: entry.surface } })),
+      ),
     )
     renderPanel(items, { autoFetchBatchSize: 10 })
     expect(await screen.findByRole('button', { name: 'Save 2 words' })).toBeInTheDocument()

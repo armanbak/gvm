@@ -321,15 +321,15 @@ export function PlayerSection() {
         </p>
         <div className="mt-3">
           <Toggle
-            label="Recognize base forms and verb particles"
+            label="Recognize base forms, phrases and verb particles"
             checked={settings.formHints}
             onChange={(checked) => dispatch(setFormHints(checked))}
           />
         </div>
         <p className="mt-1 text-xs text-muted">
-          Adds the base form/lemma to instant meanings and queue entries, including separable verbs
-          (“fange … an” → “anfangen”) and fixed verb prepositions. Off keeps the current contextual
-          meaning only.
+          Adds the base form/lemma to instant meanings and queue entries. The model decides whether
+          a verb is separable, takes a fixed preposition or belongs to a phrase (“fange … an” →
+          “anfangen”). Off keeps the contextual meaning only.
         </p>
         <div className="mt-3">
           <Toggle

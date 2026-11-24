@@ -149,16 +149,21 @@ describe('translate_from_persian', () => {
     expect(block).toContain('contextNote')
   })
 
-  it('tells the Persian bubble to translate the sense in the tapped line', () => {
+  it('tells the Persian bubble to translate exactly the selection in the tapped line', () => {
     const block = taskBlock('persian_only', {
-      selection: 'anfangen',
+      selection: 'fange',
       context: 'Ich fange morgen an',
       cue: 'Ich fange morgen an',
     })
+    expect(block).toContain('SELECTION: fange')
     expect(block).toContain('TAPPED LINE: Ich fange morgen an')
     expect(block).toContain('not its general dictionary meaning')
-    expect(block).toContain('SEPARABLE RULE')
-    expect(block).toContain('overrule')
+    expect(block).toContain('not the meaning of another word in the line')
+    expect(block).toContain('Translate only SELECTION')
+    expect(block).toContain('separable verb')
+    expect(block).toContain('phrase')
+    expect(block).not.toContain('SEPARABLE RULE')
+    expect(block).not.toContain('overrule')
   })
 
   it('asks the instant bubble for a sentence meaning and its explanation', () => {
@@ -167,10 +172,15 @@ describe('translate_from_persian', () => {
       '{"persian": string|null, "persianNote": string|null}',
     )
     expect(PERSIAN_ONLY_SYSTEM_PROMPT).toContain('never its general dictionary meaning')
+    expect(PERSIAN_ONLY_SYSTEM_PROMPT).toContain('never the meaning of a different word')
     expect(PERSIAN_ONLY_SYSTEM_PROMPT).toContain('never a grammar note')
     expect(PERSIAN_ONLY_SYSTEM_PROMPT).toContain('meaning explanation, never a grammar note')
     expect(PERSIAN_ONLY_SYSTEM_PROMPT).toContain('Do not talk about case, tense')
     expect(PERSIAN_ONLY_SYSTEM_PROMPT).toContain('shortest natural Persian phrase')
+    expect(PERSIAN_ONLY_SYSTEM_PROMPT).toContain('fixed expression or an idiom')
+    expect(PERSIAN_ONLY_SYSTEM_PROMPT).toContain(
+      'The app does not pre-analyse or recombine the verb',
+    )
     expect(PERSIAN_ONLY_SYSTEM_PROMPT).toContain('"persianNote"')
     const block = taskBlock('persian_only', {
       selection: 'Bank',
@@ -200,6 +210,9 @@ describe('translate_from_persian', () => {
     expect(PERSIAN_BATCH_SYSTEM_PROMPT).toContain('no grammar notes')
     expect(PERSIAN_BATCH_SYSTEM_PROMPT).toContain('"persianNote"')
     expect(PERSIAN_BATCH_SYSTEM_PROMPT).toContain('meaning explanation, never a grammar note')
+    expect(PERSIAN_BATCH_SYSTEM_PROMPT).toContain('never the meaning of a different word')
+    expect(PERSIAN_BATCH_SYSTEM_PROMPT).toContain('fixed expression or an idiom')
+    expect(PERSIAN_BATCH_SYSTEM_PROMPT).toContain('does not pre-analyse or recombine the verb')
   })
 
   it('lists selections and contexts for prefetch batches', () => {
@@ -419,7 +432,7 @@ describe('formHints', () => {
     expect(PERSIAN_BATCH_SYSTEM_PROMPT).not.toContain('WORD FORM HINTS')
   })
 
-  it('adds base-form, separable-verb and fixed-preposition rules only when on', () => {
+  it('adds base-form, separable-verb, fixed-preposition and phrase rules only when on', () => {
     const single = systemPromptFor('persian_only', 'detailed', true)
     expect(single).toBe(PERSIAN_ONLY_FORM_HINTS_SYSTEM_PROMPT)
     expect(single).toContain(INSTANT_FORM_HINTS_RULE)
@@ -469,7 +482,9 @@ describe('formHints', () => {
         formHints: true,
       }).success,
     ).toBe(true)
-    expect(aiRequestSchema.safeParse({ task: 'persian_only', formHints: 'yes' }).success).toBe(false)
+    expect(aiRequestSchema.safeParse({ task: 'persian_only', formHints: 'yes' }).success).toBe(
+      false,
+    )
   })
 })
 

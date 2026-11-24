@@ -1,22 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CaretDown, CaretRight, Checks, ListPlus, Sparkle, X } from '@phosphor-icons/react'
-import {
-  aiWordToWord,
-  normalizeGermanLemma,
-  recombineSeparableVerb,
-  separableSplitLabel,
-  type AiWord,
-} from '@wortschatz/shared'
+import { aiWordToWord, normalizeGermanLemma, type AiWord } from '@wortschatz/shared'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
 import { Toast } from '../../components/ui/Toast'
 import { AiDialog } from '../ai/AiDialog'
 import { AiLoadingSkeleton } from '../ai/AiLoadingSkeleton'
 import { AiResults } from '../ai/AiResults'
-import {
-  runBatches,
-  type BatchFailure,
-  type InvalidReport,
-} from '../ai/batchFetch'
+import { runBatches, type BatchFailure, type InvalidReport } from '../ai/batchFetch'
 import { BatchProblems } from '../ai/BatchProblems'
 import { contextNoteFor } from '../ai/contextMeaning'
 import { splitByLemma } from '../ai/lemmaDuplicates'
@@ -35,13 +25,7 @@ import {
   persistDismissedIds,
   removeCachedResults,
 } from './queueResults'
-import {
-  clearQueue,
-  clearVideoQueue,
-  dequeue,
-  queueForVideo,
-  type QueueItem,
-} from './queueSlice'
+import { clearQueue, clearVideoQueue, dequeue, queueForVideo, type QueueItem } from './queueSlice'
 import { useVideoSection } from './useVideoSection'
 
 interface LookedUp {
@@ -68,10 +52,10 @@ function duplicateCountLabel(count: number): string {
 /**
  * Matches one batched `generate` answer back to the queue items that asked
  * for it. Exact normalized-lemma matches win (including the `sich ` both-ways
- * tolerance and separable recombines like `fange` → `anfangen`); leftovers
- * pair up in queue order, mirroring the worker's rename-tolerant shortfall
- * rule. Batch-level errors become per-item reasons; validation rejects keep
- * their item for the one-by-one retry.
+ * tolerance); leftovers pair up in queue order, so a model that returns the
+ * separable infinitive (`fange` → `anfangen`) still matches its item. Batch
+ * errors become per-item reasons; validation rejects keep their item for the
+ * one-by-one retry.
  */
 function matchLookup(
   target: QueueItem[],
@@ -82,7 +66,9 @@ function matchLookup(
 ): { looked: LookedUp[]; missed: LookupFailure[]; invalidItems: QueueItem[] } {
   const buckets = new Map<string, QueueItem[]>()
   for (const item of target) {
-    const key = normalizeGermanLemma(item.infinitive ?? recombineSeparableVerb(item.surface, item.sentence))
+    // Older rows may still carry a tap-time infinitive; new rows rely on the
+    // model's own lemma and pair by queue order when it renames the surface.
+    const key = normalizeGermanLemma(item.infinitive ?? item.surface)
     const bucket = buckets.get(key) ?? []
     bucket.push(item)
     buckets.set(key, bucket)
@@ -133,7 +119,8 @@ function matchLookup(
     const error = errorByWord.get(normalizeGermanLemma(surface))
     missed.push({
       item,
-      message: error !== undefined ? persianErrorMessage(error) : 'Nothing came back for this word.',
+      message:
+        error !== undefined ? persianErrorMessage(error) : 'Nothing came back for this word.',
     })
   }
 
@@ -194,7 +181,11 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
   const [meaningsOpen, setMeaningsOpen] = useState(true)
   // Bumped after an auto-fetch run so the effect can pick up the next batch.
   const [autoTick, setAutoTick] = useState(0)
-  const [progress, setProgress] = useState<{ done: number; total: number; wait: number | null } | null>(null)
+  const [progress, setProgress] = useState<{
+    done: number
+    total: number
+    wait: number | null
+  } | null>(null)
   const [status, setStatus] = useState<string | null>(null)
   /**
    * Queue ids whose fetched meaning the user cleared on purpose. They stay
@@ -246,20 +237,21 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
   }, [queue, invalidItems, videoKey])
 
   function selectionFor(item: QueueItem): string {
-    if (item.infinitive) return item.infinitive
-    return recombineSeparableVerb(item.surface, item.sentence)
+    // Send the surface form and let the model decide separable verbs, fixed
+    // prepositions and phrases from the sentence. Stored infinitive hints are
+    // only used for matching and display, never to rewrite the request.
+    return item.surface
   }
 
-  /** Stored infinitive first, recomputed fallback for older queued rows. */
+  /** Tap-time hint from an older queue row; new rows rely on the model. */
   function infinitiveFor(item: QueueItem): string | null {
-    if (item.infinitive) return item.infinitive
-    const recombined = recombineSeparableVerb(item.surface, item.sentence)
-    return recombined.toLowerCase() !== item.surface.toLowerCase() ? recombined : null
+    return item.infinitive ?? null
   }
 
   function splitLabelForQueue(item: QueueItem): string | null {
-    if (item.infinitive && item.particle) return `${item.surface} … ${item.particle} → ${item.infinitive}`
-    return separableSplitLabel(item.surface, item.sentence)
+    if (item.infinitive && item.particle)
+      return `${item.surface} … ${item.particle} → ${item.infinitive}`
+    return null
   }
 
   /** Remember cleared ids so the auto-fetch does not immediately re-add them. */
@@ -375,14 +367,23 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
           setStatus('Lookup stopped.')
           return { found: 0, missed: 0 }
         }
-        const matched = matchLookup(items, outcome.found, outcome.missed, outcome.failures, outcome.invalid)
+        const matched = matchLookup(
+          items,
+          outcome.found,
+          outcome.missed,
+          outcome.failures,
+          outcome.invalid,
+        )
         setResults((previous) => {
           const seen = new Set(previous.map((entry) => entry.item.id))
           return [...previous, ...matched.looked.filter((entry) => !seen.has(entry.item.id))]
         })
         setFailures((previous) => {
           const words = new Set(items.map((item) => item.surface.toLowerCase()))
-          return [...previous.filter((entry) => !words.has(entry.item.surface.toLowerCase())), ...matched.missed]
+          return [
+            ...previous.filter((entry) => !words.has(entry.item.surface.toLowerCase())),
+            ...matched.missed,
+          ]
         })
         setInvalid(outcome.invalid)
         setInvalidItems(matched.invalidItems)
@@ -483,7 +484,10 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
       )
 
       // One section per video shelf: every word files under its video's name.
-      const shelves = new Map<string, { groupId: string | null; categoryId: string | null; title: string; sectionIds: string[] }>()
+      const shelves = new Map<
+        string,
+        { groupId: string | null; categoryId: string | null; title: string; sectionIds: string[] }
+      >()
       for (const { item } of toSave) {
         const key = `${item.groupId}||${item.categoryId}||${item.videoTitle}`
         if (!shelves.has(key)) {
@@ -578,95 +582,100 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
             </p>
           )}
 
-      {queue.length > 0 && (
-        <ul className="mt-3 space-y-2">
-          {queue.map((item) => (
-            <li
-              key={item.id}
-              className="min-w-0 rounded-control border border-border bg-surface-2 px-3 py-2"
+          {queue.length > 0 && (
+            <ul className="mt-3 space-y-2">
+              {queue.map((item) => (
+                <li
+                  key={item.id}
+                  className="min-w-0 rounded-control border border-border bg-surface-2 px-3 py-2"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-semibold">{item.surface}</span>
+                      {(() => {
+                        const infinitive = infinitiveFor(item)
+                        if (!infinitive) return null
+                        return (
+                          <span
+                            className="block truncate text-sm text-muted"
+                            title={splitLabelForQueue(item) ?? infinitive}
+                          >
+                            {splitLabelForQueue(item) ?? infinitive}
+                          </span>
+                        )
+                      })()}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-ghost min-h-9 shrink-0 gap-1 px-2 text-sm"
+                      disabled={busy}
+                      onClick={() => void explain(item)}
+                    >
+                      <Sparkle size={16} weight="bold" />
+                      Explain
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-btn h-9 w-9 shrink-0"
+                      aria-label={`Remove ${item.surface} from the queue`}
+                      onClick={() => dispatch(dequeue(item.id))}
+                    >
+                      <X size={18} />
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {queue.length > 0 && (
+            <button
+              type="button"
+              className="btn btn-primary mt-3 w-full"
+              disabled={busy}
+              onClick={() => void lookUpAll()}
             >
-              <span className="flex min-w-0 items-center gap-2">
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold">{item.surface}</span>
-                  {(() => {
-                    const infinitive = infinitiveFor(item)
-                    if (!infinitive) return null
-                    return (
-                      <span className="block truncate text-sm text-muted" title={splitLabelForQueue(item) ?? infinitive}>
-                        {splitLabelForQueue(item) ?? infinitive}
-                      </span>
-                    )
-                  })()}
-                </span>
-                <button
-                  type="button"
-                  className="btn btn-ghost min-h-9 shrink-0 gap-1 px-2 text-sm"
-                  disabled={busy}
-                  onClick={() => void explain(item)}
-                >
-                  <Sparkle size={16} weight="bold" />
-                  Explain
-                </button>
-                <button
-                  type="button"
-                  className="icon-btn h-9 w-9 shrink-0"
-                  aria-label={`Remove ${item.surface} from the queue`}
-                  onClick={() => dispatch(dequeue(item.id))}
-                >
-                  <X size={18} />
-                </button>
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
+              {busy ? 'Looking up…' : `Look up all ${queue.length}`}
+            </button>
+          )}
 
-      {queue.length > 0 && (
-        <button
-          type="button"
-          className="btn btn-primary mt-3 w-full"
-          disabled={busy}
-          onClick={() => void lookUpAll()}
-        >
-          {busy ? 'Looking up…' : `Look up all ${queue.length}`}
-        </button>
-      )}
+          {progress && (
+            <>
+              <AiLoadingSkeleton
+                done={progress.done}
+                total={progress.total}
+                waitSeconds={progress.wait}
+              />
+              <button
+                type="button"
+                className="btn btn-outline mt-3 w-full"
+                onClick={() => abortRef.current?.abort()}
+              >
+                Cancel
+              </button>
+            </>
+          )}
 
-      {progress && (
-        <>
-          <AiLoadingSkeleton done={progress.done} total={progress.total} waitSeconds={progress.wait} />
-          <button
-            type="button"
-            className="btn btn-outline mt-3 w-full"
-            onClick={() => abortRef.current?.abort()}
-          >
-            Cancel
-          </button>
-        </>
-      )}
+          {invalid.length > 0 && progress === null && (
+            <div className="mt-3 rounded-control border border-border bg-surface-2 p-3">
+              <p className="text-base">
+                {invalid.length} {invalid.length === 1 ? 'entry' : 'entries'} failed validation.
+              </p>
+              <p className="mt-1 text-sm text-muted">
+                Tricky words do better alone — each is resent on its own.
+              </p>
+              <button
+                type="button"
+                className="btn btn-soft mt-2 w-full"
+                disabled={busy}
+                onClick={() => void retryInvalid()}
+              >
+                Retry invalid one by one
+              </button>
+            </div>
+          )}
 
-      {invalid.length > 0 && progress === null && (
-        <div className="mt-3 rounded-control border border-border bg-surface-2 p-3">
-          <p className="text-base">
-            {invalid.length} {invalid.length === 1 ? 'entry' : 'entries'} failed validation.
-          </p>
-          <p className="mt-1 text-sm text-muted">
-            Tricky words do better alone — each is resent on its own.
-          </p>
-          <button
-            type="button"
-            className="btn btn-soft mt-2 w-full"
-            disabled={busy}
-            onClick={() => void retryInvalid()}
-          >
-            Retry invalid one by one
-          </button>
-        </div>
-      )}
-
-      {progress === null && (
-        <BatchProblems failures={[]} invalid={invalid} notices={notices} />
-      )}
+          {progress === null && <BatchProblems failures={[]} invalid={invalid} notices={notices} />}
         </>
       )}
 
@@ -702,9 +711,7 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
             onClick={() => void saveAll()}
           >
             <Checks size={18} weight="bold" />
-            {busy
-              ? 'Saving…'
-              : `Save ${results.length} ${results.length === 1 ? 'word' : 'words'}`}
+            {busy ? 'Saving…' : `Save ${results.length} ${results.length === 1 ? 'word' : 'words'}`}
           </button>
           {meaningsOpen && (
             <div className="mt-3">

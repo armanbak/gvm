@@ -95,32 +95,13 @@ const INTERACTIVE_HEDGE_MS = 1_500
 /** One selection explanation may have the first key and one hedge in flight. */
 const MAX_INTERACTIVE_IN_FLIGHT = 2
 /**
- * A selection explanation tries at most this many healthy keys. Walking the
- * whole ring on every request turns one quota response into a burst against
- * every project.
+ * A selection explanation tries at most this many keys per request. A failure
+ * never removes a key from later requests: the next lookup starts its rotation
+ * fresh and may try the same key again.
  */
 const INTERACTIVE_MAX_ATTEMPTS = 3
-/** When every key is cooling, a selection explanation probes just one. */
-const INTERACTIVE_COOLING_PROBES = 1
-/** A quota-limited key/model pair rests for a minute or Google's retry delay. */
-const KEY_QUOTA_COOLDOWN_MS = 60_000
-/** A rejected key stays out of rotation until it is fixed or replaced. */
-const KEY_AUTH_COOLDOWN_MS = 10 * 60_000
 /** Prefetch may fail over, but never across the whole key ring in one batch. */
 const PREFETCH_MAX_ATTEMPTS = 2
-/**
- * Isolate-local health memory. Keyed by model + key because a key can be
- * exhausted on the lite model while still serving a larger one. Values are
- * epoch milliseconds; a missing or expired entry means the key is usable.
- */
-const keyHealth = new Map<string, number>()
-/**
- * Last key that successfully answered, per model. Selection explanations start
- * here instead of rotating onto an exhausted project; only a cooldown sends
- * them back to the rotation. Bulk runs update this too. Isolate-local, like
- * `keyHealth`.
- */
-const lastGoodKeyByModel = new Map<string, string>()
 /**
  * The bubble is latency-critical: the lite model answers a one-line JSON
  * payload noticeably faster than a full-entry model, and the prompt still
@@ -162,8 +143,9 @@ export interface GeminiOptions {
   keyIndex?: number
   /**
    * Interactive queue position from the browser. The instant bubble treats it
-   * as the exact key slot for this request and advances it on every tap; bulk
-   * runs use it to shift their per-batch slot.
+   * as the exact key slot for this request and advances it on every tap; other
+   * tasks use it as the first slot of their rotation. Bulk runs shift their
+   * per-batch slot by it.
    */
   keyOffset?: number
   /** Injected in tests so the network is never touched. */
@@ -182,62 +164,6 @@ export function splitKeys(secret: string | undefined): string[] {
     )
     .filter(Boolean)
   return [...new Set(keys)]
-}
-
-/** Milliseconds left on a key/model cooldown; 0 when the key is usable. */
-function keyCooldownRemaining(model: string, key: string, now = Date.now()): number {
-  const id = `${model}\u0000${key}`
-  const until = keyHealth.get(id)
-  if (until === undefined) return 0
-  const remaining = until - now
-  if (remaining > 0) return remaining
-  keyHealth.delete(id)
-  return 0
-}
-
-/** True while a key/model pair is cooling down after quota or auth rejection. */
-function keyIsCooling(model: string, key: string, now = Date.now()): boolean {
-  return keyCooldownRemaining(model, key, now) > 0
-}
-
-/**
- * Remembers key-specific failures for tasks that rotate within one request.
- * A quota or auth rejection cools that key/model pair; every other key stays
- * available, so one rejected project never makes the whole model look dead.
- * The instant bubble ignores this memory: its queue advances by one key per
- * request, so a rejected key is simply skipped by the next request.
- */
-function noteKeyFailure(model: string, key: string, error: AiErrorInfo): void {
-  let cooldown = 0
-  if (error.kind === 'quota') {
-    cooldown = Math.max(KEY_QUOTA_COOLDOWN_MS, (error.retryAfterSeconds ?? 0) * 1_000)
-  } else if (isKeyAuthError(error)) {
-    cooldown = KEY_AUTH_COOLDOWN_MS
-  }
-  if (cooldown > 0) keyHealth.set(`${model}\u0000${key}`, Date.now() + cooldown)
-}
-
-function noteKeySuccess(model: string, key: string): void {
-  keyHealth.delete(`${model}\u0000${key}`)
-  lastGoodKeyByModel.set(model, key)
-}
-
-/** Last successful slot for interactive work, or null when it is unknown/cooling. */
-function lastGoodInteractiveSlot(keys: string[], model: string): number | null {
-  const key = lastGoodKeyByModel.get(model)
-  if (!key) return null
-  const slot = keys.indexOf(key)
-  if (slot < 0) {
-    lastGoodKeyByModel.delete(model)
-    return null
-  }
-  return keyIsCooling(model, key) ? null : slot
-}
-
-/** Test hook: forget every key cooldown and preferred slot. */
-export function clearKeyHealth(): void {
-  keyHealth.clear()
-  lastGoodKeyByModel.clear()
 }
 
 /** A key rejection that another key can recover from; not an input problem. */
@@ -264,9 +190,10 @@ export function pickKey(secret: string | undefined): string | null {
 }
 
 /**
- * Quota exhaustion or a key-specific auth rejection: worth trying the next
- * key. Anything else (validation, timeout, network) fails the batch at once.
- * Every attempt is disclosed via `tried` — never a silent retry.
+ * Quota or a key-specific auth rejection: worth trying the next key within
+ * this request. Timeouts, outages and validation errors are left to the
+ * caller's hedge or stable-model retry; they are not key-specific. Every
+ * attempt is disclosed via `tried` — never a silent retry.
  */
 function isFailoverError(error: AiErrorInfo): boolean {
   if (error.kind === 'quota') return true
@@ -348,90 +275,33 @@ function shouldFallBackToStableModel(
   return error.kind === 'server' || error.kind === 'timeout' || error.kind === 'network'
 }
 
-interface SlotPlan {
-  /** Key slots to try in order: healthy first, then cooling keys when asked. */
-  slots: number[]
-  /** Every configured key was still cooling when this request started. */
-  allCooling: boolean
-  /** Seconds until the soonest cooling key may work again; 0 when none is. */
-  retryAfterSeconds: number
-}
-
 /**
- * Rotation order from `startSlot`, healthy keys only while any exist. A cooling
- * key is not retried in the same request: that is what turned one quota
- * response into a burst across the whole ring. When every key is cooling the
- * rotation is still returned so the caller can probe one and report the
- * cooldown, and the next request can probe the next key.
+ * Rotation order from `startSlot`: every configured key exactly once. There is
+ * no cross-request health memory, so a key that failed earlier is still tried
+ * on the next request instead of being silently skipped.
  */
-function planSlots(keys: string[], model: string, startSlot: number): SlotPlan {
+function rotationSlots(keys: string[], startSlot: number): number[] {
   const count = keys.length
   const rotation: number[] = []
   for (let index = 0; index < count; index += 1) {
     rotation.push((startSlot + index) % count)
   }
-  const healthy: number[] = []
-  let soonest = Number.POSITIVE_INFINITY
-  for (const slot of rotation) {
-    const remaining = keyCooldownRemaining(model, keys[slot]!)
-    if (remaining <= 0) healthy.push(slot)
-    else if (remaining < soonest) soonest = remaining
-  }
-  if (healthy.length > 0) {
-    return { slots: healthy, allCooling: false, retryAfterSeconds: 0 }
-  }
-  return {
-    slots: rotation,
-    allCooling: true,
-    retryAfterSeconds: Math.max(1, Math.ceil(soonest / 1_000)),
-  }
-}
-
-/** Random start that prefers a key which is not known to be rate-limited. */
-function randomStartSlot(keys: string[], model: string): number {
-  const healthy: number[] = []
-  for (let index = 0; index < keys.length; index += 1) {
-    if (!keyIsCooling(model, keys[index]!)) healthy.push(index)
-  }
-  const pool = healthy.length > 0 ? healthy : keys.map((_, index) => index)
-  return pool[Math.floor(Math.random() * pool.length)]!
+  return rotation
 }
 
 /**
- * A quota message is more actionable when it says whether another key exists.
- * Only claim "all keys" when the request actually tried every configured one,
- * or when every key was already known cooling. Keys in one Google Cloud
- * project share its quota, so "add another key" alone can be misleading.
+ * A single-key setup has no other key to switch to, so say that explicitly.
+ * Multi-key failures keep the upstream message and disclose the slots actually
+ * tried; they never claim that every configured key or model is exhausted,
+ * because a 429 can be a short per-minute rate limit and a later request must
+ * still try those keys again.
  */
-function exhaustedQuotaError(
-  error: AiErrorInfo,
-  keyCount: number,
-  triedCount: number,
-  allCooling = false,
-  waitSeconds = 0,
-): AiErrorInfo {
-  if (error.kind !== 'quota') return error
-  const retryAfter = Math.max(error.retryAfterSeconds ?? 0, waitSeconds)
-  const base = retryAfter > 0 ? { ...error, retryAfterSeconds: retryAfter } : error
-  if (keyCount === 1) {
-    return {
-      ...base,
-      message: `${base.message} Only one Gemini key is configured on the server, so there is no other key to switch to.`,
-    }
+function exhaustedQuotaError(error: AiErrorInfo, keyCount: number): AiErrorInfo {
+  if (error.kind !== 'quota' || keyCount !== 1) return error
+  return {
+    ...error,
+    message: `${error.message} Only one Gemini key is configured on the server, so there is no other key to switch to.`,
   }
-  if (triedCount >= keyCount) {
-    return {
-      ...base,
-      message: `${base.message} All ${keyCount} configured Gemini keys hit their limit. Keys created in the same Google Cloud project share one quota; add a key from another project or wait for the quota to reset.`,
-    }
-  }
-  if (allCooling) {
-    return {
-      ...base,
-      message: `${base.message} Every configured Gemini key is cooling down after usage-limit responses; the first may recover in about ${retryAfter} seconds.`,
-    }
-  }
-  return base
 }
 
 /** Runs one task against one model; the fallback wrapper above owns retries. */
@@ -447,11 +317,10 @@ async function runGeminiOnModel(options: GeminiOptions): Promise<GeminiResult> {
   }
 
   // Batched bulk generate pins each batch to its own slot (fixed round-robin,
-  // cycling via modulo, starting from the run's random offset).
-  // Selection explanations fail over across a few keys: a quota/auth failure
-  // tries the next unused key in order with every attempt disclosed. The
-  // instant bubble never reaches this function. Everything else keeps the
-  // random single-attempt pick.
+  // cycling via modulo, starting from the run's random offset). Selection
+  // explanations and prefetch rotate from their start slot with a per-request
+  // attempt cap. The instant bubble never reaches this function. Everything
+  // else keeps the random single-attempt pick.
   const batched =
     typeof options.keyIndex === 'number' &&
     Number.isInteger(options.keyIndex) &&
@@ -466,57 +335,41 @@ async function runGeminiOnModel(options: GeminiOptions): Promise<GeminiResult> {
       ? options.keyOffset
       : null
   const offset = keyOffset ?? 0
-  // A selection explanation names its start slot through `keyOffset`, so a
-  // fresh isolate spreads first requests across the ring. Once a key has
-  // answered, sticky affinity wins: start there instead of rotating onto an
-  // exhausted project. If that key cools, the rotation finds the next healthy
-  // one. Bulk runs already rotate through `keyIndex`; callers without an offset
-  // start on a random healthy key. The instant bubble never reaches this plan.
-  const explicitStartSlot = !batched && keyOffset !== null ? keyOffset % keys.length : null
-  const preferredSlot =
-    !batched && interactiveFailover ? lastGoodInteractiveSlot(keys, model) : null
+  // Bulk runs rotate through `keyIndex`; callers with an offset start exactly
+  // there; callers without one start on any configured key. No key is filtered
+  // by remembered failures, so every request can reach every key again.
   const startSlot = batched
     ? ((((options.keyIndex as number) + offset) % keys.length) + keys.length) % keys.length
-    : (preferredSlot ?? explicitStartSlot ?? randomStartSlot(keys, model))
-  // A cooling key is skipped while any healthy key remains. A selection
-  // explanation is capped at a few healthy keys so one bad round cannot burst
-  // the whole ring; when every key is cooling it probes just one, and the next
-  // request moves on. Bulk work keeps its full rotation because it has no next
-  // tap to recover on, and prefetch is capped separately so background warming
-  // cannot drain the reader's keys.
-  const plan = planSlots(keys, model, startSlot)
+    : keyOffset !== null
+      ? keyOffset % keys.length
+      : Math.floor(Math.random() * keys.length)
+  const slots = rotationSlots(keys, startSlot)
   const taskAttempts = prefetchBatch
     ? PREFETCH_MAX_ATTEMPTS
     : interactiveFailover && !batched
-      ? plan.allCooling
-        ? INTERACTIVE_COOLING_PROBES
-        : INTERACTIVE_MAX_ATTEMPTS
+      ? INTERACTIVE_MAX_ATTEMPTS
       : Number.POSITIVE_INFINITY
-  const attempts = Math.min(plan.slots.length, failover ? taskAttempts : 1)
+  const attempts = Math.min(slots.length, failover ? taskAttempts : 1)
 
   // Selection explanations are latency-critical: race one extra key when the
   // first one is slow instead of waiting for a timeout. Fast quota/auth errors
-  // move straight to the next unused key; the race keeps at most two attempts
-  // in flight while it walks its capped rotation. Batched bulk jobs stay
+  // move straight to the next key; the race keeps at most two attempts in
+  // flight while it walks its capped rotation. Batched bulk jobs stay
   // sequential so one run never fans out across all keys at once.
-  if (!batched && interactiveFailover && plan.slots.length > 1 && attempts > 1) {
-    return runInteractiveHedged(keys, plan, options, model, attempts)
+  if (!batched && interactiveFailover && slots.length > 1 && attempts > 1) {
+    return runInteractiveHedged(keys, slots, options, model, attempts)
   }
 
   const tried: number[] = []
   let lastError: AiErrorInfo | null = null
   for (let attempt = 0; attempt < attempts; attempt += 1) {
-    const slot = plan.slots[attempt]!
+    const slot = slots[attempt]!
     tried.push(slot)
     const key = keys[slot]
     if (!key) break
     const result = await attemptGemini(key, options, model)
     const info: AiSlot = { index: slot, count: keys.length, tried: [...tried] }
-    if (result.ok) {
-      noteKeySuccess(model, key)
-      return { ...result, slot: info, model }
-    }
-    noteKeyFailure(model, key, result.error)
+    if (result.ok) return { ...result, slot: info, model }
     lastError = result.error
     const retryable = prefetchBatch
       ? isRetryableInteractiveError(result.error)
@@ -524,26 +377,14 @@ async function runGeminiOnModel(options: GeminiOptions): Promise<GeminiResult> {
     if (!failover || !retryable) {
       return {
         ok: false,
-        error: exhaustedQuotaError(
-          result.error,
-          keys.length,
-          tried.length,
-          plan.allCooling,
-          plan.retryAfterSeconds,
-        ),
+        error: exhaustedQuotaError(result.error, keys.length),
         slot: info,
       }
     }
   }
   return {
     ok: false,
-    error: exhaustedQuotaError(
-      lastError ?? mapGeminiError({ noKeys: true }),
-      keys.length,
-      tried.length,
-      plan.allCooling,
-      plan.retryAfterSeconds,
-    ),
+    error: exhaustedQuotaError(lastError ?? mapGeminiError({ noKeys: true }), keys.length),
     ...(tried.length > 0
       ? { slot: { index: tried[tried.length - 1]!, count: keys.length, tried } }
       : {}),
@@ -560,13 +401,12 @@ async function runGeminiOnModel(options: GeminiOptions): Promise<GeminiResult> {
  */
 async function runInteractiveHedged(
   keys: string[],
-  plan: SlotPlan,
+  slots: number[],
   options: GeminiOptions,
   model: string,
   attemptLimit: number,
 ): Promise<GeminiResult> {
   const count = keys.length
-  const slots = plan.slots
   const limit = Math.min(attemptLimit, slots.length)
   const tried: number[] = []
   const controllers = new Map<number, AbortController>()
@@ -592,13 +432,7 @@ async function runInteractiveHedged(
       const index = lastSlot ?? tried[tried.length - 1]!
       return {
         ok: false,
-        error: exhaustedQuotaError(
-          error,
-          count,
-          tried.length,
-          plan.allCooling,
-          plan.retryAfterSeconds,
-        ),
+        error: exhaustedQuotaError(error, count),
         slot: { index, count, tried: [...tried] },
       }
     }
@@ -639,11 +473,9 @@ async function runInteractiveHedged(
         inFlight -= 1
         if (settled || (!result.ok && result.aborted === true)) return
         if (result.ok) {
-          noteKeySuccess(model, keys[slot]!)
           finish({ ...result, slot: { index: slot, count, tried: [...tried] }, model })
           return
         }
-        noteKeyFailure(model, keys[slot]!, result.error)
         lastError = result.error
         lastSlot = slot
         // A fast quota/auth failure frees a slot: fill it with the next key

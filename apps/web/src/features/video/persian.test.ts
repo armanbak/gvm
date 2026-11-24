@@ -32,17 +32,20 @@ describe('persianErrorMessage', () => {
     expect(message).not.toContain('tried keys')
   })
 
-  it('says that every configured key was tried', () => {
+  it('discloses that every key was tried without claiming they are exhausted', () => {
     const tried = Array.from({ length: 17 }, (_, index) => index)
     const message = persianErrorMessage(
       failure({
-        error: 'Usage limit reached for this key/model.',
+        error: 'Usage limit reached for this key/model (requests per minute or day).',
         code: 'quota',
         slot: { index: 16, count: 17, tried },
       }),
     )
     expect(message).toContain('key 17 of 17')
     expect(message).toContain('all 17 keys tried')
+    // A 429 can be a per-minute limit; the bubble must not add a permanent
+    // "all keys/models exhausted" claim on top of the server message.
+    expect(message).not.toMatch(/exhausted|cooling|no other key/i)
   })
 
   it('keeps the server message unchanged when there is no slot', () => {

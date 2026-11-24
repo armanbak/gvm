@@ -45,6 +45,16 @@ export function readPersianBatch(
         (entry, entryIndex) => !used.has(entryIndex) && normalize(entry.selection) === wanted,
       )
     }
+    if (itemIndex < 0 && items.length === batch.length && !used.has(index)) {
+      // Same count and same order: the model renamed the selection (often to
+      // the separable infinitive) instead of dropping it. Keep the answer
+      // under the candidate's tapped surface so the planned tap still hits it.
+      const renamed = normalize(items[index]!.selection)
+      const belongsToAnother = batch.some(
+        (entry, entryIndex) => entryIndex !== index && normalize(entry.selection) === renamed,
+      )
+      if (!belongsToAnother) itemIndex = index
+    }
     if (itemIndex < 0) continue
     used.add(itemIndex)
     const item = items[itemIndex]!
