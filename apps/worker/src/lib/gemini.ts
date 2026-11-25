@@ -17,7 +17,9 @@ import {
   geminiSchemaFrom,
   isModelId,
   mapGeminiError,
+  persianBatchFormHintsResponseSchema,
   persianBatchResponseSchema,
+  persianOnlyFormHintsResponseSchema,
   persianOnlyResponseSchema,
   salvageExamGuide,
   salvageExamPack,
@@ -77,12 +79,22 @@ const READING_TIMEOUT_MS = 25_000
  * the queue.
  */
 const FALLBACK_MODEL_ID = 'gemini-3.5-flash'
-/** Instant Persian bubble: tiny JSON answer, so fail fast and let the UI retry. */
-const PERSIAN_ONLY_TIMEOUT_MS = 4_000
+/**
+ * Instant Persian bubble: one key, no hedge and no model fallback, so this is
+ * the whole budget. Four seconds was enough when a second key raced at 1.5 s;
+ * after the single-key queue it aborted cold model starts before they could
+ * answer. Ten seconds still fails a genuinely stalled key quickly.
+ */
+const PERSIAN_ONLY_TIMEOUT_MS = 10_000
 /** Background batch prefetch: larger answer, but still bounded. */
 const PERSIAN_BATCH_TIMEOUT_MS = 20_000
-/** Instant Persian bubble: one meaning plus its short explanation, kept tight. */
-const PERSIAN_ONLY_MAX_OUTPUT_TOKENS = 400
+/**
+ * Instant Persian bubble: one meaning, its Persian explanation, and the
+ * form-hint lemma/formNote when requested. Thinking tokens count against this
+ * same cap, so a 400-token budget could cut the JSON off mid-answer. The model
+ * still stops at the end of the object; this is headroom, not a target.
+ */
+const PERSIAN_ONLY_MAX_OUTPUT_TOKENS = 1_024
 /** Enough for ten compact items plus their CEFR levels and meaning notes. */
 const PERSIAN_BATCH_MAX_OUTPUT_TOKENS = 2_000
 /**
@@ -654,9 +666,17 @@ async function attemptGemini(
                               : isExamQuestions
                                 ? geminiSchemaFrom(aiExamPackSchema)
                                 : isPersianOnly
-                                  ? geminiSchemaFrom(persianOnlyResponseSchema)
+                                  ? geminiSchemaFrom(
+                                      options.params.formHints === true
+                                        ? persianOnlyFormHintsResponseSchema
+                                        : persianOnlyResponseSchema,
+                                    )
                                   : isPersianBatch
-                                    ? geminiSchemaFrom(persianBatchResponseSchema)
+                                    ? geminiSchemaFrom(
+                                        options.params.formHints === true
+                                          ? persianBatchFormHintsResponseSchema
+                                          : persianBatchResponseSchema,
+                                      )
                                     : geminiResponseSchema(),
           ...(isWordTask ? { temperature, thinkingConfig: { thinkingLevel } } : {}),
           // Reading practice and generated prompts are short original texts,
@@ -694,43 +714,25 @@ async function attemptGemini(
   }
 
   const body = (await response.json().catch(() => null)) as GeminiEnvelope | null
+  const finishReason = body?.candidates?.[0]?.finishReason
   const text = body ? extractText(body) : null
-  if (text === null) return { ok: false, error: mapGeminiError({ malformed: true }) }
+  if (text === null) {
+    // A thinking model can consume the whole output budget before it writes
+    // any JSON. Report that as truncation, not as a malformed answer.
+    if (finishReason === 'MAX_TOKENS') {
+      return { ok: false, error: truncatedAnswerError(options.task) }
+    }
+    return { ok: false, error: mapGeminiError({ malformed: true }) }
+  }
 
   // Models wrap answers in fences/prose despite Rule 1 — same tolerance as the
-  // manual-paste path. Truncation (no closing brace) gets its own message so
-  // the retry hint (fewer words per request) is actionable.
+  // manual-paste path. Truncation gets its own task-specific message so the
+  // retry hint is actionable.
   const unfenced = stripJsonFences(text)
   const json = safeJson(unfenced)
   if (json === null) {
-    if (!/[}\]]\s*$/.test(unfenced.trim())) {
-      return {
-        ok: false,
-        error: {
-          ...mapGeminiError({ malformed: true }),
-          message: isReview
-            ? 'The AI answer was cut off. Try a shorter text or a smaller photo.'
-            : isGrammar
-              ? 'The AI answer was cut off. Try again with a shorter topic.'
-              : isExam
-                ? 'The AI answer was cut off. Try again or ask for fewer themes/questions.'
-                : isTranslation
-                  ? 'The AI answer was cut off. Select a shorter passage.'
-                  : isCompare
-                    ? 'The AI answer was cut off. Compare fewer words.'
-                    : isExtract
-                      ? 'The AI answer was cut off. Try a smaller or sharper photo.'
-                      : isReading
-                        ? 'The AI answer was cut off. Try again or ask for a shorter text.'
-                        : isWritingPrompt
-                          ? 'The AI answer was cut off. Try again.'
-                          : isSpeakingPrompt
-                            ? 'The AI answer was cut off. Try again.'
-                            : isSpeech
-                              ? 'The examiner answer was cut off. Try a shorter recording.'
-                              : 'The AI answer was cut off. Retry with fewer words per request.',
-        },
-      }
+    if (finishReason === 'MAX_TOKENS' || !/[}\]]\s*$/.test(unfenced.trim())) {
+      return { ok: false, error: truncatedAnswerError(options.task) }
     }
     return { ok: false, error: mapGeminiError({ malformed: true }) }
   }
@@ -901,13 +903,55 @@ function salvageWords(
 }
 
 interface GeminiEnvelope {
-  candidates?: { content?: { parts?: { text?: string }[] } }[]
+  candidates?: {
+    content?: { parts?: { text?: string }[] }
+    finishReason?: string
+  }[]
 }
 
 function extractText(body: GeminiEnvelope): string | null {
   const parts = body.candidates?.[0]?.content?.parts ?? []
   const text = parts.map((part) => part.text ?? '').join('')
   return text.trim().length > 0 ? text : null
+}
+
+/** The cut-off message each task can act on; instant taps only need a retry. */
+function truncatedAnswerError(task: AiTask): AiErrorInfo {
+  return {
+    ...mapGeminiError({ malformed: true }),
+    message: truncatedAnswerMessage(task),
+  }
+}
+
+function truncatedAnswerMessage(task: AiTask): string {
+  switch (task) {
+    case 'review_text':
+      return 'The AI answer was cut off. Try a shorter text or a smaller photo.'
+    case 'explain_grammar':
+      return 'The AI answer was cut off. Try again with a shorter topic.'
+    case 'exam_guide':
+    case 'exam_questions':
+      return 'The AI answer was cut off. Try again or ask for fewer themes/questions.'
+    case 'translate_text':
+      return 'The AI answer was cut off. Select a shorter passage.'
+    case 'compare_words':
+      return 'The AI answer was cut off. Compare fewer words.'
+    case 'extract_words':
+      return 'The AI answer was cut off. Try a smaller or sharper photo.'
+    case 'reading_text':
+      return 'The AI answer was cut off. Try again or ask for a shorter text.'
+    case 'writing_prompt':
+    case 'speaking_prompt':
+      return 'The AI answer was cut off. Try again.'
+    case 'speak_review':
+      return 'The examiner answer was cut off. Try a shorter recording.'
+    case 'persian_only':
+      return 'The AI answer was cut off. Retry the lookup.'
+    case 'persian_batch':
+      return 'The AI answer was cut off. Prefetch will try again later.'
+    default:
+      return 'The AI answer was cut off. Retry with fewer words per request.'
+  }
 }
 
 function safeJson(text: string): unknown {

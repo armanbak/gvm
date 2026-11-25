@@ -273,7 +273,9 @@ INVALID_ARGUMENT` once arrays nest three deep (words → meanings →
   key and no model fallback: a quota, auth, timeout or network error is shown
   as-is, and Retry is the next request, which takes the next key. After the last
   key the queue wraps to the first, so every configured key is used evenly and
-  no remembered failure can strand one.
+  no remembered failure can strand one. Because one attempt is now the whole
+  request, it owns the full 10 s budget; the old 4 s clock belonged to the
+  hedged path and aborted cold model starts just before they answered.
 - **Other tasks keep their rotation.** Bulk `generate` pins each batch to its own
   slot in fixed round-robin order. Selection explanations may hedge and walk a
   capped rotation; prefetch walks its own capped rotation. Those caps are
@@ -308,7 +310,11 @@ INVALID_ARGUMENT` once arrays nest three deep (words → meanings →
   form, a phrase or an idiom. The prompt forbids including objects, adverbs or
   other sentence words that are not part of the selection, so tapping "fange"
   in "Ich fange mit dem Training an" explains that verb in that line without
-  borrowing the meaning of "Training" or translating the whole clause.
+  borrowing the meaning of "Training" or translating the whole clause. It also
+  says explicitly that a stranded separable prefix or a fixed preposition
+  belongs to the selection's meaning even when it is a separate word, so the
+  model translates "anfangen", not bare "fangen", and "sich freuen auf", not
+  bare "sich freuen".
   Background prefetch plans the same surface forms and caches a renamed answer
   (for example the model returns the infinitive) under the tapped surface, so
   the warmed answer is the one the tap requests. Queue rows keep the raw
@@ -319,10 +325,21 @@ INVALID_ARGUMENT` once arrays nest three deep (words → meanings →
   needs a settings D1 round-trip on the tap path and Add with AI keeps its
   existing lemma-form behaviour. When it is on, the instant prompts add the
   base-form, phrase and separable-verb/fixed-preposition rules and the answer
-  may carry `lemma` and `formNote`; when it is off the prompts stay
+  carries `lemma` and `formNote`. The Gemini response schema marks both fields
+  required (but nullable) for hinted requests: Gemini only enforces required
+  keys, and with them optional the model silently omitted the base form even
+  though it had resolved the verb. The prompt also gives one worked separable
+  example and one fixed-preposition example, and requires `formNote` whenever
+  `lemma` differs from the selection. When hints are off the prompts stay
   byte-identical and the response keeps its old shape. The worker cache key and
   the browser cache both include the flag, so toggling it never replays a plain
   answer as a hinted one.
+- **Instant answers get room for thinking and a truthful truncation error.**
+  The instant bubble's output budget is 1,024 tokens because thinking tokens
+  share the same cap; 400 could cut the JSON off mid-answer. A `MAX_TOKENS`
+  finish is reported as "cut off" even when the partial text has no closing
+  brace, and the instant message asks for a retry instead of the old "fewer
+  words per request" hint, which made no sense for a one-word tap.
 - **The bubble model is a preference, not a hard pin**: `persian_only` and
   `persian_batch` default to the lite model, but the player settings can pick
   another offered Gemini model. The client sends the chosen `bubbleModel` with

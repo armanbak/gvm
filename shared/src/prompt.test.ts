@@ -161,6 +161,9 @@ describe('translate_from_persian', () => {
     expect(block).toContain('not the meaning of another word in the line')
     expect(block).toContain('Translate only SELECTION')
     expect(block).toContain('separable verb')
+    // The task block must not weaken the system rule into "may be included":
+    // a stranded prefix or fixed preposition is part of the verb's meaning.
+    expect(block).toContain('belong to its meaning even when they are separate words')
     expect(block).toContain('phrase')
     expect(block).not.toContain('SEPARABLE RULE')
     expect(block).not.toContain('overrule')
@@ -181,6 +184,11 @@ describe('translate_from_persian', () => {
     expect(PERSIAN_ONLY_SYSTEM_PROMPT).toContain(
       'The app does not pre-analyse or recombine the verb',
     )
+    // The model must translate the full verb, not the bare stem, when the
+    // tapped line strands a separable prefix or supplies a fixed preposition.
+    expect(PERSIAN_ONLY_SYSTEM_PROMPT).toContain('never the bare "fangen"')
+    expect(PERSIAN_ONLY_SYSTEM_PROMPT).toContain('A fixed preposition also belongs')
+    expect(PERSIAN_ONLY_SYSTEM_PROMPT).toContain('include their meaning')
     expect(PERSIAN_ONLY_SYSTEM_PROMPT).toContain('"persianNote"')
     const block = taskBlock('persian_only', {
       selection: 'Bank',
@@ -440,6 +448,8 @@ describe('formHints', () => {
     expect(single).toContain('"formNote": string|null')
     expect(single).toContain('anfangen')
     expect(single).toContain('sich freuen auf')
+    expect(single).toContain('Set it whenever "lemma" differs from the selection')
+    expect(single).toContain('SELECTION "fange"')
 
     const batch = systemPromptFor('persian_batch', 'detailed', true)
     expect(batch).toBe(PERSIAN_BATCH_FORM_HINTS_SYSTEM_PROMPT)

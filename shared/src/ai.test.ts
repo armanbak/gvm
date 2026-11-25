@@ -8,8 +8,11 @@ import {
   aiWordToWord,
   findMissingWords,
   geminiResponseSchema,
+  geminiSchemaFrom,
   normalizeGermanLemma,
+  persianBatchFormHintsResponseSchema,
   persianBatchResponseSchema,
+  persianOnlyFormHintsResponseSchema,
   persianOnlyResponseSchema,
   type AiWord,
 } from './ai'
@@ -104,6 +107,23 @@ describe('instant Persian form fields', () => {
         formNote: 'فعل جداشدنی',
       }),
     ).toMatchObject({ lemma: 'anfangen', formNote: 'فعل جداشدنی' })
+  })
+
+  it('forces the hinted Gemini schema to require lemma and formNote', () => {
+    // Gemini only enforces `required`; optional fields were silently dropped.
+    expect(geminiSchemaFrom(persianOnlyFormHintsResponseSchema)).toMatchObject({
+      required: expect.arrayContaining(['lemma', 'formNote']),
+    })
+    const batch = geminiSchemaFrom(persianBatchFormHintsResponseSchema) as {
+      properties?: { items?: { items?: { required?: string[] } } }
+    }
+    expect(batch.properties?.items?.items?.required).toEqual(
+      expect.arrayContaining(['lemma', 'formNote']),
+    )
+    // The plain schema keeps the old answer shape.
+    expect(geminiSchemaFrom(persianOnlyResponseSchema)).toMatchObject({
+      required: ['persian'],
+    })
   })
 })
 
@@ -240,7 +260,8 @@ describe('aiWordToWord blank details', () => {
     }
   })
 
-  it('converts a blank noun plural to the dash placeholder', () => {    const noun: AiWord = {
+  it('converts a blank noun plural to the dash placeholder', () => {
+    const noun: AiWord = {
       lemma: 'Wasser',
       type: 'noun',
       cefrLevel: null,

@@ -513,6 +513,7 @@ describe('runGemini', () => {
           )
         })
       })
+      let settled = false
       const pending = runGemini(
         options({
           keys: 'k0,k1,k2',
@@ -521,8 +522,14 @@ describe('runGemini', () => {
           params: { selection: 'anfangen', context: 'Ich fange morgen an' },
           fetchImpl,
         }),
-      )
+      ).finally(() => {
+        settled = true
+      })
+      // The single-key instant path has no hedge or fallback, so it owns the
+      // whole budget; the old 4 s clock aborted cold starts before they spoke.
       await vi.advanceTimersByTimeAsync(4_000)
+      expect(settled).toBe(false)
+      await vi.advanceTimersByTimeAsync(6_000)
       const result = await pending
       expect(result.ok).toBe(false)
       expect(result.ok === false && result.error.kind).toBe('timeout')
@@ -793,7 +800,8 @@ describe('runGemini', () => {
     expect(String(url)).toContain('gemini-3.5-flash-lite')
     expect(body.generationConfig.temperature).toBe(0)
     expect(body.generationConfig.thinkingConfig).toMatchObject({ thinkingLevel: 'low' })
-    expect(body.generationConfig.maxOutputTokens).toBe(400)
+    // Thinking tokens share this cap: 400 could truncate the JSON mid-answer.
+    expect(body.generationConfig.maxOutputTokens).toBe(1_024)
   })
 
   it('requests and parses base-form hints only when enabled', async () => {
@@ -832,9 +840,14 @@ describe('runGemini', () => {
     const [, init] = fetchImpl.mock.calls[0]!
     const body = JSON.parse(String(init.body)) as {
       systemInstruction: { parts: { text: string }[] }
+      generationConfig: { responseSchema: { required?: string[] } }
     }
     expect(body.systemInstruction.parts[0]?.text).toContain(INSTANT_FORM_HINTS_RULE)
     expect(body.systemInstruction.parts[0]?.text).not.toBe(PERSIAN_ONLY_SYSTEM_PROMPT)
+    // Gemini only enforces required keys; optional ones were silently dropped.
+    expect(body.generationConfig.responseSchema.required).toEqual(
+      expect.arrayContaining(['lemma', 'formNote']),
+    )
   })
 
   it('keeps the instant prompt plain when base-form hints are off', async () => {
@@ -876,9 +889,12 @@ describe('runGemini', () => {
     const [, init] = fetchImpl.mock.calls[0]!
     const body = JSON.parse(String(init.body)) as {
       systemInstruction: { parts: { text: string }[] }
+      generationConfig: { responseSchema: { required?: string[] } }
     }
     expect(body.systemInstruction.parts[0]?.text).toBe(PERSIAN_ONLY_SYSTEM_PROMPT)
     expect(body.systemInstruction.parts[0]?.text).not.toContain('WORD FORM HINTS')
+    expect(body.generationConfig.responseSchema.required).not.toContain('lemma')
+    expect(body.generationConfig.responseSchema.required).not.toContain('formNote')
   })
 
   it('parses base-form hints from a prefetch batch', async () => {
@@ -934,8 +950,16 @@ describe('runGemini', () => {
     const [, init] = fetchImpl.mock.calls[0]!
     const body = JSON.parse(String(init.body)) as {
       systemInstruction: { parts: { text: string }[] }
+      generationConfig: {
+        responseSchema: {
+          properties?: { items?: { items?: { required?: string[] } } }
+        }
+      }
     }
     expect(body.systemInstruction.parts[0]?.text).toContain(INSTANT_FORM_HINTS_RULE)
+    expect(body.generationConfig.responseSchema.properties?.items?.items?.required).toEqual(
+      expect.arrayContaining(['lemma', 'formNote']),
+    )
   })
 
   it('uses an explicitly chosen bubble model instead of the lite default', async () => {
@@ -1244,6 +1268,58 @@ describe('runGemini', () => {
     if (!result.ok) {
       expect(result.error.kind).toBe('malformed')
       expect(result.error.message).toContain('cut off')
+    }
+  })
+
+  it('treats a MAX_TOKENS instant answer as cut off, not malformed', async () => {
+    const fetchImpl = responder(
+      () =>
+        new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: { parts: [{ text: '{"persian":"شروع' }] },
+                finishReason: 'MAX_TOKENS',
+              },
+            ],
+          }),
+        ),
+    )
+    const result = await runGemini(
+      options({
+        task: 'persian_only',
+        params: { selection: 'fange', context: 'Ich fange morgen an' },
+        fetchImpl,
+      }),
+    )
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.error.kind).toBe('malformed')
+      expect(result.error.message).toBe('The AI answer was cut off. Retry the lookup.')
+    }
+  })
+
+  it('treats a thinking-only MAX_TOKENS answer as cut off', async () => {
+    // Thinking can consume the whole output budget before any JSON is written.
+    const fetchImpl = responder(
+      () =>
+        new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [] }, finishReason: 'MAX_TOKENS' }],
+          }),
+        ),
+    )
+    const result = await runGemini(
+      options({
+        task: 'persian_only',
+        params: { selection: 'fange', context: 'Ich fange morgen an' },
+        fetchImpl,
+      }),
+    )
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.error.kind).toBe('malformed')
+      expect(result.error.message).toBe('The AI answer was cut off. Retry the lookup.')
     }
   })
 

@@ -203,6 +203,18 @@ export const persianOnlyResponseSchema = z.object({
 export type PersianOnlyResponse = z.infer<typeof persianOnlyResponseSchema>
 
 /**
+ * Form-hint variant for the Gemini response schema. The fields are already
+ * nullable, but Gemini only forces the ones listed in `required`; optional
+ * keys can be omitted entirely, which made the model drop `lemma`/`formNote`
+ * and left the bubble looking as if separable verbs were not recognised.
+ * Required + nullable keeps the keys present and still allows null.
+ */
+export const persianOnlyFormHintsResponseSchema = persianOnlyResponseSchema.required({
+  lemma: true,
+  formNote: true,
+})
+
+/**
  * One paragraph of the instant prefetch answer: the selection as sent, the
  * model's CEFR estimate for the German word as used in that sentence, the
  * Persian meaning, and a short explanation of that meaning in the sentence.
@@ -229,6 +241,15 @@ export const persianBatchResponseSchema = z.object({
   items: z.array(persianBatchItemSchema).max(20),
 })
 export type PersianBatchResponse = z.infer<typeof persianBatchResponseSchema>
+
+/** Form-hint batch variant; see `persianOnlyFormHintsResponseSchema`. */
+export const persianBatchItemFormHintsSchema = persianBatchItemSchema.required({
+  lemma: true,
+  formNote: true,
+})
+export const persianBatchFormHintsResponseSchema = z.object({
+  items: z.array(persianBatchItemFormHintsSchema).max(20),
+})
 
 /**
  * One model entry that failed validation while its batch siblings passed.
