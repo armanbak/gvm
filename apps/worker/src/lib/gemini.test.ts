@@ -372,7 +372,16 @@ describe('runGemini', () => {
           candidates: [
             {
               content: {
-                parts: [{ text: JSON.stringify({ persian: 'شروع کردن', persianNote: null }) }],
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      persian: 'شروع کردن',
+                      persianNote: null,
+                      lemma: 'anfangen',
+                      formNote: 'فعل جداشدنی',
+                    }),
+                  },
+                ],
               },
             },
           ],
@@ -768,7 +777,16 @@ describe('runGemini', () => {
             candidates: [
               {
                 content: {
-                  parts: [{ text: JSON.stringify({ persian: 'شروع کردن', persianNote: null }) }],
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        persian: 'شروع کردن',
+                        persianNote: null,
+                        lemma: 'anfangen',
+                        formNote: 'فعل جداشدنی',
+                      }),
+                    },
+                  ],
                 },
               },
             ],
@@ -804,7 +822,7 @@ describe('runGemini', () => {
     expect(body.generationConfig.maxOutputTokens).toBe(1_024)
   })
 
-  it('requests and parses base-form hints only when enabled', async () => {
+  it('requests and parses form recognition on every instant tap', async () => {
     const answer = {
       persian: 'شروع کردن',
       persianNote: null,
@@ -825,7 +843,6 @@ describe('runGemini', () => {
         params: {
           selection: 'fange',
           context: 'Ich fange morgen an',
-          formHints: true,
         },
         fetchImpl,
       }),
@@ -842,15 +859,15 @@ describe('runGemini', () => {
       systemInstruction: { parts: { text: string }[] }
       generationConfig: { responseSchema: { required?: string[] } }
     }
+    expect(body.systemInstruction.parts[0]?.text).toBe(PERSIAN_ONLY_SYSTEM_PROMPT)
     expect(body.systemInstruction.parts[0]?.text).toContain(INSTANT_FORM_HINTS_RULE)
-    expect(body.systemInstruction.parts[0]?.text).not.toBe(PERSIAN_ONLY_SYSTEM_PROMPT)
     // Gemini only enforces required keys; optional ones were silently dropped.
     expect(body.generationConfig.responseSchema.required).toEqual(
       expect.arrayContaining(['lemma', 'formNote']),
     )
   })
 
-  it('keeps the instant prompt plain when base-form hints are off', async () => {
+  it('rejects an instant answer that omits the recognition fields', async () => {
     const fetchImpl = responder(
       () =>
         new Response(
@@ -860,12 +877,7 @@ describe('runGemini', () => {
                 content: {
                   parts: [
                     {
-                      text: JSON.stringify({
-                        persian: 'شروع کردن',
-                        persianNote: null,
-                        lemma: null,
-                        formNote: null,
-                      }),
+                      text: JSON.stringify({ persian: 'شروع کردن', persianNote: null }),
                     },
                   ],
                 },
@@ -877,27 +889,15 @@ describe('runGemini', () => {
     const result = await runGemini(
       options({
         task: 'persian_only',
-        params: {
-          selection: 'anfangen',
-          context: 'Ich fange morgen an',
-          formHints: false,
-        },
+        params: { selection: 'anfangen', context: 'Ich fange morgen an' },
         fetchImpl,
       }),
     )
-    expect(result.ok).toBe(true)
-    const [, init] = fetchImpl.mock.calls[0]!
-    const body = JSON.parse(String(init.body)) as {
-      systemInstruction: { parts: { text: string }[] }
-      generationConfig: { responseSchema: { required?: string[] } }
-    }
-    expect(body.systemInstruction.parts[0]?.text).toBe(PERSIAN_ONLY_SYSTEM_PROMPT)
-    expect(body.systemInstruction.parts[0]?.text).not.toContain('WORD FORM HINTS')
-    expect(body.generationConfig.responseSchema.required).not.toContain('lemma')
-    expect(body.generationConfig.responseSchema.required).not.toContain('formNote')
+    expect(result.ok).toBe(false)
+    expect(result.ok === false && result.error.kind).toBe('malformed')
   })
 
-  it('parses base-form hints from a prefetch batch', async () => {
+  it('parses form recognition from a prefetch batch', async () => {
     const fetchImpl = responder(
       () =>
         new Response(
@@ -933,7 +933,6 @@ describe('runGemini', () => {
         params: {
           words: ['anfangen'],
           contexts: ['Ich fange morgen an'],
-          formHints: true,
         },
         fetchImpl,
       }),
@@ -970,7 +969,16 @@ describe('runGemini', () => {
             candidates: [
               {
                 content: {
-                  parts: [{ text: JSON.stringify({ persian: 'شروع کردن', persianNote: null }) }],
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        persian: 'شروع کردن',
+                        persianNote: null,
+                        lemma: 'anfangen',
+                        formNote: 'فعل جداشدنی',
+                      }),
+                    },
+                  ],
                 },
               },
             ],
@@ -1005,6 +1013,8 @@ describe('runGemini', () => {
                             level: 'A2',
                             persian: 'شروع کردن',
                             persianNote: null,
+                            lemma: 'anfangen',
+                            formNote: 'فعل جداشدنی',
                           },
                         ],
                       }),
@@ -1032,8 +1042,22 @@ describe('runGemini', () => {
   it('sends prefetch batches on the lite model with a larger, cool budget', async () => {
     const answer = {
       items: [
-        { selection: 'anfangen', level: 'A2', persian: 'شروع کردن', persianNote: null },
-        { selection: 'Bank', level: 'A2', persian: 'نیمکت', persianNote: null },
+        {
+          selection: 'anfangen',
+          level: 'A2',
+          persian: 'شروع کردن',
+          persianNote: null,
+          lemma: 'anfangen',
+          formNote: 'فعل جداشدنی',
+        },
+        {
+          selection: 'Bank',
+          level: 'A2',
+          persian: 'نیمکت',
+          persianNote: null,
+          lemma: 'Bank',
+          formNote: null,
+        },
       ],
     }
     const fetchImpl = responder(
@@ -1090,6 +1114,8 @@ describe('runGemini', () => {
                         level: 'A2',
                         persian: 'شروع کردن',
                         persianNote: null,
+                        lemma: 'anfangen',
+                        formNote: 'فعل جداشدنی',
                       },
                     ],
                   }),

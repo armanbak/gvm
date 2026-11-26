@@ -17,9 +17,7 @@ import {
   geminiSchemaFrom,
   isModelId,
   mapGeminiError,
-  persianBatchFormHintsResponseSchema,
   persianBatchResponseSchema,
-  persianOnlyFormHintsResponseSchema,
   persianOnlyResponseSchema,
   salvageExamGuide,
   salvageExamPack,
@@ -90,9 +88,10 @@ const PERSIAN_ONLY_TIMEOUT_MS = 10_000
 const PERSIAN_BATCH_TIMEOUT_MS = 20_000
 /**
  * Instant Persian bubble: one meaning, its Persian explanation, and the
- * form-hint lemma/formNote when requested. Thinking tokens count against this
- * same cap, so a 400-token budget could cut the JSON off mid-answer. The model
- * still stops at the end of the object; this is headroom, not a target.
+ * recognised unit (lemma/formNote) every answer now carries. Thinking tokens
+ * count against this same cap, so a 400-token budget could cut the JSON off
+ * mid-answer. The model still stops at the end of the object; this is headroom,
+ * not a target.
  */
 const PERSIAN_ONLY_MAX_OUTPUT_TOKENS = 1_024
 /** Enough for ten compact items plus their CEFR levels and meaning notes. */
@@ -635,7 +634,6 @@ async function attemptGemini(
               text: systemPromptFor(
                 options.task,
                 options.params.promptVersion ?? 'detailed',
-                options.params.formHints === true,
               ),
             },
           ],
@@ -666,17 +664,9 @@ async function attemptGemini(
                               : isExamQuestions
                                 ? geminiSchemaFrom(aiExamPackSchema)
                                 : isPersianOnly
-                                  ? geminiSchemaFrom(
-                                      options.params.formHints === true
-                                        ? persianOnlyFormHintsResponseSchema
-                                        : persianOnlyResponseSchema,
-                                    )
+                                  ? geminiSchemaFrom(persianOnlyResponseSchema)
                                   : isPersianBatch
-                                    ? geminiSchemaFrom(
-                                        options.params.formHints === true
-                                          ? persianBatchFormHintsResponseSchema
-                                          : persianBatchResponseSchema,
-                                      )
+                                    ? geminiSchemaFrom(persianBatchResponseSchema)
                                     : geminiResponseSchema(),
           ...(isWordTask ? { temperature, thinkingConfig: { thinkingLevel } } : {}),
           // Reading practice and generated prompts are short original texts,

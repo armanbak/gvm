@@ -692,8 +692,9 @@ export interface TaskParams {
    */
   lemmaForm?: LemmaForm
   /**
-   * Optional word-form hints for instant Persian and queue lookups: return the
-   * base form/lemma and recognise separable verbs and fixed prepositions.
+   * Queue full-entry lookups ask the model to recognise separable verbs,
+   * fixed prepositions and phrases. Instant Persian requests always do that
+   * and ignore this flag.
    */
   formHints?: boolean
   /**
@@ -736,10 +737,34 @@ export const INFINITIVE_RULE = `INFINITIVE RULE: If an input word is a conjugate
 export const BASE_FORM_RULE = `BASE FORM RULE: Return every lemma in its base form: verbs as infinitives (keeping "sich" for reflexive verbs, for example "sich auskennen"), nouns as singulars without an article (for example "Frau", never "die Frau"), adjectives and adverbs in the positive nominative singular (for example "schnell"). The details always describe that base form. Name the original input form in "reviewNote".`
 
 /**
- * Optional word-form recognition for queue lookups: separable verbs and fixed
- * prepositions are part of the lemma, not accidents of the tapped sentence.
+ * Word-form recognition for queue lookups: separable verbs, words with a
+ * fixed preposition, and phrases stay together as the learner's unit. It does
+ * not ask for a general base form, so an ordinary conjugated verb, plural noun
+ * or inflected adjective keeps the selection it was queued with.
  */
-export const FORM_HINTS_RULE = `WORD FORM HINTS: Recognise the verb behind the tapped form. If the sentence strands a separable prefix at the end of the same clause ("fange … an", "gebe … auf"), use the full separable infinitive as "lemma" ("anfangen", "aufgeben"), set "isSeparable": true and "mainVerb" to the stem. A prefix that governs a noun or pronoun ("auf dem Berg", "mit dir") is a preposition, not a particle; existential "es gibt" is never separable. When a fixed preposition belongs to this meaning ("sich freuen auf", "warten auf"), keep it on that meaning's "preposition" with the correct case and keep "sich" in the lemma. Never invent a split or a preposition the sentence does not support.`
+export const FORM_HINTS_RULE = `WORD FORM RECOGNITION: Recognise the unit the queued word belongs to. If the sentence strands a separable prefix at the end of the same clause ("fange … an", "gebe … auf"), use the full separable infinitive as "lemma" ("anfangen", "aufgeben"), set "isSeparable": true and "mainVerb" to the stem. A prefix that governs a noun or pronoun ("auf dem Berg", "mit dir") is a preposition, not a particle; existential "es gibt" is never separable. When a fixed preposition belongs to this meaning ("warten auf", "sich freuen auf"), keep it on that meaning's "preposition" with the correct case and keep "sich" in the lemma. For a noun with a fixed preposition ("Angst vor", "Lust auf"), keep the preposition on its meaning with the correct case. Keep a phrase or idiom together as the full expression. Do not otherwise normalise the entry to a base form: do not turn a conjugated non-separable verb into an infinitive, a plural noun into a singular, or an inflected adjective into the positive. Never invent a split, a preposition or a phrase the sentence does not support.`
+
+/**
+ * Word-form recognition for the instant Persian surfaces. It always runs:
+ * the bubble should name the separable verb, fixed-preposition unit or phrase
+ * behind the tapped word without forcing every ordinary word into a base form.
+ */
+export const INSTANT_FORM_HINTS_RULE = `WORD FORM RECOGNITION
+Always return "lemma" and "formNote" for the selection as it is used in the tapped line. They name the larger unit the tapped selection belongs to; never force a general dictionary base form on an ordinary inflected word.
+
+"lemma" rules:
+1. Separable verb: if the tapped line strands the prefix at the end of the same clause ("fange … an", "gebe … auf"), "lemma" is the full separable infinitive ("anfangen", "aufgeben"). A prefix that governs a noun or pronoun ("auf dem Berg", "mit dir") is a preposition, not a particle; existential "es gibt" is never separable.
+2. Verb with a fixed preposition: when the meaning needs the preposition shown in the line ("warten auf", "sich freuen auf", "sich ärgern über"), "lemma" is the infinitive plus that preposition ("warten auf", "sich freuen auf"). Keep "sich" for reflexive verbs. Never add a preposition the line does not show.
+3. Noun with a fixed preposition: for a noun or name that takes one ("Angst vor", "Lust auf", "Interesse an"), "lemma" is the noun with that preposition as used in the line ("Angst vor"), not the bare noun.
+4. Phrase or idiom: if the selection only makes sense as part of a fixed expression ("es geht um", "auf jeden Fall"), "lemma" is the full expression as it appears. If the selection is already the phrase, copy it.
+5. Otherwise copy the selection exactly into "lemma". Do not turn a conjugated non-separable verb into an infinitive, a plural noun into a singular, or an inflected adjective into its positive. "lemma" must never be a general base form that loses the tapped form's meaning.
+6. Never invent a split, preposition, expression or extra words the tapped line does not support. When in doubt, copy the selection.
+
+"formNote" is one short sentence in Persian naming the split form, fixed preposition or phrase the learner should remember. Set it whenever "lemma" differs from the selection, and whenever a fixed preposition belongs to the meaning even if "lemma" copies the selection. Set it to null only when "lemma" equals the selection and no extra form belongs to this meaning. Keep "persianNote" for the contextual meaning and explanation; grammar belongs in "formNote".
+Example: SELECTION "fange" in "Ich fange morgen mit dem Kurs an" → "lemma": "anfangen", "formNote": "فعل جداشدنی: fange … an", and "persian" is the meaning of "anfangen".
+Example: SELECTION "warte" in "Ich warte auf den Bus" → "lemma": "warten auf", "formNote": "با حرف اضافهٔ auf: warten auf", and "persian" is the meaning of "warten auf", not bare "warten".
+Example: SELECTION "Angst" in "Ich habe Angst vor Hunden" → "lemma": "Angst vor", "formNote": "اسم با حرف اضافهٔ vor: Angst vor", and "persian" explains the fear in this line.
+Example: SELECTION "ging" in "Er ging nach Hause" → "lemma": "ging" (no separable prefix or fixed preposition), "formNote": null. Do not return "gehen".`
 
 /**
  * Strict input-fidelity rule: use each input word exactly as typed, even
@@ -792,42 +817,29 @@ export function lengthOverrides(params: TaskParams): string | null {
  * equivalent still needs to know what the word is doing in this sentence.
  */
 const PERSIAN_NOTE_RULES = `SENTENCE EXPLANATION ("persianNote")
-"persianNote" is a short explanation in Persian of what "persian" means in this tapped line. Use it when the short equivalent alone can leave the learner unsure: name the situation, the person or object it refers to, the intended nuance, the feeling, or how this use differs from the word's usual meaning. Write one or two short sentences in plain modern Persian.
-This is a meaning explanation, never a grammar note. Do not talk about case, tense, conjugation, word order, parts of speech, sentence structure or how the German sentence is built, and do not parse the sentence. Do not repeat "persian", translate the whole line, give examples, or list dictionary senses.
-Set "persianNote" to null when "persian" already makes the sentence meaning fully clear.`
-
-/**
- * Optional extra fields for the instant surfaces: the German base form and a
- * short Persian note about a split separable verb or a fixed preposition.
- * Appended only when the learner turns the form-hints setting on, so the
- * default prompt stays byte-identical.
- */
-export const INSTANT_FORM_HINTS_RULE = `WORD FORM HINTS
-Also return "lemma" and "formNote" for the selection as it is used in the tapped line.
-"lemma" is the German base form the model decides on: a verb in the infinitive, keeping "sich" for reflexive verbs and keeping a fixed preposition that belongs to this meaning ("sich freuen auf"); a separable verb is returned as one word ("fange … an" → "anfangen"); a noun in the singular without an article; an adjective in the positive; a multi-word phrase or idiom as the full expression. If the selection already is the base form or phrase, copy it. Never invent a split or a preposition the line does not show. A prefix that governs a noun ("auf dem Berg", "mit dir") is a preposition, not a particle, and existential "es gibt" is never separable.
-"formNote" is one short sentence in Persian naming the split form, fixed preposition or phrase the learner should remember. Set it whenever "lemma" differs from the selection, and whenever a fixed preposition belongs to the meaning even if "lemma" copies a phrase. Set it to null only when "lemma" equals the selection and no extra form belongs to this meaning. Keep "persianNote" meaning-only as before; grammar belongs in "formNote".
-Example: SELECTION "fange" in "Ich fange morgen mit dem Kurs an" → "lemma": "anfangen", "formNote": "فعل جداشدنی: fange … an", and "persian" is the meaning of "anfangen", not "fangen".
-Example: SELECTION "freue" in "Ich freue mich auf den Urlaub" → "lemma": "sich freuen auf", "formNote": "با حرف اضافهٔ auf: sich freuen auf", and "persian" is the meaning of "sich freuen auf" ("ذوق داشتن برای، بی‌صبرانه منتظر بودن"), not bare "sich freuen" ("خوشحال بودن").`
+"persianNote" is a short explanation in Persian of what "persian" means in this tapped line. Write one or two short sentences that make the context clear: name the situation, the person or object it refers to, the intended nuance, the feeling, or how this use differs from the word's usual meaning. Fill it whenever the short equivalent alone could leave the learner unsure what the word is doing in this line; use null only when "persian" already makes that completely clear.
+This is a meaning explanation, never a grammar note. Do not talk about case, tense, conjugation, word order, parts of speech, sentence structure or how the German sentence is built, and do not parse the sentence. Do not repeat "persian", translate the whole line, give examples, or list dictionary senses.`
 
 /**
  * Minimal system prompt for the instant Persian bubble in Watch. It asks for
  * one compact, sentence-specific meaning plus a short Persian explanation
  * instead of a full entry with examples — far fewer input and output tokens,
- * so a tap stays fast.
+ * so a tap stays fast. `lemma`/`formNote` always name the separable verb,
+ * fixed-preposition unit or phrase behind the tapped word.
  */
 export const PERSIAN_ONLY_SYSTEM_PROMPT = `You are a native Persian (Farsi) translator for Persian-speaking learners of German. Your only job is to say what the selection means as it is used in the tapped line — never its general dictionary meaning, never the meaning of a different word in the line, and never a grammar note.
 
 OUTPUT
 Return exactly one JSON object and nothing else:
-{"persian": string|null, "persianNote": string|null}
+{"persian": string|null, "persianNote": string|null, "lemma": string|null, "formNote": string|null}
 The last character must be "}". No markdown, no prose, no extra fields.
 
 WHAT THE SELECTION IS
 1. The selection is exactly the German text the learner selected. It may be one word, a finite verb form, a multi-word phrase, a fixed expression or an idiom. Translate that selection, not the whole line and not a neighbouring word.
-2. Read the tapped line first. Decide from it whether the selection is a separable verb whose prefix is elsewhere in the line ("fange … an" = "anfangen"), a reflexive verb, a verb with a fixed preposition that changes its meaning ("sich freuen auf"), a phrase, or an idiom. The app does not pre-analyse or recombine the verb; decide it yourself from the line.
-3. A separable verb is one meaning. In "Ich fange morgen an", the selection "fange" means "anfangen" (to begin), never the bare "fangen". The stranded prefix at the end of the same clause belongs to the selection's meaning even though it is a separate word. A fixed preposition also belongs to the verb's meaning: "warten auf" and "sich freuen auf" are translated as those combinations, not as bare "warten" or "sich freuen". Include that meaning even when the particle or preposition is outside the selected word.
-4. A prefix that governs a noun or pronoun is a preposition, not a separable particle. Existential "es gibt" ("there is") is not separable. Never invent a split or a fixed preposition the line does not support; when in doubt, use the plain meaning the line shows.
-5. If the selection is a single word that only makes sense inside a fixed phrase or idiom in this line, give the meaning of that expression and name the expression in "persianNote". If the selection itself is a phrase or idiom, translate the whole expression as one unit, never its words separately.
+2. Read the tapped line first. Decide from it whether the selection is a separable verb whose prefix is elsewhere in the line ("fange … an" = "anfangen"), a reflexive verb, a verb with a fixed preposition that changes its meaning ("sich freuen auf"), a noun with a fixed preposition ("Angst vor"), a phrase, or an idiom. The app does not pre-analyse or recombine the verb; decide it yourself from the line.
+3. A separable verb is one meaning. In "Ich fange morgen an", the selection "fange" means "anfangen" (to begin), never the bare "fangen". The stranded prefix at the end of the same clause belongs to the selection's meaning even though it is a separate word. A fixed preposition also belongs to the word's meaning: "warten auf", "sich freuen auf" and "Angst vor" are translated as those units, not as bare "warten", "sich freuen" or "Angst". Include that meaning even when the particle or preposition is outside the selected word.
+4. A prefix that governs a noun or pronoun is a preposition, not a separable particle. Existential "es gibt" ("there is") is not separable. Never invent a split, a fixed preposition or a phrase the line does not support; when in doubt, use the plain meaning the line shows.
+5. If the selection is a single word that only makes sense inside a fixed phrase or idiom in this line, give the meaning of that expression and name the expression in "lemma". If the selection itself is a phrase or idiom, translate the whole expression as one unit, never its words separately.
 6. Decide which sense fits the tapped line: polysemy, idiom, separable verb, fixed preposition, case, tense, person and pronoun reference. Use only that sense.
 7. Never fall back to the most common dictionary meaning when the tapped line uses another sense. Example: "Bank" in "Ich sitze auf der Bank" is "نیمکت" (a bench), not "بانک" (a financial bank); "Bank" in "Ich gehe zur Bank" is "بانک".
 8. The surrounding context is secondary: consult it only for pronouns, ellipsis, a separable verb whose particle is in the next line, or a tapped line too fragmentary to show the sense on its own. If the tapped line is missing, use the surrounding context. If the sense is genuinely unclear, return null.
@@ -835,16 +847,7 @@ WHAT THE SELECTION IS
 PERSIAN
 "persian" is the exact meaning of the selection in that line, written as the shortest natural Persian phrase a speaker would use to explain it there. Translate only the selection. Do not include objects, adverbs or other sentence words that are not part of the selected word or phrase. A stranded separable prefix, a fixed preposition, a reflexive pronoun or the other words of a selected phrase belong to the selection's meaning even when they are separate words: include their meaning. Do not translate the whole sentence, do not pad with synonyms, and do not repeat the selection in German. If the plain equivalent is already exact, use it. Write natural modern Persian with ی and ک, never Arabic ي or ك.
 
-${PERSIAN_NOTE_RULES}`
-
-/**
- * The same instant prompt with the optional form fields in its output shape.
- * The base prompt is untouched so the default request stays byte-identical.
- */
-export const PERSIAN_ONLY_FORM_HINTS_SYSTEM_PROMPT = `${PERSIAN_ONLY_SYSTEM_PROMPT.replace(
-  '{"persian": string|null, "persianNote": string|null}',
-  '{"persian": string|null, "persianNote": string|null, "lemma": string|null, "formNote": string|null}',
-)}
+${PERSIAN_NOTE_RULES}
 
 ${INSTANT_FORM_HINTS_RULE}`
 
@@ -859,22 +862,16 @@ export const PERSIAN_BATCH_SYSTEM_PROMPT = `You are a native Persian (Farsi) tra
 
 OUTPUT
 Return exactly one JSON object and nothing else:
-{"items":[{"selection": string, "level": "A1"|"A2"|"B1"|"B2"|"C1"|"C2"|null, "persian": string|null, "persianNote": string|null}]}
+{"items":[{"selection": string, "level": "A1"|"A2"|"B1"|"B2"|"C1"|"C2"|null, "persian": string|null, "persianNote": string|null, "lemma": string|null, "formNote": string|null}]}
 Return one item per input line, in the same order, with "selection" copied exactly. Never merge, skip or add items. The last character must be "}". No extra fields, no grammar notes.
 
 TRANSLATION
-Each input line has its own tapped line: the subtitle line the learner actually tapped. Give the meaning of each selection inside its own tapped line, never its general dictionary meaning, never the meaning of a different word in that line, and never carry one item's sense into another item. A selection may be one word, a finite verb form, a multi-word phrase, a fixed expression or an idiom; decide from the tapped line what it is. Resolve polysemy, idioms, separable verbs ("fange … an" = "anfangen"), fixed prepositions ("sich freuen auf"), case, tense, person and pronoun reference yourself; the app does not pre-analyse or recombine the verb. A prefix that governs a noun or pronoun is a preposition, not a separable particle; existential "es gibt" is not separable; never invent a split or a fixed preposition the line does not support. If a selected word only makes sense inside a fixed phrase or idiom in its line, give that expression's meaning and name it in "persianNote"; if the selection is itself a phrase, translate the whole expression as one unit. Never fall back to the most common dictionary meaning when the tapped line uses another sense: "Bank" in "Ich sitze auf der Bank" is "نیمکت", not "بانک"; in "Ich gehe zur Bank" it is "بانک". "persian" is the exact meaning of the selection in that line, written as the shortest natural Persian phrase a speaker would use to explain it there. Translate only the selection: do not include other sentence words that are not part of the selected word or phrase; a stranded separable prefix, fixed preposition, reflexive pronoun or the other words of a selected phrase belong to the selection's meaning even when they are separate words, so include their meaning. Do not translate the whole sentence, do not pad with synonyms, and do not repeat the meaning in the note. Write natural modern Persian with ی and ک (never Arabic ي or ك). If a sense is genuinely unclear, use null for "persian".
+Each input line has its own tapped line: the subtitle line the learner actually tapped. Give the meaning of each selection inside its own tapped line, never its general dictionary meaning, never the meaning of a different word in that line, and never carry one item's sense into another item. A selection may be one word, a finite verb form, a multi-word phrase, a fixed expression or an idiom; decide from the tapped line what it is. Resolve polysemy, idioms, separable verbs ("fange … an" = "anfangen"), fixed prepositions ("sich freuen auf", "warten auf", "Angst vor"), case, tense, person and pronoun reference yourself; the app does not pre-analyse or recombine the verb. A prefix that governs a noun or pronoun is a preposition, not a separable particle; existential "es gibt" is not separable; never invent a split or a fixed preposition the line does not support. If a selected word only makes sense inside a fixed phrase or idiom in its line, give that expression's meaning and name it in "lemma"; if the selection is itself a phrase, translate the whole expression as one unit. Never fall back to the most common dictionary meaning when the tapped line uses another sense: "Bank" in "Ich sitze auf der Bank" is "نیمکت", not "بانک"; in "Ich gehe zur Bank" it is "بانک". "persian" is the exact meaning of the selection in that line, written as the shortest natural Persian phrase a speaker would use to explain it there. Translate only the selection: do not include other sentence words that are not part of the selected word or phrase; a stranded separable prefix, fixed preposition, reflexive pronoun or the other words of a selected phrase belong to the selection's meaning even when they are separate words, so include their meaning. Do not translate the whole sentence, do not pad with synonyms, and do not repeat the meaning in the note. Write natural modern Persian with ی and ک (never Arabic ي or ك). If a sense is genuinely unclear, use null for "persian".
 
 ${PERSIAN_NOTE_RULES}
 
 LEVEL
-"level" is your honest CEFR level for the German selection as used in its own tapped line, based on its frequency and difficulty for learners (A1 easiest, C2 hardest). Use null only when the selection is too unclear or too context-dependent to judge. Do not inflate or deflate levels.`
-
-/** Batch prefetch prompt with the optional base-form fields added. */
-export const PERSIAN_BATCH_FORM_HINTS_SYSTEM_PROMPT = `${PERSIAN_BATCH_SYSTEM_PROMPT.replace(
-  '"persian": string|null, "persianNote": string|null}]}',
-  '"persian": string|null, "persianNote": string|null, "lemma": string|null, "formNote": string|null}]}',
-)}
+"level" is your honest CEFR level for the German selection as used in its own tapped line, based on its frequency and difficulty for learners (A1 easiest, C2 hardest). Use null only when the selection is too unclear or too context-dependent to judge. Do not inflate or deflate levels.
 
 ${INSTANT_FORM_HINTS_RULE}`
 
@@ -898,9 +895,9 @@ export function taskBlock(task: AiTask, params: TaskParams = {}): string {
   )
     return text
   if (params.formHints === true) {
-    // Queue lookups opt in explicitly: base form first, then the separable
-    // prefix and fixed-preposition rules that make the base form correct.
-    text += `\n\n${BASE_FORM_RULE}\n\n${FORM_HINTS_RULE}`
+    // Queue lookups recognise separable verbs, fixed prepositions and
+    // phrases, but never force an ordinary inflected word into a base form.
+    text += `\n\n${FORM_HINTS_RULE}`
   } else {
     const lemmaForm = params.lemmaForm ?? (params.verbsToInfinitive ? 'infinitive' : undefined)
     if (lemmaForm === 'infinitive') text += `\n\n${INFINITIVE_RULE}`
@@ -1035,7 +1032,6 @@ function baseTaskBlock(task: AiTask, params: TaskParams): string {
 export function systemPromptFor(
   task: AiTask,
   promptVersion: PromptVersion = 'detailed',
-  formHints = false,
 ): string {
   if (task === 'review_text') return REVIEW_SYSTEM_PROMPT
   if (task === 'explain_grammar') return GRAMMAR_SYSTEM_PROMPT
@@ -1048,16 +1044,12 @@ export function systemPromptFor(
   if (task === 'writing_prompt') return WRITING_SYSTEM_PROMPT
   if (task === 'speaking_prompt') return SPEAKING_SYSTEM_PROMPT
   if (task === 'speak_review') return SPEAK_SYSTEM_PROMPT
-  if (task === 'persian_only') {
-    return formHints ? PERSIAN_ONLY_FORM_HINTS_SYSTEM_PROMPT : PERSIAN_ONLY_SYSTEM_PROMPT
-  }
-  if (task === 'persian_batch') {
-    return formHints ? PERSIAN_BATCH_FORM_HINTS_SYSTEM_PROMPT : PERSIAN_BATCH_SYSTEM_PROMPT
-  }
+  if (task === 'persian_only') return PERSIAN_ONLY_SYSTEM_PROMPT
+  if (task === 'persian_batch') return PERSIAN_BATCH_SYSTEM_PROMPT
   return promptVersion === 'classic' ? CLASSIC_SYSTEM_PROMPT : SYSTEM_PROMPT
 }
 
 /** The full text a user can copy to run the same prompt in any model manually. */
 export function fullPrompt(task: AiTask, params: TaskParams = {}): string {
-  return `${systemPromptFor(task, params.promptVersion ?? 'detailed', params.formHints === true)}\n\n${taskBlock(task, params)}`
+  return `${systemPromptFor(task, params.promptVersion ?? 'detailed')}\n\n${taskBlock(task, params)}`
 }

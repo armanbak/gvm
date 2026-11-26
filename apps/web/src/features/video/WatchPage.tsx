@@ -274,7 +274,6 @@ export default function WatchPage() {
   const subtitleTap = useAppSelector((state) => state.settings.subtitleTap)
   const queueLimit = useAppSelector((state) => state.settings.queueLimit)
   const bubbleModel = useAppSelector((state) => state.settings.bubbleModel)
-  const formHints = useAppSelector((state) => state.settings.formHints)
   const playerSpeed = useAppSelector((state) => state.settings.playerSpeed)
   const playerSeekSeconds = useAppSelector((state) => state.settings.playerSeekSeconds)
   const playerQuality = useAppSelector((state) => state.settings.playerQuality)
@@ -970,22 +969,19 @@ export default function WatchPage() {
     ): Promise<PersianResult> => {
       // The bubble checks this too, but a retry or a meanwhile-opened bubble
       // still gets the same sentence-bound answer without another request.
-      const cached = readPersianCache(videoKey, selection, sentence, bubbleModel, formHints)
+      const cached = readPersianCache(videoKey, selection, sentence, bubbleModel)
       if (cached) return cached
 
       // Queue cache is keyed by the tapped surface form. The AI request sends
       // that surface unchanged and lets the model decide separable verbs,
       // fixed prepositions and phrases from the tapped line.
-      dispatch(
-        persianLoading({ surface: word, sentence, videoKey, model: bubbleModel, formHints }),
-      )
+      dispatch(persianLoading({ surface: word, sentence, videoKey, model: bubbleModel }))
       try {
         const answer = await generatePersianOnly({
           selection,
           context: sentence,
           cue,
           model: bubbleModel,
-          formHints,
         }).unwrap()
         if (!answer.persian) {
           dispatch(persianFailed({ surface: word, sentence, videoKey }))
@@ -1002,7 +998,7 @@ export default function WatchPage() {
           error: null,
           source: 'ai',
         }
-        writePersianCache(videoKey, selection, sentence, result, bubbleModel, formHints)
+        writePersianCache(videoKey, selection, sentence, result, bubbleModel)
         dispatch(
           persianReady({
             surface: word,
@@ -1013,7 +1009,6 @@ export default function WatchPage() {
             sentence,
             videoKey,
             model: bubbleModel,
-            formHints,
           }),
         )
         return result
@@ -1022,7 +1017,7 @@ export default function WatchPage() {
         return { persian: null, persianNote: null, error: persianErrorMessage(error) }
       }
     },
-    [dispatch, generatePersianOnly, bubbleModel, formHints, videoKey],
+    [dispatch, generatePersianOnly, bubbleModel, videoKey],
   )
 
   // Tell background prefetch to stand down while the reader waits for a tap.
@@ -1078,6 +1073,15 @@ export default function WatchPage() {
         setQueueFull(true)
         return
       }
+      // In instant modes the bubble may already have recognised the full unit
+      // (separable infinitive, fixed preposition or phrase). Store it so the
+      // queue looks up that unit instead of the clicked surface. Queue-only
+      // mode has no instant answer and keeps the clicked word, and a failed or
+      // unavailable model simply leaves the field empty too.
+      const cached =
+        subtitleTap === 'queue'
+          ? null
+          : readPersianCache(videoKey, surface, sentence, bubbleModel)
       setQueueFull(false)
       dispatch(
         enqueue({
@@ -1092,10 +1096,32 @@ export default function WatchPage() {
           time: atTime ?? time,
           groupId: playing?.groupId ?? null,
           categoryId: playing?.categoryId ?? null,
+          ...(cached?.persian
+            ? {
+                persian: cached.persian,
+                persianNote: cached.persianNote ?? null,
+                persianLemma: cached.lemma ?? null,
+                persianFormNote: cached.formNote ?? null,
+                persianStatus: 'ready' as const,
+                persianSentence: sentence,
+                persianModel: bubbleModel,
+              }
+            : {}),
         }),
       )
     },
-    [dispatch, studyTitle, youtubeId, videoKey, time, playing, currentQueue, queueLimit],
+    [
+      dispatch,
+      studyTitle,
+      youtubeId,
+      videoKey,
+      time,
+      playing,
+      currentQueue,
+      queueLimit,
+      subtitleTap,
+      bubbleModel,
+    ],
   )
 
   /* ---------------------------------------------------------------- actions */

@@ -158,25 +158,44 @@ describe('QueuePanel auto-fetch', () => {
       contexts: ['Ein Satz.', 'Ein Satz.', 'Ein Satz.'],
       cues: ['Ein Satz.', 'Ein Satz.', 'Ein Satz.'],
       model: 'gemini-3.5-flash-lite',
-      formHints: false,
+      formHints: true,
       batchIndex: 0,
       batchCount: 1,
     })
     expect(typeof aiBodies[0]?.keyOffset).toBe('number')
   })
 
-  it('sends the form-hints choice with queue lookups', async () => {
-    renderPanel([item('Haus', 1), item('Baum', 2), item('Wasser', 3)], {
-      autoFetchBatchSize: 3,
-      formHints: true,
-    })
+  it('looks up the form the instant answer recognised', async () => {
+    renderPanel(
+      [
+        item('fange', 1, { persianLemma: 'anfangen' }),
+        item('warte', 2, { persianLemma: 'warten auf' }),
+        item('Angst', 3, { persianLemma: 'Angst vor' }),
+      ],
+      { autoFetchBatchSize: 3 },
+    )
 
     expect(await screen.findByRole('button', { name: 'Save 3 words' })).toBeInTheDocument()
     expect(aiBodies[0]).toMatchObject({
       task: 'generate',
-      words: ['Haus', 'Baum', 'Wasser'],
+      words: ['anfangen', 'warten auf', 'Angst vor'],
+      // Recognition is always on for queue entries, without the old setting.
       formHints: true,
     })
+  })
+
+  it('falls back to the clicked word when no form was recognised', async () => {
+    renderPanel(
+      [
+        item('fange', 1),
+        item('fange', 2, { infinitive: 'anfangen' }),
+        item('Haus', 3),
+      ],
+      { autoFetchBatchSize: 3 },
+    )
+
+    expect(await screen.findByRole('button', { name: 'Save 3 words' })).toBeInTheDocument()
+    expect(aiBodies[0]?.words).toEqual(['fange', 'anfangen', 'Haus'])
   })
 
   it('sends each word its exact tapped line next to the wider context', async () => {
@@ -291,7 +310,7 @@ describe('QueuePanel auto-fetch', () => {
     expect(aiBodies[0]?.keyOffset).toBe(aiBodies[1]?.keyOffset)
   })
 
-  it('sends the tapped surface form instead of a stored separable infinitive', async () => {
+  it('sends the stored separable infinitive instead of the tapped surface', async () => {
     renderPanel(
       [
         item('fange', 1, {
@@ -306,7 +325,7 @@ describe('QueuePanel auto-fetch', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Look up all 1' }))
     expect(await screen.findByRole('button', { name: 'Save 1 word' })).toBeInTheDocument()
-    expect(aiBodies[0]?.words).toEqual(['fange'])
+    expect(aiBodies[0]?.words).toEqual(['anfangen'])
     expect(aiBodies[0]?.contexts).toEqual(['Ich fange morgen an'])
   })
 

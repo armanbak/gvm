@@ -66,12 +66,23 @@ function matchLookup(
 ): { looked: LookedUp[]; missed: LookupFailure[]; invalidItems: QueueItem[] } {
   const buckets = new Map<string, QueueItem[]>()
   for (const item of target) {
-    // Older rows may still carry a tap-time infinitive; new rows rely on the
-    // model's own lemma and pair by queue order when it renames the surface.
-    const key = normalizeGermanLemma(item.infinitive ?? item.surface)
-    const bucket = buckets.get(key) ?? []
-    bucket.push(item)
-    buckets.set(key, bucket)
+    // New rows store the instant answer's recognised form; older rows may
+    // carry a tap-time infinitive. Index every spelling we know so a model
+    // that returns the bare noun/verb still pairs with its queue item.
+    const recognized = item.persianLemma ?? item.infinitive ?? null
+    const keys = new Set<string>()
+    for (const value of [item.surface, item.infinitive, item.persianLemma]) {
+      if (value?.trim()) keys.add(normalizeGermanLemma(value))
+    }
+    if (recognized?.trim()) {
+      const first = recognized.trim().split(/\s+/)[0]
+      if (first) keys.add(normalizeGermanLemma(first))
+    }
+    for (const key of keys) {
+      const bucket = buckets.get(key) ?? []
+      bucket.push(item)
+      buckets.set(key, bucket)
+    }
   }
   const consumed = new Set<string>()
   const takeFrom = (bucket: QueueItem[] | undefined): QueueItem | null => {
@@ -157,7 +168,6 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
   const queueLimit = useAppSelector((state) => state.settings.queueLimit)
   const autoFetchMeanings = useAppSelector((state) => state.settings.autoFetchMeanings)
   const autoFetchBatchSize = useAppSelector((state) => state.settings.autoFetchBatchSize)
-  const formHints = useAppSelector((state) => state.settings.formHints)
   const defaultModel = useAppSelector((state) => state.settings.defaultModel)
   const batchSizeSetting = clampBatchSize(useAppSelector((state) => state.settings.aiBatchSize))
   const [generate] = useGenerateWordsMutation()
@@ -237,21 +247,24 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
   }, [queue, invalidItems, videoKey])
 
   function selectionFor(item: QueueItem): string {
-    // Send the surface form and let the model decide separable verbs, fixed
-    // prepositions and phrases from the sentence. Stored infinitive hints are
-    // only used for matching and display, never to rewrite the request.
-    return item.surface
+    // Look up the unit the instant answer recognised. Queue-only mode and a
+    // failed/unavailable model leave this empty, so the clicked surface wins.
+    return item.persianLemma?.trim() || item.infinitive?.trim() || item.surface
   }
 
-  /** Tap-time hint from an older queue row; new rows rely on the model. */
-  function infinitiveFor(item: QueueItem): string | null {
-    return item.infinitive ?? null
+  /** Human label for the recognised unit, or null when it is the same word. */
+  function recognizedFor(item: QueueItem): string | null {
+    const recognized = item.persianLemma?.trim() || item.infinitive?.trim() || null
+    if (!recognized) return null
+    if (recognized.toLocaleLowerCase('de') === item.surface.trim().toLocaleLowerCase('de'))
+      return null
+    return recognized
   }
 
   function splitLabelForQueue(item: QueueItem): string | null {
     if (item.infinitive && item.particle)
       return `${item.surface} … ${item.particle} → ${item.infinitive}`
-    return null
+    return recognizedFor(item)
   }
 
   /** Remember cleared ids so the auto-fetch does not immediately re-add them. */
@@ -355,7 +368,10 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
             batchIndex: index,
             batchCount,
             keyOffset,
-            formHints,
+            // Always recognise separable verbs, fixed prepositions and
+            // phrases for the full entry; the instant answer supplied the
+            // recognised unit when one exists.
+            formHints: true,
           }),
           onProgress: (done, total, waitSeconds) => {
             if (controller.signal.aborted) return
@@ -407,7 +423,7 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
         setProgress(null)
       }
     },
-    [busy, generate, batchSizeSetting, defaultModel, formHints, videoKey],
+    [busy, generate, batchSizeSetting, defaultModel, videoKey],
   )
 
   /**
@@ -426,7 +442,12 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
       // Manually cleared meanings stay cleared until an explicit retry.
       ...dismissed,
     ])
-    const pending = queue.filter((item) => !seen.has(item.id))
+    // Wait for an in-flight instant answer: its recognised form decides
+    // whether this lookup uses "anfangen" or the clicked "fange". Failed
+    // answers fall through with the clicked word.
+    const pending = queue.filter(
+      (item) => !seen.has(item.id) && item.persianStatus !== 'loading',
+    )
     if (pending.length < autoFetchBatchSize) return
     autoFetchingRef.current = true
     void lookUpItems(pending.slice(0, autoFetchBatchSize), true).finally(() => {
@@ -593,14 +614,11 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-semibold">{item.surface}</span>
                       {(() => {
-                        const infinitive = infinitiveFor(item)
-                        if (!infinitive) return null
+                        const label = splitLabelForQueue(item)
+                        if (!label) return null
                         return (
-                          <span
-                            className="block truncate text-sm text-muted"
-                            title={splitLabelForQueue(item) ?? infinitive}
-                          >
-                            {splitLabelForQueue(item) ?? infinitive}
+                          <span className="block truncate text-sm text-muted" title={label}>
+                            {label}
                           </span>
                         )
                       })()}

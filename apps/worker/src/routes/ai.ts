@@ -110,9 +110,8 @@ aiRoutes.post('/', requireUser, async (c) => {
         markingColor: input.markingColor,
         hasImage: input.image !== undefined,
         lemmaForm: userSettings?.lemmaForm ?? 'input',
-        // Word-form hints are opt-in per request: the queue and instant paths
-        // send them from the player setting, while Add with AI keeps its own
-        // long-standing lemma-form behaviour.
+        // Queue full entries recognise separable verbs, fixed prepositions and
+        // phrases. Instant Persian answers always do that and ignore the flag.
         formHints: input.formHints === true,
         flexibleFields: userSettings?.flexibleFields !== false,
         temperature: userSettings?.temperature ?? 0.2,
@@ -273,17 +272,14 @@ function instantPersianCacheKey(input: AiRequest): string | null {
   // Two models can answer the same line differently, so the choice is cached
   // separately instead of serving a lite answer under a stronger model.
   const model = input.model ?? PERSIAN_ONLY_MODEL
-  // Form hints change the answer shape (base form and form note), so they are
-  // part of the cache identity just like the model.
-  const hints = input.formHints === true ? '|hints' : ''
   if (input.task === 'persian_only') {
-    return `persian|${model}${hints}|${normalize(input.selection ?? '')}|${normalize(input.context ?? '')}|${normalize(input.cue ?? '')}`
+    return `persian|${model}|${normalize(input.selection ?? '')}|${normalize(input.context ?? '')}|${normalize(input.cue ?? '')}`
   }
   if (input.task === 'persian_batch') {
     const words = (input.words ?? []).map(normalize)
     const contexts = (input.contexts ?? []).map(normalize)
     const cues = (input.cues ?? []).map(normalize)
-    return `batch|${model}${hints}|${JSON.stringify({ words, contexts, cues })}`
+    return `batch|${model}|${JSON.stringify({ words, contexts, cues })}`
   }
   return null
 }

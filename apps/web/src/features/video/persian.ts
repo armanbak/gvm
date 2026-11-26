@@ -2,15 +2,16 @@ import { detailsFor, slotText, statusOf } from '../account/apiError'
 
 /**
  * One instant-Persian answer: the contextual meaning plus a short Persian
- * explanation of that meaning in the sentence, or why it missed. The optional
- * lemma/formNote fields appear only when the form-hints setting asked for them.
+ * explanation of that meaning in the sentence, or why it missed. Every answer
+ * also names the recognised unit (separable infinitive, fixed-preposition
+ * phrase or idiom) when it differs from the tapped selection.
  */
 export interface PersianResult {
   persian: string | null
   persianNote: string | null
-  /** Base form/lemma returned by the AI when form hints are on. */
+  /** Recognised unit: separable infinitive, preposition phrase or idiom. */
   lemma?: string | null
-  /** Short Persian note about a split verb or fixed preposition. */
+  /** Short Persian note about a split verb, fixed preposition or phrase. */
   formNote?: string | null
   error: string | null
   /** Where an instant answer came from; absent for errors/empty answers. */

@@ -350,23 +350,6 @@ describe('SettingsPage', () => {
     expect((saves[0]?.body as Settings).autoFetchMeanings).toBe(false)
   })
 
-  it('saves the base-form and particle recognition choice', async () => {
-    renderPage()
-    await screen.findByRole('heading', { name: 'Settings' })
-    openTab('Player')
-
-    fireEvent.click(
-      screen.getByRole('switch', { name: 'Recognize base forms, phrases and verb particles' }),
-    )
-
-    await waitFor(async () => {
-      const saves = (await mutations()).filter((call) => call.method === 'PUT')
-      expect(saves).toHaveLength(1)
-    })
-    const saves = (await mutations()).filter((call) => call.method === 'PUT')
-    expect((saves[0]?.body as Settings).formHints).toBe(true)
-  })
-
   it('pushes the reading prefetch choices to the account', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Settings' })

@@ -258,12 +258,6 @@ export interface Settings {
   askForProofread: boolean
   /** How the AI should shape the lemmas it returns: as typed, verbs as infinitive, or everything as base form. */
   lemmaForm: LemmaForm
-  /**
-   * Optional word-form hints for instant Persian meanings and queue lookups:
-   * return the base form/lemma and let the model recognise separable verbs,
-   * fixed prepositions and phrases. Off keeps the plain contextual meaning.
-   */
-  formHints: boolean
   /** Accept entries with empty optional fields (e.g. adjectives without a superlative) instead of rejecting them. */
   flexibleFields: boolean
   /**
@@ -399,7 +393,6 @@ export const DEFAULT_SETTINGS: Settings = {
   bubbleModel: DEFAULT_MODEL_ID,
   askForProofread: false,
   lemmaForm: 'input',
-  formHints: false,
   flexibleFields: true,
   fabLocked: true,
   showDuplicates: true,
@@ -468,8 +461,10 @@ function clamp(value: unknown, min: number, max: number, fallback: number): numb
  */
 export function normalizeSettings(raw: Partial<Settings>): Settings {
   const merged = { ...DEFAULT_SETTINGS, ...raw }
-  // Drop the short-lived audio-only playback flag from old browsers/DB rows.
+  // Drop short-lived flags from old browsers/DB rows: audio-only playback, and
+  // the old form-hints toggle (instant lookups now always recognise forms).
   delete (merged as unknown as Record<string, unknown>)['playbackMode']
+  delete (merged as unknown as Record<string, unknown>)['formHints']
   merged.theme = pick(['light', 'dark', 'system'] as const, raw.theme, DEFAULT_SETTINGS.theme)
   if (typeof raw.classicDesign !== 'boolean') {
     merged.classicDesign = DEFAULT_SETTINGS.classicDesign
@@ -541,9 +536,6 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
     raw.verbsToInfinitive === true
   ) {
     merged.lemmaForm = 'infinitive'
-  }
-  if (typeof raw.formHints !== 'boolean') {
-    merged.formHints = DEFAULT_SETTINGS.formHints
   }
   if (!HIGHLIGHT_COLORS.includes(raw.highlightColor as HighlightColor)) {
     merged.highlightColor = DEFAULT_SETTINGS.highlightColor

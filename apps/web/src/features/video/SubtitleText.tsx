@@ -69,7 +69,7 @@ interface Bubble {
   persian: string | null
   /** Short Persian explanation of the meaning in this sentence. */
   note: string | null
-  /** Base form/lemma when form hints are on. */
+  /** Recognised full form (separable infinitive, preposition unit or phrase). */
   lemma: string | null
   /** Short Persian note about a split verb or fixed preposition. */
   formNote: string | null
@@ -115,7 +115,6 @@ export function SubtitleText({
   // The selected bubble model scopes local answers: switching models must ask
   // the new one instead of replaying a cached answer from the old one.
   const bubbleModel = useAppSelector((state) => state.settings.bubbleModel)
-  const formHints = useAppSelector((state) => state.settings.formHints)
   // Looked-up meanings land here; the bubble reads them first so
   // repeat taps open instantly without another network round-trip.
   const allQueue = useAppSelector((state) => state.videoQueue)
@@ -200,9 +199,9 @@ export function SubtitleText({
   }, [bubbleModel])
 
   function requestKey(selection: string): string {
-    // Model- and form-hint-scoped: an in-flight plain answer must not answer a
-    // tap made after the reader switched models or turned form hints on.
-    return `${bubbleModel}|||${formHints ? 'hints' : 'plain'}|||${persianCacheKey(selection, sentence)}`
+    // Model-scoped: an in-flight answer from the previous model must not
+    // answer a tap made after the reader switched models.
+    return `${bubbleModel}|||${persianCacheKey(selection, sentence)}`
   }
 
   /**
@@ -236,7 +235,7 @@ export function SubtitleText({
     return {
       persian: meaning,
       persianNote: hit.word.contextNote ?? mainMeaning?.persianNote ?? null,
-      ...(formHints && hit.word.lemma ? { lemma: hit.word.lemma } : {}),
+      ...(hit.word.lemma ? { lemma: hit.word.lemma } : {}),
       error: null,
       source: 'ai',
     }
@@ -245,7 +244,7 @@ export function SubtitleText({
   /** Every local source for this exact word + sentence, before asking Gemini. */
   function localPersian(word: string, selection: string): PersianResult | null {
     return (
-      readPersianCache(videoKey, selection, sentence, bubbleModel, formHints) ??
+      readPersianCache(videoKey, selection, sentence, bubbleModel) ??
       cachedFullEntry(word, selection)
     )
   }
@@ -354,7 +353,6 @@ export function SubtitleText({
     if (
       fresh &&
       fresh.persianModel === bubbleModel &&
-      (fresh.persianFormHints === true) === formHints &&
       (fresh.persianStatus === 'ready' || fresh.persianStatus === 'loading')
     )
       return
@@ -426,8 +424,7 @@ export function SubtitleText({
       if (
         fresh?.persianStatus === 'ready' &&
         fresh.persian &&
-        fresh.persianModel === bubbleModel &&
-        (fresh.persianFormHints === true) === formHints
+        fresh.persianModel === bubbleModel
       ) {
         const result: PersianResult = {
           persian: fresh.persian,
@@ -514,7 +511,10 @@ export function SubtitleText({
           onClose={closeBubble}
           onRetry={() => explainWord(bubble.word, bubble.selection, bubble.anchor)}
           onLookup={() => {
-            onLookup(bubble.selection, sentence, text)
+            // The full entry follows the recognised unit ("anfangen",
+            // "warten auf") when the instant answer found one; an ordinary
+            // word keeps the tapped selection.
+            onLookup(bubble.lemma?.trim() || bubble.selection, sentence, text)
             closeBubble()
           }}
         />
@@ -640,7 +640,7 @@ function PersianBubble({ bubble, tap, queued, onClose, onRetry, onLookup }: Pers
           {bubble.lemma &&
             bubble.lemma.toLocaleLowerCase('de') !== bubble.selection.toLocaleLowerCase('de') && (
               <span className="mt-1 block text-xs text-muted">
-                Base form: <span className="font-semibold text-text">{bubble.lemma}</span>
+                Full form: <span className="font-semibold text-text">{bubble.lemma}</span>
               </span>
             )}
           {bubble.formNote && (

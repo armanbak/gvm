@@ -10,9 +10,7 @@ import {
   geminiResponseSchema,
   geminiSchemaFrom,
   normalizeGermanLemma,
-  persianBatchFormHintsResponseSchema,
   persianBatchResponseSchema,
-  persianOnlyFormHintsResponseSchema,
   persianOnlyResponseSchema,
   type AiWord,
 } from './ai'
@@ -72,21 +70,23 @@ describe('geminiResponseSchema', () => {
 })
 
 describe('instant Persian form fields', () => {
-  it('defaults lemma and formNote to null when the model omits them', () => {
-    expect(persianOnlyResponseSchema.parse({ persian: 'شروع کردن', persianNote: null })).toEqual({
-      persian: 'شروع کردن',
-      persianNote: null,
-      lemma: null,
-      formNote: null,
-    })
+  it('requires lemma and formNote so Gemini writes them', () => {
+    // Gemini only enforces `required`; optional fields were silently dropped.
+    const single = geminiSchemaFrom(persianOnlyResponseSchema) as { required?: string[] }
+    expect(single.required).toEqual(expect.arrayContaining(['lemma', 'formNote']))
+    const batch = geminiSchemaFrom(persianBatchResponseSchema) as {
+      properties?: { items?: { items?: { required?: string[] } } }
+    }
+    expect(batch.properties?.items?.items?.required).toEqual(
+      expect.arrayContaining(['lemma', 'formNote']),
+    )
+    // A missing field is not silently defaulted, so the answer shape is honest.
     expect(
-      persianBatchResponseSchema.parse({
-        items: [{ selection: 'anfangen', level: 'A2', persian: 'شروع کردن', persianNote: null }],
-      }).items[0],
-    ).toMatchObject({ lemma: null, formNote: null })
+      persianOnlyResponseSchema.safeParse({ persian: 'شروع کردن', persianNote: null }).success,
+    ).toBe(false)
   })
 
-  it('keeps the optional base form and particle note when present', () => {
+  it('keeps the recognised form and particle note', () => {
     const item = {
       selection: 'anfangen',
       level: 'A2',
@@ -103,27 +103,10 @@ describe('instant Persian form fields', () => {
       persianOnlyResponseSchema.parse({
         persian: 'شروع کردن',
         persianNote: null,
-        lemma: 'anfangen',
-        formNote: 'فعل جداشدنی',
+        lemma: 'warten auf',
+        formNote: 'با حرف اضافهٔ auf',
       }),
-    ).toMatchObject({ lemma: 'anfangen', formNote: 'فعل جداشدنی' })
-  })
-
-  it('forces the hinted Gemini schema to require lemma and formNote', () => {
-    // Gemini only enforces `required`; optional fields were silently dropped.
-    expect(geminiSchemaFrom(persianOnlyFormHintsResponseSchema)).toMatchObject({
-      required: expect.arrayContaining(['lemma', 'formNote']),
-    })
-    const batch = geminiSchemaFrom(persianBatchFormHintsResponseSchema) as {
-      properties?: { items?: { items?: { required?: string[] } } }
-    }
-    expect(batch.properties?.items?.items?.required).toEqual(
-      expect.arrayContaining(['lemma', 'formNote']),
-    )
-    // The plain schema keeps the old answer shape.
-    expect(geminiSchemaFrom(persianOnlyResponseSchema)).toMatchObject({
-      required: ['persian'],
-    })
+    ).toMatchObject({ lemma: 'warten auf', formNote: 'با حرف اضافهٔ auf' })
   })
 })
 

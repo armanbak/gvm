@@ -194,25 +194,17 @@ export type AiWord = z.infer<typeof aiWordSchema>
  */
 export const persianOnlyResponseSchema = z.object({
   persian: z.string().trim().min(1).max(300).nullable(),
-  persianNote: z.string().trim().max(600).nullable().default(null),
-  /** Optional base form/lemma when the form-hints setting is on. */
-  lemma: z.string().trim().max(120).nullable().default(null),
-  /** Optional short Persian note about a split verb or fixed preposition. */
-  formNote: z.string().trim().max(300).nullable().default(null),
+  persianNote: z.string().trim().max(600).nullable(),
+  /**
+   * The recognised full form the selection belongs to: a separable infinitive
+   * ("anfangen"), a fixed-preposition verb or noun ("warten auf", "Angst vor"),
+   * a phrase, or the selection itself when no larger unit applies.
+   */
+  lemma: z.string().trim().max(120).nullable(),
+  /** Short Persian note about a split verb, fixed preposition or phrase. */
+  formNote: z.string().trim().max(300).nullable(),
 })
 export type PersianOnlyResponse = z.infer<typeof persianOnlyResponseSchema>
-
-/**
- * Form-hint variant for the Gemini response schema. The fields are already
- * nullable, but Gemini only forces the ones listed in `required`; optional
- * keys can be omitted entirely, which made the model drop `lemma`/`formNote`
- * and left the bubble looking as if separable verbs were not recognised.
- * Required + nullable keeps the keys present and still allows null.
- */
-export const persianOnlyFormHintsResponseSchema = persianOnlyResponseSchema.required({
-  lemma: true,
-  formNote: true,
-})
 
 /**
  * One paragraph of the instant prefetch answer: the selection as sent, the
@@ -225,11 +217,11 @@ export const persianBatchItemSchema = z.object({
   selection: z.string().trim().min(1).max(120),
   level: z.enum(CEFR_LEVELS).nullable().default(null),
   persian: z.string().trim().min(1).max(300).nullable(),
-  persianNote: z.string().trim().max(600).nullable().default(null),
-  /** Optional base form/lemma when the form-hints setting is on. */
-  lemma: z.string().trim().max(120).nullable().default(null),
-  /** Optional short Persian note about a split verb or fixed preposition. */
-  formNote: z.string().trim().max(300).nullable().default(null),
+  persianNote: z.string().trim().max(600).nullable(),
+  /** Recognised full form; see `persianOnlyResponseSchema`. */
+  lemma: z.string().trim().max(120).nullable(),
+  /** Short Persian note about a split verb, fixed preposition or phrase. */
+  formNote: z.string().trim().max(300).nullable(),
 })
 export type PersianBatchItem = z.infer<typeof persianBatchItemSchema>
 
@@ -241,15 +233,6 @@ export const persianBatchResponseSchema = z.object({
   items: z.array(persianBatchItemSchema).max(20),
 })
 export type PersianBatchResponse = z.infer<typeof persianBatchResponseSchema>
-
-/** Form-hint batch variant; see `persianOnlyFormHintsResponseSchema`. */
-export const persianBatchItemFormHintsSchema = persianBatchItemSchema.required({
-  lemma: true,
-  formNote: true,
-})
-export const persianBatchFormHintsResponseSchema = z.object({
-  items: z.array(persianBatchItemFormHintsSchema).max(20),
-})
 
 /**
  * One model entry that failed validation while its batch siblings passed.
@@ -518,9 +501,9 @@ export const aiRequestSchema = z
      */
     keyOffset: z.number().int().min(0).max(1000000).optional(),
     /**
-     * Optional word-form hints for instant Persian and queue lookups: return
-     * the base form/lemma and recognise separable verbs and fixed prepositions.
-     * Off by default so existing requests keep the plain contextual meaning.
+     * Queue full-entry lookups ask the model to recognise separable verbs,
+     * fixed prepositions and phrases. Instant Persian requests always do that
+     * and ignore this flag.
      */
     formHints: z.boolean().optional(),
     words: z.array(z.string().min(1).max(120)).max(20).optional(),

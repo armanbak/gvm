@@ -26,7 +26,6 @@ import {
   setAutoFetchBatchSize,
   setAutoFetchMeanings,
   setBubbleModel,
-  setFormHints,
   setPlayerAutoplayNext,
   setPlayerQuality,
   setPlayerSeekSeconds,
@@ -319,17 +318,10 @@ export function PlayerSection() {
           The instant Persian word bubble and its background prefetch use this model. Lite keeps
           taps fast; a larger model can give more careful meanings.
         </p>
-        <div className="mt-3">
-          <Toggle
-            label="Recognize base forms, phrases and verb particles"
-            checked={settings.formHints}
-            onChange={(checked) => dispatch(setFormHints(checked))}
-          />
-        </div>
-        <p className="mt-1 text-xs text-muted">
-          Adds the base form/lemma to instant meanings and queue entries. The model decides whether
-          a verb is separable, takes a fixed preposition or belongs to a phrase (“fange … an” →
-          “anfangen”). Off keeps the contextual meaning only.
+        <p className="mt-2 text-xs text-muted">
+          Instant meanings always recognise separable verbs, fixed prepositions and phrases
+          (“fange … an” → “anfangen”, “warten auf”, “Angst vor”). Ordinary conjugated or plural words
+          keep the form you tapped.
         </p>
         <div className="mt-3">
           <Toggle

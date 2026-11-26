@@ -315,25 +315,42 @@ INVALID_ARGUMENT` once arrays nest three deep (words → meanings →
   belongs to the selection's meaning even when it is a separate word, so the
   model translates "anfangen", not bare "fangen", and "sich freuen auf", not
   bare "sich freuen".
-  Background prefetch plans the same surface forms and caches a renamed answer
-  (for example the model returns the infinitive) under the tapped surface, so
-  the warmed answer is the one the tap requests. Queue rows keep the raw
-  surface; the old tap-time `infinitive`/`particle` hints are display-only for
-  rows saved by older builds.
-- **Form hints are opt-in per request.** The `formHints` player setting defaults
-  to off. Instant and queue requests send it explicitly, so the worker never
-  needs a settings D1 round-trip on the tap path and Add with AI keeps its
-  existing lemma-form behaviour. When it is on, the instant prompts add the
-  base-form, phrase and separable-verb/fixed-preposition rules and the answer
-  carries `lemma` and `formNote`. The Gemini response schema marks both fields
-  required (but nullable) for hinted requests: Gemini only enforces required
-  keys, and with them optional the model silently omitted the base form even
-  though it had resolved the verb. The prompt also gives one worked separable
-  example and one fixed-preposition example, and requires `formNote` whenever
-  `lemma` differs from the selection. When hints are off the prompts stay
-  byte-identical and the response keeps its old shape. The worker cache key and
-  the browser cache both include the flag, so toggling it never replays a plain
-  answer as a hinted one.
+  Background prefetch plans the same surface forms and caches each answer under
+  the tapped surface, carrying the recognised unit alongside it, so the warmed
+  answer is the one the tap requests. Queue rows store the recognised unit from
+  the instant answer (`persianLemma`); older rows keep the tap-time
+  `infinitive`/`particle` hints for display and fallback. The bubble's "Full
+  meaning" button opens the full entry for that same recognised unit, so
+  "fange" in "Ich fange morgen an" opens "anfangen" rather than the surface
+  form; without a recognised unit it opens the tapped selection.
+- **Form recognition is always on, and it is not a base-form converter.** There
+  is no player setting: instant prompts always include the recognition rules and
+  every instant answer carries `lemma` and `formNote`. For a separable verb the
+  unit is the full infinitive (`fange … an` → `anfangen`); for a verb with a
+  fixed preposition it is the infinitive plus that preposition (`warte` →
+  `warten auf`); for a noun it is the noun plus its fixed preposition (`Angst
+  vor`); for a fixed expression it is the expression itself. Otherwise the model
+  copies the selection exactly: it must not turn `ging` into `gehen`, a plural
+  into a singular, or an inflected adjective into its positive, because that
+  would erase the meaning the tapped line actually uses. `formNote` explains the
+  split, preposition or phrase in Persian and is null only when `lemma` equals
+  the selection and no extra form belongs to the meaning. The Gemini response
+  schema marks both fields required (but nullable): Gemini only enforces
+  required keys, and with them optional the model silently omitted the
+  recognised form even though it had resolved it. The prompt gives worked
+  separable, fixed-preposition and noun examples plus a deliberate non-example
+  (`ging` stays `ging`). Queue lookups request the same recognition through the
+  internal `formHints` request flag but use the already recognised
+  `persianLemma`/`infinitive` as the lookup word, falling back to the clicked
+  surface when queue-only mode skipped the instant answer or the model was
+  unavailable.
+- **Instant and queue prompts differ in scope, not in recognition.** The
+  instant bubble explains one tapped unit in its line; a queue `generate`
+  request builds a full dictionary entry for that unit. Both must recognise
+  separable verbs, fixed prepositions and phrases, but only the queue entry
+  asks for the full lemma/grammar shape. The request-level `formHints` flag is
+  internal to queue lookups now; it selects the queue recognition rule and does
+  not exist in `Settings` or the UI.
 - **Instant answers get room for thinking and a truthful truncation error.**
   The instant bubble's output budget is 1,024 tokens because thinking tokens
   share the same cap; 400 could cut the JSON off mid-answer. A `MAX_TOKENS`
@@ -347,15 +364,16 @@ INVALID_ARGUMENT` once arrays nest three deep (words → meanings →
   and keeps the answer cache keyed by model so a lite answer is never served
   under a stronger choice. A failed bubble reports the chosen model's error; it
   never switches models behind the reader's back.
-- **The browser cache is model- and hint-aware too.** Each saved per-video
-  answer records the bubble model that produced it and whether form hints were
-  requested, and a read from another model or hint setting is a miss. The
-  queued-word reuse path carries the same tags, and background prefetch warms
-  the selected model and answer shape rather than treating an old answer as
-  coverage. If the model changes while a bubble is spinning or showing an
-  error, the open bubble re-asks automatically; a bubble that already shows a
-  successful answer is left alone. Switching models or form hints therefore
-  never replays an old answer or leaves an old quota message on screen.
+- **The browser cache is model-aware.** Each saved per-video answer records the
+  bubble model that produced it, and a read from another model is a miss. Form
+  recognition is part of every answer, so the cache has no hint scope; its
+  prefix moved to v6 so entries from the removed setting are not reused. The
+  queued-word reuse path carries the same model tag, and background prefetch
+  warms the selected model rather than treating an old answer as coverage. If
+  the model changes while a bubble is spinning or showing an error, the open
+  bubble re-asks automatically; a bubble that already shows a successful answer
+  is left alone. Switching models therefore never replays an old answer or
+  leaves an old quota message on screen.
 - **Errors are mapped once**, in `shared/mapGeminiError`, and reused by both
   sides: upstream status when Gemini gave one, else 502, with 429 reserved for
   quota and our own throttle. The messages are the spec's, byte for byte.

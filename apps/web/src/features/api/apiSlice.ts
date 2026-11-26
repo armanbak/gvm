@@ -279,8 +279,6 @@ export const apiSlice = createApi({
         context?: string
         cue?: string
         model?: string
-        /** Ask the AI for the base form/lemma and particle/preposition notes. */
-        formHints?: boolean
         /** Override the rotating key slot; normally supplied automatically. */
         keyOffset?: number
       }
@@ -304,8 +302,6 @@ export const apiSlice = createApi({
         contexts: string[]
         cues?: string[]
         model?: string
-        /** Ask the AI for the base form/lemma and particle/preposition notes. */
-        formHints?: boolean
         batchIndex?: number
         keyOffset?: number
       }

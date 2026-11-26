@@ -56,7 +56,6 @@ describe('settings shape', () => {
       'fontFamily',
       'fontScale',
       'fontWeight',
-      'formHints',
       'hiddenNavItems',
       'highlightColor',
       'ignoredChannelIds',

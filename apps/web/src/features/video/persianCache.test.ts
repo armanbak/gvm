@@ -131,29 +131,10 @@ describe('instant Persian cache', () => {
     })
   })
 
-  it('scopes answers by form hints and keeps the lemma and form note', () => {
+  it('keeps the recognised form and form note on the one cached answer', () => {
     writePersianCache(
       'yt:one',
-      'anfangen',
-      'Ich fange morgen an.',
-      {
-        persian: 'شروع کردن',
-        persianNote: null,
-        error: null,
-        source: 'ai',
-      },
-      LITE,
-    )
-
-    // A plain answer is not a hinted one, and vice versa.
-    expect(readPersianCache('yt:one', 'anfangen', 'Ich fange morgen an.', LITE, false)).toMatchObject(
-      { persian: 'شروع کردن' },
-    )
-    expect(readPersianCache('yt:one', 'anfangen', 'Ich fange morgen an.', LITE, true)).toBeNull()
-
-    writePersianCache(
-      'yt:one',
-      'anfangen',
+      'fange',
       'Ich fange morgen an.',
       {
         persian: 'شروع کردن',
@@ -164,11 +145,10 @@ describe('instant Persian cache', () => {
         source: 'ai',
       },
       LITE,
-      true,
     )
 
-    expect(readPersianCache('yt:one', 'anfangen', 'Ich fange morgen an.', LITE, false)).toBeNull()
-    expect(readPersianCache('yt:one', 'anfangen', 'Ich fange morgen an.', LITE, true)).toMatchObject({
+    // Recognition is always on, so there is no separate hinted scope.
+    expect(readPersianCache('yt:one', 'fange', 'Ich fange morgen an.', LITE)).toMatchObject({
       persian: 'شروع کردن',
       lemma: 'anfangen',
       formNote: 'فعل جداشدنی',
@@ -197,6 +177,6 @@ describe('instant Persian cache', () => {
       LITE,
     )
     expect(readPersianCache('yt:one', 'Haus', 'Ein Satz.', LITE)).toBeNull()
-    expect(localStorage.getItem('wortschatz.persianCache.v5:yt%3Aone')).toBeNull()
+    expect(localStorage.getItem('wortschatz.persianCache.v6:yt%3Aone')).toBeNull()
   })
 })

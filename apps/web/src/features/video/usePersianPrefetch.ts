@@ -49,7 +49,6 @@ export function usePersianPrefetch({
   const minLevel = useAppSelector((state) => state.settings.prefetchMinLevel)
   const lookaheadMinutes = useAppSelector((state) => state.settings.prefetchLookaheadMinutes)
   const model = useAppSelector((state) => state.settings.bubbleModel)
-  const formHints = useAppSelector((state) => state.settings.formHints)
   const queue = useAppSelector((state) => state.videoQueue)
   const [generateBatch] = useGeneratePersianBatchMutation()
   const inFlightRef = useRef(new Set<string>())
@@ -72,10 +71,9 @@ export function usePersianPrefetch({
 
     const queued = new Set<string>()
     for (const item of queueForVideo(queue, videoKey)) {
-      // Prefetch for the selected model and answer shape only: an answer
-      // generated before a model or form-hints switch must not suppress it.
+      // Prefetch for the selected model only: an answer generated before a
+      // model switch must not suppress it.
       if (item.persianModel !== model) continue
-      if ((item.persianFormHints === true) !== formHints) continue
       const reusable =
         item.persianStatus === 'ready' ||
         item.persianStatus === 'loading' ||
@@ -93,7 +91,7 @@ export function usePersianPrefetch({
       levelOf: readPersianLevel,
       include: (candidate) => {
         if (inFlightRef.current.has(candidate.key)) return false
-        if (readPersianCache(videoKey, candidate.selection, candidate.sentence, model, formHints))
+        if (readPersianCache(videoKey, candidate.selection, candidate.sentence, model))
           return false
         return !queued.has(candidate.key)
       },
@@ -114,7 +112,6 @@ export function usePersianPrefetch({
           contexts: batch.map((candidate) => candidate.sentence),
           cues: batch.map((candidate) => candidate.cue),
           model,
-          formHints,
           batchIndex: nextPrefetchSlot(),
         }).unwrap()
 
@@ -136,7 +133,6 @@ export function usePersianPrefetch({
                 source: 'ai',
               },
               model,
-              formHints,
             })),
           )
         }
@@ -158,7 +154,6 @@ export function usePersianPrefetch({
   }, [
     cues,
     enabled,
-    formHints,
     generateBatch,
     lookaheadMinutes,
     minLevel,

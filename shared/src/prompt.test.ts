@@ -11,9 +11,7 @@ import {
   GRAMMAR_SYSTEM_PROMPT,
   INFINITIVE_RULE,
   INSTANT_FORM_HINTS_RULE,
-  PERSIAN_BATCH_FORM_HINTS_SYSTEM_PROMPT,
   PERSIAN_BATCH_SYSTEM_PROMPT,
-  PERSIAN_ONLY_FORM_HINTS_SYSTEM_PROMPT,
   PERSIAN_ONLY_SYSTEM_PROMPT,
   REVIEW_SYSTEM_PROMPT,
   SPEAK_SYSTEM_PROMPT,
@@ -172,7 +170,7 @@ describe('translate_from_persian', () => {
   it('asks the instant bubble for a sentence meaning and its explanation', () => {
     expect(systemPromptFor('persian_only')).toBe(PERSIAN_ONLY_SYSTEM_PROMPT)
     expect(PERSIAN_ONLY_SYSTEM_PROMPT).toContain(
-      '{"persian": string|null, "persianNote": string|null}',
+      '{"persian": string|null, "persianNote": string|null, "lemma": string|null, "formNote": string|null}',
     )
     expect(PERSIAN_ONLY_SYSTEM_PROMPT).toContain('never its general dictionary meaning')
     expect(PERSIAN_ONLY_SYSTEM_PROMPT).toContain('never the meaning of a different word')
@@ -430,71 +428,61 @@ describe('lemmaForm', () => {
   })
 })
 
-describe('formHints', () => {
-  it('keeps the instant prompts byte-identical when the setting is off', () => {
+describe('word-form recognition', () => {
+  it('always includes the recognition fields in the instant prompts', () => {
     expect(systemPromptFor('persian_only')).toBe(PERSIAN_ONLY_SYSTEM_PROMPT)
-    expect(systemPromptFor('persian_only', 'detailed', false)).toBe(PERSIAN_ONLY_SYSTEM_PROMPT)
     expect(systemPromptFor('persian_batch')).toBe(PERSIAN_BATCH_SYSTEM_PROMPT)
-    expect(systemPromptFor('persian_batch', 'detailed', false)).toBe(PERSIAN_BATCH_SYSTEM_PROMPT)
-    expect(PERSIAN_ONLY_SYSTEM_PROMPT).not.toContain('WORD FORM HINTS')
-    expect(PERSIAN_BATCH_SYSTEM_PROMPT).not.toContain('WORD FORM HINTS')
+    expect(PERSIAN_ONLY_SYSTEM_PROMPT).toContain(INSTANT_FORM_HINTS_RULE)
+    expect(PERSIAN_BATCH_SYSTEM_PROMPT).toContain(INSTANT_FORM_HINTS_RULE)
+    expect(PERSIAN_ONLY_SYSTEM_PROMPT).toContain('"lemma": string|null')
+    expect(PERSIAN_ONLY_SYSTEM_PROMPT).toContain('"formNote": string|null')
+    expect(PERSIAN_BATCH_SYSTEM_PROMPT).toContain('"lemma": string|null')
+    expect(PERSIAN_BATCH_SYSTEM_PROMPT).toContain('"formNote": string|null')
   })
 
-  it('adds base-form, separable-verb, fixed-preposition and phrase rules only when on', () => {
-    const single = systemPromptFor('persian_only', 'detailed', true)
-    expect(single).toBe(PERSIAN_ONLY_FORM_HINTS_SYSTEM_PROMPT)
-    expect(single).toContain(INSTANT_FORM_HINTS_RULE)
-    expect(single).toContain('"lemma": string|null')
-    expect(single).toContain('"formNote": string|null')
-    expect(single).toContain('anfangen')
-    expect(single).toContain('sich freuen auf')
-    expect(single).toContain('Set it whenever "lemma" differs from the selection')
-    expect(single).toContain('SELECTION "fange"')
-
-    const batch = systemPromptFor('persian_batch', 'detailed', true)
-    expect(batch).toBe(PERSIAN_BATCH_FORM_HINTS_SYSTEM_PROMPT)
-    expect(batch).toContain('CEFR lexicographer')
-    expect(batch).toContain(INSTANT_FORM_HINTS_RULE)
-    expect(batch).toContain('"lemma": string|null')
-    expect(batch).toContain('"formNote": string|null')
+  it('recognises separable verbs, fixed prepositions, nouns with prepositions and phrases', () => {
+    expect(INSTANT_FORM_HINTS_RULE).toContain('anfangen')
+    expect(INSTANT_FORM_HINTS_RULE).toContain('warten auf')
+    expect(INSTANT_FORM_HINTS_RULE).toContain('Angst vor')
+    expect(INSTANT_FORM_HINTS_RULE).toContain('Phrase or idiom')
+    // The tapped word is not forced into a dictionary base form.
+    expect(INSTANT_FORM_HINTS_RULE).toContain('Do not return "gehen"')
+    expect(INSTANT_FORM_HINTS_RULE).toContain('copy the selection exactly')
   })
 
-  it('applies to queue generate prompts without changing the off path', () => {
-    const hinted = taskBlock('generate', {
+  it('adds recognition to queue lookups without forcing a base form', () => {
+    const queue = taskBlock('generate', {
       words: ['fange'],
       formHints: true,
       lemmaForm: 'input',
     })
-    expect(hinted).toContain(BASE_FORM_RULE)
-    expect(hinted).toContain(FORM_HINTS_RULE)
-    expect(hinted).not.toContain(STRICT_INPUT_RULE)
+    expect(queue).toContain(FORM_HINTS_RULE)
+    expect(queue).not.toContain(BASE_FORM_RULE)
+    expect(queue).not.toContain(STRICT_INPUT_RULE)
 
     const plain = taskBlock('generate', { words: ['fange'], lemmaForm: 'input' })
     expect(taskBlock('generate', { words: ['fange'], formHints: false, lemmaForm: 'input' })).toBe(
       plain,
     )
-    // Instant tasks own their prompt: the formHints flag must not append a
+    // Instant tasks own their prompt: the request flag must not append a
     // second rule block to the task text.
     expect(taskBlock('persian_only', { selection: 'fange', formHints: true })).toBe(
       taskBlock('persian_only', { selection: 'fange' }),
     )
-    expect(fullPrompt('persian_only', { selection: 'fange', formHints: true })).toContain(
+    expect(fullPrompt('persian_only', { selection: 'fange' })).toContain(
       INSTANT_FORM_HINTS_RULE,
     )
   })
 
-  it('accepts formHints on AI requests for instant and queue work', () => {
+  it('accepts the queue recognition flag on AI requests', () => {
     expect(
       aiRequestSchema.safeParse({
-        task: 'persian_only',
-        selection: 'fange',
-        context: 'Ich fange morgen an',
+        task: 'generate',
+        words: ['fange'],
         formHints: true,
       }).success,
     ).toBe(true)
-    expect(aiRequestSchema.safeParse({ task: 'persian_only', formHints: 'yes' }).success).toBe(
-      false,
-    )
+    expect(aiRequestSchema.safeParse({ task: 'generate', formHints: 'yes' }).success).toBe(false)
   })
 })
 

@@ -127,6 +127,53 @@ describe('SubtitleView', () => {
     )
   })
 
+  it('opens the full entry for the recognised unit when the instant answer found one', async () => {
+    const onLookup = vi.fn()
+    function Wrapper() {
+      const [openBubbleKey, setOpenBubbleKey] = useState<string | null>(null)
+      const store = configureStore({
+        reducer: { settings: settingsReducer, videoQueue: queueReducer },
+      })
+      return (
+        <Provider store={store}>
+          <SubtitleView
+            cues={CUES}
+            time={5}
+            mode="lines"
+            lines={2}
+            tap="persian_only"
+            onLookup={onLookup}
+            onQueue={() => {}}
+            onExplainPersian={async () => ({
+              persian: 'شروع کردن',
+              persianNote: 'در این جمله',
+              lemma: 'anfangen',
+              formNote: 'فعل جداشدنی',
+              error: null,
+            })}
+            onSeek={() => {}}
+            openBubbleKey={openBubbleKey}
+            onBubbleKeyChange={setOpenBubbleKey}
+          />
+        </Provider>
+      )
+    }
+    render(<Wrapper />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show Persian meaning of fange' }))
+    expect(await screen.findByText('شروع کردن')).toBeInTheDocument()
+    // The bubble names the recognised unit and its split-form note.
+    expect(screen.getByText('anfangen')).toBeInTheDocument()
+    expect(screen.getByText('فعل جداشدنی')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Full meaning' }))
+    expect(onLookup).toHaveBeenCalledWith(
+      'anfangen',
+      'Hallo Welt Ich fange morgen an Gute Nacht',
+      'Ich fange morgen an',
+    )
+  })
+
   it('queues the raw surface form', () => {
     const { onQueue } = setup('lines', 5)
 

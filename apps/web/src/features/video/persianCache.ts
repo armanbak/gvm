@@ -1,22 +1,21 @@
 import type { PersianResult } from './persian'
 
-// v5: entries remember which bubble model produced them, so switching models
+// v6: entries no longer carry the removed form-hints flag. Every instant
+// answer now includes the recognised form, and switching bubble models still
 // asks the new model instead of replaying an old answer.
-const CACHE_PREFIX = 'wortschatz.persianCache.v5:'
+const CACHE_PREFIX = 'wortschatz.persianCache.v6:'
 const MAX_ENTRIES = 400
 
 interface Entry {
   persian: string
   persianNote: string | null
-  /** Base form/lemma when the answer was generated with form hints on. */
+  /** Recognised full form (separable infinitive, preposition unit or phrase). */
   lemma: string | null
-  /** Short Persian particle/preposition note, when hints were on. */
+  /** Short Persian note about the split verb, fixed preposition or phrase. */
   formNote: string | null
   source: 'library' | 'ai'
   /** Bubble model requested when this answer was generated. */
   model: string
-  /** Whether the answer was generated with the form-hints setting on. */
-  formHints: boolean
   updatedAt: number
 }
 
@@ -45,7 +44,7 @@ function load(videoKey: string): Map<string, Entry> {
     if (!Array.isArray(parsed)) return entries
     for (const row of parsed) {
       if (typeof row !== 'object' || row === null) continue
-      const { key, persian, persianNote, lemma, formNote, source, model, formHints, updatedAt } =
+      const { key, persian, persianNote, lemma, formNote, source, model, updatedAt } =
         row as Partial<Entry> & { key?: unknown }
       if (
         typeof key !== 'string' ||
@@ -61,8 +60,6 @@ function load(videoKey: string): Map<string, Entry> {
         formNote: typeof formNote === 'string' ? formNote : null,
         source: source === 'library' ? 'library' : 'ai',
         model,
-        // Entries written before this setting existed were plain answers.
-        formHints: formHints === true,
         updatedAt: typeof updatedAt === 'number' ? updatedAt : 0,
       })
     }
@@ -95,13 +92,10 @@ export function readPersianCache(
   selection: string,
   sentence: string,
   model: string,
-  formHints = false,
 ): PersianResult | null {
   if (!videoKey || !model) return null
   const hit = load(videoKey).get(persianCacheKey(selection, sentence))
-  // Form hints change what the answer contains, so a plain answer is a miss
-  // when the reader turned hints on (and vice versa).
-  if (!hit || hit.model !== model || hit.formHints !== formHints) return null
+  if (!hit || hit.model !== model) return null
   const result: PersianResult = {
     persian: hit.persian,
     persianNote: hit.persianNote,
@@ -119,8 +113,6 @@ export interface PersianCacheWrite {
   result: PersianResult
   /** Bubble model that produced this answer. */
   model: string
-  /** Whether form hints were requested for this answer. */
-  formHints?: boolean
 }
 
 /**
@@ -136,7 +128,7 @@ export function writePersianCacheMany(
   const entries = load(videoKey)
   const updatedAt = Date.now()
   let changed = false
-  for (const { selection, sentence, result, model, formHints = false } of writes) {
+  for (const { selection, sentence, result, model } of writes) {
     if (!result.persian || !model) continue
     entries.set(persianCacheKey(selection, sentence), {
       persian: result.persian,
@@ -145,7 +137,6 @@ export function writePersianCacheMany(
       formNote: result.formNote ?? null,
       source: result.source === 'library' ? 'library' : 'ai',
       model,
-      formHints,
       updatedAt,
     })
     changed = true
@@ -165,9 +156,8 @@ export function writePersianCache(
   sentence: string,
   result: PersianResult,
   model: string,
-  formHints = false,
 ): void {
-  writePersianCacheMany(videoKey, [{ selection, sentence, result, model, formHints }])
+  writePersianCacheMany(videoKey, [{ selection, sentence, result, model }])
 }
 
 /** One decoded row for the cache manager in the player settings. */

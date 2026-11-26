@@ -158,9 +158,6 @@ const settingsSlice = createSlice({
     setLemmaForm(state, action: PayloadAction<LemmaForm>) {
       state.lemmaForm = action.payload
     },
-    setFormHints(state, action: PayloadAction<boolean>) {
-      state.formHints = action.payload
-    },
     setFlexibleFields(state, action: PayloadAction<boolean>) {
       state.flexibleFields = action.payload
     },
@@ -359,7 +356,6 @@ export const {
   setBubbleModel,
   setAskForProofread,
   setLemmaForm,
-  setFormHints,
   setFlexibleFields,
   setFabLocked,
   setShowDuplicates,
