@@ -17,7 +17,7 @@ import {
 import { apiSlice } from '../api/apiSlice'
 import { settingsReducer, setShowStarterSuggestions } from '../settings/settingsSlice'
 import { clearPersianMemory } from './persianCache'
-import { queueReducer } from './queueSlice'
+import { persianReady, queueReducer } from './queueSlice'
 import WatchPage from './WatchPage'
 
 type FetchArgs = Parameters<typeof fetch>
@@ -723,6 +723,49 @@ describe('WatchPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Queue Hallo' }))
     expect(store.getState().videoQueue).toHaveLength(1)
     expect(store.getState().videoQueue[0]?.cue).toBe('Hallo Welt')
+  })
+
+  it('toggles a recognised phrase from any of its words', async () => {
+    const store = renderPage({ subtitleMode: 'lines' })
+    openPlayer()
+
+    const video = new File(['bytes'], 'clip.mp4', { type: 'video/mp4' })
+    fireEvent.change(screen.getByLabelText('Video file'), { target: { files: [video] } })
+    const subtitles = new File(
+      ['WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHallo Welt'],
+      'clip.vtt',
+      { type: 'text/vtt' },
+    )
+    fireEvent.change(screen.getByLabelText('Subtitle file (.vtt/.srt)'), {
+      target: { files: [subtitles] },
+    })
+    await waitFor(() => {
+      expect(document.querySelector('video')).toBeInTheDocument()
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Queue Hallo' }))
+    const queued = store.getState().videoQueue[0]!
+    act(() => {
+      store.dispatch(
+        persianReady({
+          surface: 'Hallo',
+          persian: 'سلام',
+          lemma: 'Hallo Welt',
+          sentence: queued.sentence,
+        }),
+      )
+    })
+
+    // The instant answer turned the row into the phrase "Hallo Welt", so both
+    // words mark the one entry.
+    expect(
+      screen.getAllByRole('button', { name: 'Remove Hallo from the queue' })[0],
+    ).toHaveAttribute('data-queued', 'true')
+    const welt = screen.getAllByRole('button', { name: 'Remove Welt from the queue' })[0]!
+    expect(welt).toHaveAttribute('data-queued', 'true')
+
+    fireEvent.click(welt)
+    expect(store.getState().videoQueue).toHaveLength(0)
   })
 
   it('pauses the upload while a bubble is open and resumes on close', async () => {

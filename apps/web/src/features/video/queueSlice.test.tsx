@@ -51,6 +51,27 @@ describe('videoQueue', () => {
     expect(store.getState().videoQueue).toHaveLength(MAX_QUEUE_ITEMS)
   })
 
+  it('dedupes against the whole recognised phrase, not just its tapped word', () => {
+    const store = configureStore({ reducer: { videoQueue: queueReducer } })
+    store.dispatch(enqueue(item('Angst')))
+    store.dispatch(
+      persianReady({
+        surface: 'Angst',
+        persian: 'ترس',
+        lemma: 'Angst vor',
+        sentence: 'Ein Satz.',
+      }),
+    )
+
+    // Any word of the queued phrase in the same sentence is the same row.
+    store.dispatch(enqueue(item('vor')))
+    expect(store.getState().videoQueue).toHaveLength(1)
+
+    // The same phrase in another sentence is still a different sense.
+    store.dispatch(enqueue({ ...item('Angst'), sentence: 'Ein anderer Satz.' }))
+    expect(store.getState().videoQueue).toHaveLength(2)
+  })
+
   it('tracks instant-lookup Persian meanings by surface', () => {
     const store = configureStore({ reducer: { videoQueue: queueReducer } })
     store.dispatch(enqueue(item('Haus')))

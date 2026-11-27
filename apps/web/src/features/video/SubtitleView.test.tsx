@@ -232,6 +232,62 @@ describe('SubtitleView', () => {
     ).not.toHaveAttribute('data-queued')
   })
 
+  it('highlights every word of a queued phrase and queues from any word', () => {
+    const sentence = 'Angst vor dem Sprung'
+    const cues = [{ start: 1, end: 3, text: sentence }]
+    const queued: QueueItem = {
+      id: 'q1',
+      surface: 'Angst',
+      sentence,
+      videoId: 'yt:test',
+      videoTitle: null,
+      time: 1,
+      groupId: null,
+      categoryId: null,
+      videoKey: 'yt:test',
+      persianLemma: 'Angst vor',
+    }
+    const onQueue = vi.fn()
+    const store = configureStore({
+      reducer: { settings: settingsReducer, videoQueue: queueReducer },
+      preloadedState: { videoQueue: [queued] },
+    })
+    render(
+      <Provider store={store}>
+        <SubtitleView
+          cues={cues}
+          time={1}
+          mode="lines"
+          lines={2}
+          tap="queue"
+          onLookup={() => {}}
+          onQueue={onQueue}
+          onExplainPersian={async () => ({ persian: 'ترس', persianNote: null, error: null })}
+          onSeek={() => {}}
+          openBubbleKey={null}
+          onBubbleKeyChange={() => {}}
+          videoKey="yt:test"
+        />
+      </Provider>,
+    )
+
+    expect(screen.getByRole('button', { name: 'Remove Angst from the queue' })).toHaveAttribute(
+      'data-queued',
+      'true',
+    )
+    expect(screen.getByRole('button', { name: 'Remove vor from the queue' })).toHaveAttribute(
+      'data-queued',
+      'true',
+    )
+    // Other words in the same line stay ordinary.
+    expect(screen.getByRole('button', { name: 'Queue dem' })).not.toHaveAttribute('data-queued')
+
+    // Tapping a later word of the phrase still acts on the phrase's row; the
+    // watch page turns that into one toggle of the whole entry.
+    fireEvent.click(screen.getByRole('button', { name: 'Remove vor from the queue' }))
+    expect(onQueue).toHaveBeenCalledWith('vor', sentence, 1, sentence)
+  })
+
   it('overlays the single active cue on the video', () => {
     setup('overlay', 2)
 

@@ -25,7 +25,14 @@ import {
   persistDismissedIds,
   removeCachedResults,
 } from './queueResults'
-import { clearQueue, clearVideoQueue, dequeue, queueForVideo, type QueueItem } from './queueSlice'
+import {
+  clearQueue,
+  clearVideoQueue,
+  dequeue,
+  queueForVideo,
+  queueUnit,
+  type QueueItem,
+} from './queueSlice'
 import { useVideoSection } from './useVideoSection'
 
 interface LookedUp {
@@ -249,22 +256,18 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
   function selectionFor(item: QueueItem): string {
     // Look up the unit the instant answer recognised. Queue-only mode and a
     // failed/unavailable model leave this empty, so the clicked surface wins.
-    return item.persianLemma?.trim() || item.infinitive?.trim() || item.surface
+    return queueUnit(item)
   }
 
-  /** Human label for the recognised unit, or null when it is the same word. */
-  function recognizedFor(item: QueueItem): string | null {
-    const recognized = item.persianLemma?.trim() || item.infinitive?.trim() || null
-    if (!recognized) return null
-    if (recognized.toLocaleLowerCase('de') === item.surface.trim().toLocaleLowerCase('de'))
-      return null
-    return recognized
-  }
-
-  function splitLabelForQueue(item: QueueItem): string | null {
-    if (item.infinitive && item.particle)
-      return `${item.surface} … ${item.particle} → ${item.infinitive}`
-    return recognizedFor(item)
+  /**
+   * The tapped word when the row stands for a recognised phrase or infinitive.
+   * The queue shows that unit as the entry; the surface is only its origin.
+   */
+  function tappedLabelFor(item: QueueItem): string | null {
+    const unit = queueUnit(item)
+    if (unit.toLocaleLowerCase('de') === item.surface.trim().toLocaleLowerCase('de')) return null
+    if (item.infinitive && item.particle) return `${item.surface} … ${item.particle}`
+    return item.surface
   }
 
   /** Remember cleared ids so the auto-fetch does not immediately re-add them. */
@@ -445,9 +448,7 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
     // Wait for an in-flight instant answer: its recognised form decides
     // whether this lookup uses "anfangen" or the clicked "fange". Failed
     // answers fall through with the clicked word.
-    const pending = queue.filter(
-      (item) => !seen.has(item.id) && item.persianStatus !== 'loading',
-    )
+    const pending = queue.filter((item) => !seen.has(item.id) && item.persianStatus !== 'loading')
     if (pending.length < autoFetchBatchSize) return
     autoFetchingRef.current = true
     void lookUpItems(pending.slice(0, autoFetchBatchSize), true).finally(() => {
@@ -605,44 +606,47 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
 
           {queue.length > 0 && (
             <ul className="mt-3 space-y-2">
-              {queue.map((item) => (
-                <li
-                  key={item.id}
-                  className="min-w-0 rounded-control border border-border bg-surface-2 px-3 py-2"
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-semibold">{item.surface}</span>
-                      {(() => {
-                        const label = splitLabelForQueue(item)
-                        if (!label) return null
-                        return (
-                          <span className="block truncate text-sm text-muted" title={label}>
-                            {label}
-                          </span>
-                        )
-                      })()}
+              {queue.map((item) => {
+                const unit = queueUnit(item)
+                return (
+                  <li
+                    key={item.id}
+                    className="min-w-0 rounded-control border border-border bg-surface-2 px-3 py-2"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-semibold">{unit}</span>
+                        {(() => {
+                          const label = tappedLabelFor(item)
+                          if (!label) return null
+                          return (
+                            <span className="block truncate text-sm text-muted" title={label}>
+                              {label}
+                            </span>
+                          )
+                        })()}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-ghost min-h-9 shrink-0 gap-1 px-2 text-sm"
+                        disabled={busy}
+                        onClick={() => void explain(item)}
+                      >
+                        <Sparkle size={16} weight="bold" />
+                        Explain
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-btn h-9 w-9 shrink-0"
+                        aria-label={`Remove ${unit} from the queue`}
+                        onClick={() => dispatch(dequeue(item.id))}
+                      >
+                        <X size={18} />
+                      </button>
                     </span>
-                    <button
-                      type="button"
-                      className="btn btn-ghost min-h-9 shrink-0 gap-1 px-2 text-sm"
-                      disabled={busy}
-                      onClick={() => void explain(item)}
-                    >
-                      <Sparkle size={16} weight="bold" />
-                      Explain
-                    </button>
-                    <button
-                      type="button"
-                      className="icon-btn h-9 w-9 shrink-0"
-                      aria-label={`Remove ${item.surface} from the queue`}
-                      onClick={() => dispatch(dequeue(item.id))}
-                    >
-                      <X size={18} />
-                    </button>
-                  </span>
-                </li>
-              ))}
+                  </li>
+                )
+              })}
             </ul>
           )}
 
@@ -768,25 +772,28 @@ export function QueuePanel({ videoKey }: QueuePanelProps = {}) {
             </button>
           </div>
           <ul className="mt-2 space-y-2">
-            {failures.map((failure) => (
-              <li
-                key={failure.item.id}
-                className="rounded-control border border-border px-3 py-2 text-sm"
-              >
-                <span className="flex items-start justify-between gap-2">
-                  <span className="font-semibold">{failure.item.surface}</span>
-                  <button
-                    type="button"
-                    className="icon-btn h-9 w-9 shrink-0"
-                    aria-label={`Discard miss for ${failure.item.surface}`}
-                    onClick={() => dismissFailure(failure.item.id)}
-                  >
-                    <X size={18} />
-                  </button>
-                </span>
-                <span className="mt-0.5 block text-muted">{failure.message}</span>
-              </li>
-            ))}
+            {failures.map((failure) => {
+              const unit = queueUnit(failure.item)
+              return (
+                <li
+                  key={failure.item.id}
+                  className="rounded-control border border-border px-3 py-2 text-sm"
+                >
+                  <span className="flex items-start justify-between gap-2">
+                    <span className="font-semibold">{unit}</span>
+                    <button
+                      type="button"
+                      className="icon-btn h-9 w-9 shrink-0"
+                      aria-label={`Discard miss for ${unit}`}
+                      onClick={() => dismissFailure(failure.item.id)}
+                    >
+                      <X size={18} />
+                    </button>
+                  </span>
+                  <span className="mt-0.5 block text-muted">{failure.message}</span>
+                </li>
+              )
+            })}
           </ul>
           <button
             type="button"

@@ -76,6 +76,7 @@ import {
   persianLoading,
   persianReady,
   queueForVideo,
+  queueItemMatchesWord,
   videoKeyFor,
 } from './queueSlice'
 import { WatchPlayerBar } from './WatchPlayerBar'
@@ -1058,12 +1059,11 @@ export default function WatchPage() {
 
   const handleQueue = useCallback(
     (surface: string, sentence: string, atTime?: number, cue?: string) => {
-      const normalized = surface.toLowerCase()
-      const existing = currentQueue.find(
-        (item) => item.surface.toLowerCase() === normalized && item.sentence === sentence,
-      )
+      const existing = currentQueue.find((item) => queueItemMatchesWord(item, surface, sentence))
       // A second tap on the same word in the same sentence removes it; the
-      // next tap adds it again, so the highlight behaves like a toggle.
+      // next tap adds it again, so the highlight behaves like a toggle. A
+      // recognised phrase is one entry: tapping any of its words toggles the
+      // whole phrase.
       if (existing) {
         dispatch(dequeue(existing.id))
         setQueueFull(false)
@@ -1079,9 +1079,7 @@ export default function WatchPage() {
       // mode has no instant answer and keeps the clicked word, and a failed or
       // unavailable model simply leaves the field empty too.
       const cached =
-        subtitleTap === 'queue'
-          ? null
-          : readPersianCache(videoKey, surface, sentence, bubbleModel)
+        subtitleTap === 'queue' ? null : readPersianCache(videoKey, surface, sentence, bubbleModel)
       setQueueFull(false)
       dispatch(
         enqueue({

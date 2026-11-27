@@ -319,8 +319,13 @@ INVALID_ARGUMENT` once arrays nest three deep (words → meanings →
   the tapped surface, carrying the recognised unit alongside it, so the warmed
   answer is the one the tap requests. Queue rows store the recognised unit from
   the instant answer (`persianLemma`); older rows keep the tap-time
-  `infinitive`/`particle` hints for display and fallback. The bubble's "Full
-  meaning" button opens the full entry for that same recognised unit, so
+  `infinitive`/`particle` hints for display and fallback. The queue treats that
+  unit as the row's identity: the panel shows the phrase (`Angst vor`) as its
+  main label with the tapped word underneath, every word of the phrase is
+  highlighted in the subtitle line, tapping any of them toggles the same row,
+  and enqueue dedupes against the whole unit instead of the tapped word.
+  Without a recognised unit the row falls back to the surface. The bubble's
+  "Full meaning" button opens the full entry for that same recognised unit, so
   "fange" in "Ich fange morgen an" opens "anfangen" rather than the surface
   form; without a recognised unit it opens the tapped selection.
 - **Form recognition is always on, and it is not a base-form converter.** There
@@ -328,15 +333,15 @@ INVALID_ARGUMENT` once arrays nest three deep (words → meanings →
   every instant answer carries `lemma` and `formNote`. For a separable verb the
   unit is the full infinitive (`fange … an` → `anfangen`); for a verb with a
   fixed preposition it is the infinitive plus that preposition (`warte` →
-  `warten auf`); for a noun it is the noun plus its fixed preposition (`Angst
-  vor`); for a fixed expression it is the expression itself. Otherwise the model
-  copies the selection exactly: it must not turn `ging` into `gehen`, a plural
-  into a singular, or an inflected adjective into its positive, because that
-  would erase the meaning the tapped line actually uses. `formNote` explains the
-  split, preposition or phrase in Persian and is null only when `lemma` equals
-  the selection and no extra form belongs to the meaning. The Gemini response
-  schema marks both fields required (but nullable): Gemini only enforces
-  required keys, and with them optional the model silently omitted the
+  `warten auf`); for a noun it is the noun plus its fixed preposition
+  (`Angst vor`); for a fixed expression it is the expression itself. Otherwise
+  the model copies the selection exactly: it must not turn `ging` into `gehen`,
+  a plural into a singular, or an inflected adjective into its positive, because
+  that would erase the meaning the tapped line actually uses. `formNote`
+  explains the split, preposition or phrase in Persian and is null only when
+  `lemma` equals the selection and no extra form belongs to the meaning. The
+  Gemini response schema marks both fields required (but nullable): Gemini only
+  enforces required keys, and with them optional the model silently omitted the
   recognised form even though it had resolved it. The prompt gives worked
   separable, fixed-preposition and noun examples plus a deliberate non-example
   (`ging` stays `ging`). Queue lookups request the same recognition through the

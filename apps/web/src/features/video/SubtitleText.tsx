@@ -17,7 +17,7 @@ import { contextMeaningFor } from '../ai/contextMeaning'
 import { type PersianResult } from './persian'
 import { persianCacheKey, readPersianCache } from './persianCache'
 import { dedupePersianRequest } from './persianRequests'
-import { queueForVideo } from './queueSlice'
+import { queueForVideo, queueUnit, queueUnitWords } from './queueSlice'
 import { loadCachedResults } from './queueResults'
 import { tokenize, type WordToken } from './subtitleTokens'
 
@@ -124,12 +124,14 @@ export function SubtitleText({
   )
   // Queue rows are sentence-bound. Only mark the same word in the same
   // sentence, so a homonym in another cue does not look queued by mistake.
+  // A recognised phrase marks every word of the phrase: the queue stores and
+  // toggles the phrase as one unit, not just the word that was tapped.
   const queuedWords = useMemo(() => {
     const words = new Set<string>()
     for (const item of queuedPersian) {
       if (item.sentence !== sentence) continue
       words.add(item.surface.toLocaleLowerCase('de'))
-      if (item.infinitive) words.add(item.infinitive.toLocaleLowerCase('de'))
+      for (const word of queueUnitWords(queueUnit(item))) words.add(word)
     }
     return words
   }, [queuedPersian, sentence])
@@ -213,12 +215,15 @@ export function SubtitleText({
     if (!videoKey) return null
     const surface = word.toLocaleLowerCase('de')
     const wanted = selection.toLocaleLowerCase('de')
-    const hit = loadCachedResults(videoKey).find(
-      ({ item }) =>
-        item.sentence === sentence &&
-        (item.surface.toLocaleLowerCase('de') === surface ||
-          (item.infinitive ?? '').toLocaleLowerCase('de') === wanted),
-    )
+    const hit = loadCachedResults(videoKey).find(({ item }) => {
+      if (item.sentence !== sentence) return false
+      const unit = queueUnit(item)
+      return (
+        item.surface.toLocaleLowerCase('de') === surface ||
+        unit.toLocaleLowerCase('de') === wanted ||
+        queueUnitWords(unit).includes(wanted)
+      )
+    })
     if (!hit) return null
     // The full entry was generated with this same sentence, so its context
     // meaning is the exact answer. When the context adds nothing new, the main
@@ -421,11 +426,7 @@ export function SubtitleText({
       // model switch asks the newly selected model instead of opening an old
       // answer.
       const fresh = hit && hit.persianSentence === sentence ? hit : null
-      if (
-        fresh?.persianStatus === 'ready' &&
-        fresh.persian &&
-        fresh.persianModel === bubbleModel
-      ) {
+      if (fresh?.persianStatus === 'ready' && fresh.persian && fresh.persianModel === bubbleModel) {
         const result: PersianResult = {
           persian: fresh.persian,
           persianNote: fresh.persianNote ?? null,

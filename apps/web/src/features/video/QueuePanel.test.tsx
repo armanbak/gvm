@@ -131,6 +131,30 @@ describe('QueuePanel auto-fetch', () => {
     expect(screen.queryByText(/Looking up the Persian meaning/)).toBeNull()
   })
 
+  it('shows the recognised phrase as the entry and the tapped word as its origin', () => {
+    renderPanel([
+      item('Angst', 1, { persianLemma: 'Angst vor' }),
+      item('fange', 2, { infinitive: 'anfangen', particle: 'an' }),
+      item('warte', 3, { persianLemma: 'warten auf' }),
+    ])
+
+    expect(screen.getByText('Angst vor')).toBeInTheDocument()
+    expect(screen.getByText('Angst')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Remove Angst vor from the queue' }),
+    ).toBeInTheDocument()
+
+    // Legacy rows keep the tap-time split spelling under the recognised unit.
+    expect(screen.getByText('anfangen')).toBeInTheDocument()
+    expect(screen.getByText('fange … an')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Remove anfangen from the queue' }),
+    ).toBeInTheDocument()
+
+    expect(screen.getByText('warten auf')).toBeInTheDocument()
+    expect(screen.getByText('warte')).toBeInTheDocument()
+  })
+
   it('collapses the queue list and expands it again', () => {
     renderPanel([item('Haus', 1), item('Baum', 2)])
 
@@ -185,14 +209,9 @@ describe('QueuePanel auto-fetch', () => {
   })
 
   it('falls back to the clicked word when no form was recognised', async () => {
-    renderPanel(
-      [
-        item('fange', 1),
-        item('fange', 2, { infinitive: 'anfangen' }),
-        item('Haus', 3),
-      ],
-      { autoFetchBatchSize: 3 },
-    )
+    renderPanel([item('fange', 1), item('fange', 2, { infinitive: 'anfangen' }), item('Haus', 3)], {
+      autoFetchBatchSize: 3,
+    })
 
     expect(await screen.findByRole('button', { name: 'Save 3 words' })).toBeInTheDocument()
     expect(aiBodies[0]?.words).toEqual(['fange', 'anfangen', 'Haus'])
@@ -641,5 +660,23 @@ describe('QueuePanel auto-fetch', () => {
       await new Promise((resolve) => setTimeout(resolve, 100))
     })
     expect(aiCalls).toHaveLength(callsAfterClear)
+  })
+
+  it('names the recognised phrase in the miss list', async () => {
+    fetchMock.mockImplementation(async (input, init) => {
+      const request = input instanceof Request ? input : new Request(String(input), init)
+      const url = requestUrl(input)
+      const method = init?.method ?? request.method
+      if (url.includes('/api/ai') && method === 'POST') {
+        aiCalls.push(url)
+        return jsonResponse({ error: 'busy' }, 502)
+      }
+      return jsonResponse({})
+    })
+    renderPanel([item('Angst', 1, { persianLemma: 'Angst vor' })])
+    fireEvent.click(screen.getByRole('button', { name: 'Look up all 1' }))
+
+    expect(await screen.findByText('1 word missed')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Discard miss for Angst vor' })).toBeInTheDocument()
   })
 })

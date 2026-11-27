@@ -86,6 +86,42 @@ export function queueForVideo(
   return queue.filter((item) => queueItemVideoKey(item) === videoKey)
 }
 
+/**
+ * The unit a queue row stands for: the phrase, infinitive or other recognised
+ * form from the instant answer, falling back to the tapped word when the tap
+ * did not resolve one (queue-only mode or a failed lookup).
+ */
+export function queueUnit(
+  item: Pick<QueueItem, 'surface' | 'persianLemma' | 'infinitive'>,
+): string {
+  return item.persianLemma?.trim() || item.infinitive?.trim() || item.surface.trim()
+}
+
+/** Lowercased words inside a queued unit, for phrase-wide highlights and taps. */
+export function queueUnitWords(unit: string): string[] {
+  return unit
+    .toLocaleLowerCase('de')
+    .split(/[^\p{L}\p{N}'’-]+/u)
+    .filter(Boolean)
+}
+
+/**
+ * True when tapping `surface` in `sentence` means this queue row. The row's
+ * whole recognised unit counts, so tapping any word of "Angst vor" toggles the
+ * same phrase entry instead of queueing the word again.
+ */
+export function queueItemMatchesWord(
+  item: Pick<QueueItem, 'surface' | 'sentence' | 'persianLemma' | 'infinitive'>,
+  surface: string,
+  sentence: string,
+): boolean {
+  if (item.sentence !== sentence) return false
+  const word = surface.trim().toLocaleLowerCase('de')
+  if (!word) return false
+  if (item.surface.trim().toLocaleLowerCase('de') === word) return true
+  return queueUnitWords(queueUnit(item)).includes(word)
+}
+
 function normalizeItem(item: QueueItem, fallbackKey: string): QueueItem {
   return {
     ...item,
@@ -230,14 +266,10 @@ const queueSlice = createSlice({
       const inVideo = state.filter((item) => queueItemVideoKey(item) === videoKey)
       if (inVideo.length >= MAX_QUEUE_ITEMS) return
       const { surface, sentence } = action.payload
-      // Same surface in a different sentence is a different sense/particle.
-      if (
-        inVideo.some(
-          (item) =>
-            item.surface.toLowerCase() === surface.toLowerCase() && item.sentence === sentence,
-        )
-      )
-        return
+      // Same unit in a different sentence is a different sense/particle. The
+      // recognised phrase counts as the whole row, so its other words do not
+      // enqueue the same phrase twice.
+      if (inVideo.some((item) => queueItemMatchesWord(item, surface, sentence))) return
       state.push({
         persian: null,
         persianStatus: 'idle',
