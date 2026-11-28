@@ -319,15 +319,20 @@ INVALID_ARGUMENT` once arrays nest three deep (words → meanings →
   the tapped surface, carrying the recognised unit alongside it, so the warmed
   answer is the one the tap requests. Queue rows store the recognised unit from
   the instant answer (`persianLemma`); older rows keep the tap-time
-  `infinitive`/`particle` hints for display and fallback. The queue treats that
-  unit as the row's identity: the panel shows the phrase (`Angst vor`) as its
-  main label with the tapped word underneath, every word of the phrase is
-  highlighted in the subtitle line, tapping any of them toggles the same row,
-  and enqueue dedupes against the whole unit instead of the tapped word.
-  Without a recognised unit the row falls back to the surface. The bubble's
-  "Full meaning" button opens the full entry for that same recognised unit, so
-  "fange" in "Ich fange morgen an" opens "anfangen" rather than the surface
-  form; without a recognised unit it opens the tapped selection.
+  `infinitive`/`particle` hints for display and fallback. The queue keeps the
+  tapped word as its own row and adds the recognised unit (`Angst vor`,
+  `anfangen`) as a separate row, so the learner can save the word and the
+  phrase independently. Every word of the phrase is highlighted in the
+  subtitle line, tapping a phrase word adds that word (the phrase row is
+  deduped), and removing the last constituent word removes the phrase row too.
+  Word and phrase rows dedupe by their exact label, not by phrase membership.
+  Without a recognised unit the word row falls back to the surface. The
+  instant prompt resolves the unit from any of its member words, including a
+  preposition or particle (`vor` in "Angst vor Hunden", `auf` in "Ich warte
+  auf den Bus", `an` in "Ich fange morgen an"). The bubble's "Full meaning"
+  button opens the full entry for that same recognised unit, so "fange" in
+  "Ich fange morgen an" opens "anfangen" rather than the surface form; without
+  a recognised unit it opens the tapped selection.
 - **Form recognition is always on, and it is not a base-form converter.** There
   is no player setting: instant prompts always include the recognition rules and
   every instant answer carries `lemma` and `formNote`. For a separable verb the
@@ -343,12 +348,12 @@ INVALID_ARGUMENT` once arrays nest three deep (words → meanings →
   Gemini response schema marks both fields required (but nullable): Gemini only
   enforces required keys, and with them optional the model silently omitted the
   recognised form even though it had resolved it. The prompt gives worked
-  separable, fixed-preposition and noun examples plus a deliberate non-example
-  (`ging` stays `ging`). Queue lookups request the same recognition through the
-  internal `formHints` request flag but use the already recognised
-  `persianLemma`/`infinitive` as the lookup word, falling back to the clicked
-  surface when queue-only mode skipped the instant answer or the model was
-  unavailable.
+  separable, fixed-preposition and noun examples, a dependent-word example
+  (`vor` in "Angst vor Hunden" resolves to `Angst vor`) and a deliberate
+  non-example (`ging` stays `ging`). Queue lookups request the same recognition
+  through the internal `formHints` request flag but use the recognised unit on
+  the phrase row and the tapped surface on the word row, so queue-only mode
+  and a failed model still look up the word that was queued.
 - **Instant and queue prompts differ in scope, not in recognition.** The
   instant bubble explains one tapped unit in its line; a queue `generate`
   request builds a full dictionary entry for that unit. Both must recognise

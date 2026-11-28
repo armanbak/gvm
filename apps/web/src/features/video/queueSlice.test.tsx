@@ -51,7 +51,7 @@ describe('videoQueue', () => {
     expect(store.getState().videoQueue).toHaveLength(MAX_QUEUE_ITEMS)
   })
 
-  it('dedupes against the whole recognised phrase, not just its tapped word', () => {
+  it('keeps the tapped word and the recognised phrase as separate rows', () => {
     const store = configureStore({ reducer: { videoQueue: queueReducer } })
     store.dispatch(enqueue(item('Angst')))
     store.dispatch(
@@ -63,13 +63,83 @@ describe('videoQueue', () => {
       }),
     )
 
-    // Any word of the queued phrase in the same sentence is the same row.
+    const queue = store.getState().videoQueue
+    expect(queue.map((entry) => entry.surface)).toEqual(['Angst', 'Angst vor'])
+    // The word row keeps waiting for its own meaning; the phrase row carries
+    // the instant answer.
+    expect(queue[0]).toMatchObject({ persianStatus: 'idle', persian: null })
+    expect(queue[0]?.persianLemma).toBeUndefined()
+    expect(queue[1]).toMatchObject({
+      persianStatus: 'ready',
+      persian: 'ترس',
+      persianLemma: 'Angst vor',
+    })
+  })
+
+  it('adds the phrase when a dependent word resolves to it', () => {
+    const store = configureStore({ reducer: { videoQueue: queueReducer } })
     store.dispatch(enqueue(item('vor')))
+    store.dispatch(
+      persianReady({
+        surface: 'vor',
+        persian: 'ترس',
+        lemma: 'Angst vor',
+        sentence: 'Ein Satz.',
+      }),
+    )
+
+    // The tapped "vor" stays its own row; the recognised "Angst vor" arrives
+    // next to it even though the head word was never tapped.
+    const queue = store.getState().videoQueue
+    expect(queue.map((entry) => entry.surface)).toEqual(['vor', 'Angst vor'])
+    expect(queue[0]).toMatchObject({ persianStatus: 'idle', persian: null })
+    expect(queue[1]).toMatchObject({
+      persianStatus: 'ready',
+      persian: 'ترس',
+      persianLemma: 'Angst vor',
+    })
+  })
+
+  it('dedupes word and phrase rows by their exact surface', () => {
+    const store = configureStore({ reducer: { videoQueue: queueReducer } })
+    store.dispatch(enqueue(item('Angst')))
+    store.dispatch(enqueue(item('Angst')))
     expect(store.getState().videoQueue).toHaveLength(1)
 
-    // The same phrase in another sentence is still a different sense.
-    store.dispatch(enqueue({ ...item('Angst'), sentence: 'Ein anderer Satz.' }))
-    expect(store.getState().videoQueue).toHaveLength(2)
+    // A phrase word is a separate entry from the phrase itself.
+    store.dispatch(enqueue(item('vor')))
+    expect(store.getState().videoQueue.map((entry) => entry.surface)).toEqual(['Angst', 'vor'])
+  })
+
+  it('does not add a phrase row after its word row was removed', () => {
+    const store = configureStore({ reducer: { videoQueue: queueReducer } })
+    store.dispatch(enqueue(item('Angst')))
+    const id = store.getState().videoQueue[0]!.id
+    store.dispatch(dequeue(id))
+    store.dispatch(
+      persianReady({
+        surface: 'Angst',
+        persian: 'ترس',
+        lemma: 'Angst vor',
+        sentence: 'Ein Satz.',
+      }),
+    )
+    expect(store.getState().videoQueue).toHaveLength(0)
+  })
+
+  it('respects the queue limit when a late answer adds the phrase row', () => {
+    const store = configureStore({ reducer: { videoQueue: queueReducer } })
+    store.dispatch(enqueue(item('Angst')))
+    store.dispatch(
+      persianReady({
+        surface: 'Angst',
+        persian: 'ترس',
+        lemma: 'Angst vor',
+        sentence: 'Ein Satz.',
+        queueLimit: 1,
+      }),
+    )
+    expect(store.getState().videoQueue.map((entry) => entry.surface)).toEqual(['Angst'])
   })
 
   it('tracks instant-lookup Persian meanings by surface', () => {

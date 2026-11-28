@@ -445,6 +445,11 @@ describe('word-form recognition', () => {
     expect(INSTANT_FORM_HINTS_RULE).toContain('warten auf')
     expect(INSTANT_FORM_HINTS_RULE).toContain('Angst vor')
     expect(INSTANT_FORM_HINTS_RULE).toContain('Phrase or idiom')
+    // The dependent word of a unit resolves to the whole unit too.
+    expect(INSTANT_FORM_HINTS_RULE).toContain('Dependent word of a unit')
+    expect(INSTANT_FORM_HINTS_RULE).toContain('"vor" in "Angst vor Hunden"')
+    expect(INSTANT_FORM_HINTS_RULE).toContain('"auf" in "Ich warte auf den Bus"')
+    expect(INSTANT_FORM_HINTS_RULE).toContain('"an" in "Ich fange morgen an"')
     // The tapped word is not forced into a dictionary base form.
     expect(INSTANT_FORM_HINTS_RULE).toContain('Do not return "gehen"')
     expect(INSTANT_FORM_HINTS_RULE).toContain('copy the selection exactly')

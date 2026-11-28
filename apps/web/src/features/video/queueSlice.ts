@@ -106,9 +106,25 @@ export function queueUnitWords(unit: string): string[] {
 }
 
 /**
- * True when tapping `surface` in `sentence` means this queue row. The row's
- * whole recognised unit counts, so tapping any word of "Angst vor" toggles the
- * same phrase entry instead of queueing the word again.
+ * True when this row is the entry for exactly this surface in this sentence.
+ * Word and phrase rows are separate entries, so this is the dedupe/toggle
+ * identity; `queueItemMatchesWord` additionally sees phrase membership.
+ */
+export function queueItemMatchesSurface(
+  item: Pick<QueueItem, 'surface' | 'sentence'>,
+  surface: string,
+  sentence: string,
+): boolean {
+  return (
+    item.sentence === sentence &&
+    item.surface.trim().toLocaleLowerCase('de') === surface.trim().toLocaleLowerCase('de')
+  )
+}
+
+/**
+ * True when `surface` belongs to this row's recognised unit. A phrase row
+ * matches every word of "Angst vor"; the word row for "Angst" only matches
+ * itself.
  */
 export function queueItemMatchesWord(
   item: Pick<QueueItem, 'surface' | 'sentence' | 'persianLemma' | 'infinitive'>,
@@ -266,10 +282,10 @@ const queueSlice = createSlice({
       const inVideo = state.filter((item) => queueItemVideoKey(item) === videoKey)
       if (inVideo.length >= MAX_QUEUE_ITEMS) return
       const { surface, sentence } = action.payload
-      // Same unit in a different sentence is a different sense/particle. The
-      // recognised phrase counts as the whole row, so its other words do not
-      // enqueue the same phrase twice.
-      if (inVideo.some((item) => queueItemMatchesWord(item, surface, sentence))) return
+      // Word and phrase rows are separate entries: dedupe only the exact
+      // surface. The caller enqueues the tapped word and, when the instant
+      // answer recognised one, the phrase next to it.
+      if (inVideo.some((item) => queueItemMatchesSurface(item, surface, sentence))) return
       state.push({
         persian: null,
         persianStatus: 'idle',
@@ -334,6 +350,8 @@ const queueSlice = createSlice({
         sentence?: string | null
         videoKey?: string | null
         model?: string | null
+        /** User-facing cap, so a late phrase row does not overfill the queue. */
+        queueLimit?: number
       }>,
     ) {
       const matches = (entry: QueueItem): boolean =>
@@ -351,6 +369,50 @@ const queueSlice = createSlice({
           ? state.find(matches)
           : exact
       if (item) {
+        const lemma = action.payload.lemma?.trim() ?? ''
+        const surface = item.surface.trim()
+        if (lemma && lemma.toLocaleLowerCase('de') !== surface.toLocaleLowerCase('de')) {
+          // The instant answer explains the larger unit, not the tapped word.
+          // Keep the word row for its own meaning and give the recognised unit
+          // a separate row carrying this answer.
+          item.persianStatus = item.persian ? 'ready' : 'idle'
+          const videoKey = queueItemVideoKey(item)
+          const sentence = action.payload.sentence ?? item.sentence
+          const existing = state.find(
+            (entry) =>
+              queueItemVideoKey(entry) === videoKey &&
+              queueItemMatchesSurface(entry, lemma, sentence),
+          )
+          if (existing) {
+            existing.persian = action.payload.persian
+            existing.persianNote = action.payload.persianNote ?? null
+            existing.persianLemma = lemma
+            existing.persianFormNote = action.payload.formNote ?? null
+            existing.persianStatus = 'ready'
+            if (action.payload.sentence !== undefined)
+              existing.persianSentence = action.payload.sentence
+            if (action.payload.model !== undefined) existing.persianModel = action.payload.model
+            return
+          }
+          const limit = Math.min(action.payload.queueLimit ?? MAX_QUEUE_ITEMS, MAX_QUEUE_ITEMS)
+          const inVideo = state.filter((entry) => queueItemVideoKey(entry) === videoKey)
+          if (inVideo.length >= limit) return
+          state.push({
+            ...item,
+            id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+            surface: lemma,
+            infinitive: null,
+            particle: null,
+            persian: action.payload.persian,
+            persianNote: action.payload.persianNote ?? null,
+            persianLemma: lemma,
+            persianFormNote: action.payload.formNote ?? null,
+            persianStatus: 'ready',
+            persianSentence: action.payload.sentence ?? item.sentence,
+            persianModel: action.payload.model ?? null,
+          })
+          return
+        }
         item.persian = action.payload.persian
         item.persianNote = action.payload.persianNote ?? null
         item.persianLemma = action.payload.lemma ?? null

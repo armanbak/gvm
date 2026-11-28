@@ -76,7 +76,10 @@ import {
   persianLoading,
   persianReady,
   queueForVideo,
+  queueItemMatchesSurface,
   queueItemMatchesWord,
+  queueUnit,
+  queueUnitWords,
   videoKeyFor,
 } from './queueSlice'
 import { WatchPlayerBar } from './WatchPlayerBar'
@@ -1010,6 +1013,7 @@ export default function WatchPage() {
             sentence,
             videoKey,
             model: bubbleModel,
+            queueLimit,
           }),
         )
         return result
@@ -1018,7 +1022,7 @@ export default function WatchPage() {
         return { persian: null, persianNote: null, error: persianErrorMessage(error) }
       }
     },
-    [dispatch, generatePersianOnly, bubbleModel, videoKey],
+    [dispatch, generatePersianOnly, bubbleModel, videoKey, queueLimit],
   )
 
   // Tell background prefetch to stand down while the reader waits for a tap.
@@ -1059,41 +1063,82 @@ export default function WatchPage() {
 
   const handleQueue = useCallback(
     (surface: string, sentence: string, atTime?: number, cue?: string) => {
-      const existing = currentQueue.find((item) => queueItemMatchesWord(item, surface, sentence))
-      // A second tap on the same word in the same sentence removes it; the
-      // next tap adds it again, so the highlight behaves like a toggle. A
-      // recognised phrase is one entry: tapping any of its words toggles the
-      // whole phrase.
+      const existing = currentQueue.find((item) => queueItemMatchesSurface(item, surface, sentence))
+      // A second tap on the same word in the same sentence removes that word.
+      // A recognised phrase is its own row next to it; drop the phrase with the
+      // last constituent word so the pair toggles together.
       if (existing) {
         dispatch(dequeue(existing.id))
+        for (const item of currentQueue) {
+          if (item.id === existing.id || !queueItemMatchesWord(item, surface, sentence)) continue
+          const unit = queueUnit(item).trim().toLocaleLowerCase('de')
+          const hasOtherWord = currentQueue.some(
+            (other) =>
+              other.id !== existing.id &&
+              other.id !== item.id &&
+              other.sentence === sentence &&
+              other.surface.trim().toLocaleLowerCase('de') !== unit &&
+              queueUnitWords(unit).includes(other.surface.trim().toLocaleLowerCase('de')),
+          )
+          if (!hasOtherWord) dispatch(dequeue(item.id))
+        }
         setQueueFull(false)
         return
       }
-      if (currentQueue.length >= queueLimit) {
+      // In instant modes the bubble may already have recognised the full unit
+      // (separable infinitive, fixed preposition or phrase). Queue the tapped
+      // word as its own entry and, when the answer is ready, the recognised
+      // unit as a separate entry. Queue-only mode has no instant answer and
+      // keeps the clicked word; a failed or unavailable model does the same.
+      const cached =
+        subtitleTap === 'queue' ? null : readPersianCache(videoKey, surface, sentence, bubbleModel)
+      const lemma = cached?.lemma?.trim() ?? ''
+      const phrase =
+        lemma && lemma.toLocaleLowerCase('de') !== surface.trim().toLocaleLowerCase('de')
+          ? lemma
+          : null
+      const phraseExists = phrase
+        ? currentQueue.some((item) => queueItemMatchesSurface(item, phrase, sentence))
+        : false
+      const needed = 1 + (phrase && !phraseExists ? 1 : 0)
+      if (currentQueue.length + needed > queueLimit) {
         setQueueFull(true)
         return
       }
-      // In instant modes the bubble may already have recognised the full unit
-      // (separable infinitive, fixed preposition or phrase). Store it so the
-      // queue looks up that unit instead of the clicked surface. Queue-only
-      // mode has no instant answer and keeps the clicked word, and a failed or
-      // unavailable model simply leaves the field empty too.
-      const cached =
-        subtitleTap === 'queue' ? null : readPersianCache(videoKey, surface, sentence, bubbleModel)
       setQueueFull(false)
+      const base = {
+        surface,
+        sentence,
+        cue: cue ?? null,
+        videoId: youtubeId,
+        videoTitle: studyTitle,
+        videoKey: videoKey ?? undefined,
+        // A word queued from the transcript belongs to its cue, not to
+        // whatever position the video happens to be paused at.
+        time: atTime ?? time,
+        groupId: playing?.groupId ?? null,
+        categoryId: playing?.categoryId ?? null,
+      }
+      if (cached?.persian && phrase) {
+        dispatch(enqueue(base))
+        dispatch(
+          enqueue({
+            ...base,
+            surface: phrase,
+            persian: cached.persian,
+            persianNote: cached.persianNote ?? null,
+            persianLemma: phrase,
+            persianFormNote: cached.formNote ?? null,
+            persianStatus: 'ready',
+            persianSentence: sentence,
+            persianModel: bubbleModel,
+          }),
+        )
+        return
+      }
       dispatch(
         enqueue({
-          surface,
-          sentence,
-          cue: cue ?? null,
-          videoId: youtubeId,
-          videoTitle: studyTitle,
-          videoKey: videoKey ?? undefined,
-          // A word queued from the transcript belongs to its cue, not to
-          // whatever position the video happens to be paused at.
-          time: atTime ?? time,
-          groupId: playing?.groupId ?? null,
-          categoryId: playing?.categoryId ?? null,
+          ...base,
           ...(cached?.persian
             ? {
                 persian: cached.persian,

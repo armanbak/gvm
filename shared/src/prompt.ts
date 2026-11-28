@@ -759,11 +759,15 @@ Always return "lemma" and "formNote" for the selection as it is used in the tapp
 4. Phrase or idiom: if the selection only makes sense as part of a fixed expression ("es geht um", "auf jeden Fall"), "lemma" is the full expression as it appears. If the selection is already the phrase, copy it.
 5. Otherwise copy the selection exactly into "lemma". Do not turn a conjugated non-separable verb into an infinitive, a plural noun into a singular, or an inflected adjective into its positive. "lemma" must never be a general base form that loses the tapped form's meaning.
 6. Never invent a split, preposition, expression or extra words the tapped line does not support. When in doubt, copy the selection.
+7. Dependent word of a unit: if the tapped selection is the fixed preposition, separable particle or other dependent word of a unit the line shows ("vor" in "Angst vor Hunden", "auf" in "Ich warte auf den Bus", "an" in "Ich fange morgen an"), "lemma" is that whole unit ("Angst vor", "warten auf", "anfangen") and "persian" explains the unit. Only do this when the line clearly uses the dependent word inside that unit; a preposition that governs its own object stays the selection.
 
 "formNote" is one short sentence in Persian naming the split form, fixed preposition or phrase the learner should remember. Set it whenever "lemma" differs from the selection, and whenever a fixed preposition belongs to the meaning even if "lemma" copies the selection. Set it to null only when "lemma" equals the selection and no extra form belongs to this meaning. Keep "persianNote" for the contextual meaning and explanation; grammar belongs in "formNote".
 Example: SELECTION "fange" in "Ich fange morgen mit dem Kurs an" → "lemma": "anfangen", "formNote": "فعل جداشدنی: fange … an", and "persian" is the meaning of "anfangen".
 Example: SELECTION "warte" in "Ich warte auf den Bus" → "lemma": "warten auf", "formNote": "با حرف اضافهٔ auf: warten auf", and "persian" is the meaning of "warten auf", not bare "warten".
 Example: SELECTION "Angst" in "Ich habe Angst vor Hunden" → "lemma": "Angst vor", "formNote": "اسم با حرف اضافهٔ vor: Angst vor", and "persian" explains the fear in this line.
+Example: SELECTION "vor" in "Ich habe Angst vor Hunden" → "lemma": "Angst vor", "formNote": "اسم با حرف اضافهٔ vor: Angst vor", and "persian" explains the fear in this line.
+Example: SELECTION "auf" in "Ich warte auf den Bus" → "lemma": "warten auf", "formNote": "با حرف اضافهٔ auf: warten auf", and "persian" is the meaning of "warten auf", not bare "auf".
+Example: SELECTION "an" in "Ich fange morgen an" → "lemma": "anfangen", "formNote": "فعل جداشدنی: fange … an", and "persian" is the meaning of "anfangen", not bare "an".
 Example: SELECTION "ging" in "Er ging nach Hause" → "lemma": "ging" (no separable prefix or fixed preposition), "formNote": null. Do not return "gehen".`
 
 /**

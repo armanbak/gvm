@@ -725,7 +725,7 @@ describe('WatchPage', () => {
     expect(store.getState().videoQueue[0]?.cue).toBe('Hallo Welt')
   })
 
-  it('toggles a recognised phrase from any of its words', async () => {
+  it('queues the tapped word and the recognised phrase separately', async () => {
     const store = renderPage({ subtitleMode: 'lines' })
     openPlayer()
 
@@ -756,15 +756,36 @@ describe('WatchPage', () => {
       )
     })
 
-    // The instant answer turned the row into the phrase "Hallo Welt", so both
-    // words mark the one entry.
+    // The instant answer keeps the tapped word as its own row and adds the
+    // recognised phrase next to it.
+    expect(store.getState().videoQueue.map((entry) => entry.surface)).toEqual([
+      'Hallo',
+      'Hallo Welt',
+    ])
     expect(
       screen.getAllByRole('button', { name: 'Remove Hallo from the queue' })[0],
     ).toHaveAttribute('data-queued', 'true')
-    const welt = screen.getAllByRole('button', { name: 'Remove Welt from the queue' })[0]!
+    const welt = screen.getAllByRole('button', { name: 'Queue Welt' })[0]!
     expect(welt).toHaveAttribute('data-queued', 'true')
 
+    // Tapping the second phrase word adds that word; the phrase is not
+    // duplicated.
     fireEvent.click(welt)
+    expect(store.getState().videoQueue.map((entry) => entry.surface)).toEqual([
+      'Hallo',
+      'Hallo Welt',
+      'Welt',
+    ])
+
+    // Removing it again keeps the phrase because "Hallo" is still queued.
+    fireEvent.click(screen.getAllByRole('button', { name: 'Remove Welt from the queue' })[0]!)
+    expect(store.getState().videoQueue.map((entry) => entry.surface)).toEqual([
+      'Hallo',
+      'Hallo Welt',
+    ])
+
+    // Removing the last constituent word removes the phrase row too.
+    fireEvent.click(screen.getAllByRole('button', { name: 'Remove Hallo from the queue' })[0]!)
     expect(store.getState().videoQueue).toHaveLength(0)
   })
 

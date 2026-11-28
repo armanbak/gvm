@@ -155,6 +155,17 @@ describe('QueuePanel auto-fetch', () => {
     expect(screen.getByText('warte')).toBeInTheDocument()
   })
 
+  it('lists the tapped word and the recognised phrase as separate entries', () => {
+    renderPanel([item('Angst', 1), item('Angst vor', 2, { persianLemma: 'Angst vor' })])
+
+    expect(screen.getByText('Angst')).toBeInTheDocument()
+    expect(screen.getByText('Angst vor')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Remove Angst from the queue' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Remove Angst vor from the queue' }),
+    ).toBeInTheDocument()
+  })
+
   it('collapses the queue list and expands it again', () => {
     renderPanel([item('Haus', 1), item('Baum', 2)])
 

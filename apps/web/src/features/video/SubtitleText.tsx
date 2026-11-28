@@ -124,8 +124,8 @@ export function SubtitleText({
   )
   // Queue rows are sentence-bound. Only mark the same word in the same
   // sentence, so a homonym in another cue does not look queued by mistake.
-  // A recognised phrase marks every word of the phrase: the queue stores and
-  // toggles the phrase as one unit, not just the word that was tapped.
+  // A recognised phrase is its own queue row next to the tapped word, and
+  // every word of that phrase stays highlighted.
   const queuedWords = useMemo(() => {
     const words = new Set<string>()
     for (const item of queuedPersian) {
@@ -134,6 +134,16 @@ export function SubtitleText({
       for (const word of queueUnitWords(queueUnit(item))) words.add(word)
     }
     return words
+  }, [queuedPersian, sentence])
+  // Toggling acts on the exact entry: tapping "vor" adds the word "vor" even
+  // when the phrase "Angst vor" is already queued and highlights it.
+  const queuedSurfaces = useMemo(() => {
+    const surfaces = new Set<string>()
+    for (const item of queuedPersian) {
+      if (item.sentence !== sentence) continue
+      surfaces.add(item.surface.toLocaleLowerCase('de'))
+    }
+    return surfaces
   }, [queuedPersian, sentence])
 
   // A bubble outliving its cue (seek unmounts it) must not wedge the video
@@ -350,7 +360,7 @@ export function SubtitleText({
     // bubble, so prefetching that tap would only waste a request.
     if (tap === 'persian') {
       const surface = word.toLocaleLowerCase('de')
-      if (queuedWords.has(surface)) return
+      if (queuedSurfaces.has(surface)) return
     }
     const hit = queuedPersian.find((item) => item.surface.toLowerCase() === word.toLowerCase())
     const fresh = hit && hit.persianSentence === sentence ? hit : null
@@ -388,7 +398,7 @@ export function SubtitleText({
     const anchor = anchorFrom(event.currentTarget)
     const selection = word
     const surface = word.toLocaleLowerCase('de')
-    const wasQueued = queuedWords.has(surface)
+    const wasQueued = queuedSurfaces.has(surface)
     const queueKey = surface
 
     if (tap === 'queue') {
@@ -446,11 +456,18 @@ export function SubtitleText({
     const prefetchable = tap === 'persian' || tap === 'persian_only'
     const surface = token.word.toLocaleLowerCase('de')
     const queued = queuedWords.has(surface)
+    const exactQueued = queuedSurfaces.has(surface)
     return (
       <button
         type="button"
         data-queued={queued ? 'true' : undefined}
-        title={queued ? 'In the queue — click to remove' : undefined}
+        title={
+          exactQueued
+            ? 'In the queue — click to remove'
+            : queued
+              ? 'Part of a queued phrase — click to add this word'
+              : undefined
+        }
         className={[
           'select-none rounded px-0.5 font-medium underline underline-offset-4',
           queued
@@ -464,7 +481,7 @@ export function SubtitleText({
         aria-label={
           prefetchable
             ? `Show Persian meaning of ${token.word}`
-            : queued
+            : exactQueued
               ? `Remove ${token.word} from the queue`
               : `Queue ${token.word}`
         }
@@ -506,8 +523,8 @@ export function SubtitleText({
           bubble={bubble}
           tap={tap}
           queued={
-            queuedWords.has(bubble.word.toLocaleLowerCase('de')) ||
-            queuedWords.has(bubble.selection.toLocaleLowerCase('de'))
+            queuedSurfaces.has(bubble.word.toLocaleLowerCase('de')) ||
+            queuedSurfaces.has(bubble.selection.toLocaleLowerCase('de'))
           }
           onClose={closeBubble}
           onRetry={() => explainWord(bubble.word, bubble.selection, bubble.anchor)}
