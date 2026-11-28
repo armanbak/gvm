@@ -13,6 +13,9 @@ export function NavigationSection() {
   const navOrder = useAppSelector((state) => state.settings.navOrder)
   const hiddenNavItems = useAppSelector((state) => state.settings.hiddenNavItems)
   const hidden = new Set(hiddenNavItems)
+  // Only ids this client renders; other clients' destinations stay in the
+  // saved order but have no row here.
+  const knownOrder = navOrder.filter((id) => NAV_ITEM_BY_ID.has(id))
 
   return (
     <section className="card" aria-labelledby="settings-navigation">
@@ -37,7 +40,7 @@ export function NavigationSection() {
       </div>
 
       <ul className="space-y-2">
-        {navOrder.map((id, index) => {
+        {knownOrder.map((id, index) => {
           const item = NAV_ITEM_BY_ID.get(id)
           if (!item) return null
           const isHidden = hidden.has(id)
@@ -70,7 +73,7 @@ export function NavigationSection() {
                 className="icon-btn size-8 shrink-0"
                 aria-label={`Move ${item.label} down`}
                 title="Move down"
-                disabled={index === navOrder.length - 1}
+                disabled={index === knownOrder.length - 1}
                 onClick={() => dispatch(moveNavItem({ id, direction: 'down' }))}
               >
                 <ArrowDown size={16} weight="bold" />

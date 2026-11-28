@@ -194,6 +194,7 @@ export const NAV_ITEM_IDS = [
   'library',
   'read',
   'learn',
+  'focus',
   'watch',
   'lab',
   'review',

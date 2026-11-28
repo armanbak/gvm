@@ -34,6 +34,7 @@ import {
   type UiFont,
   type WordsPerPage,
 } from '@wortschatz/shared/settings'
+import { NAV_ITEM_ID_SET } from '../../components/layout/navItems'
 
 const STORAGE_KEY = 'wortschatz.settings.v1'
 
@@ -179,11 +180,23 @@ const settingsSlice = createSlice({
     setShowQuickAccounts(state, action: PayloadAction<boolean>) {
       state.showQuickAccounts = action.payload
     },
-    /** Swap one destination with its neighbour; hidden items keep their slot. */
+    /**
+     * Swap one destination with its nearest rendered neighbour. Shared settings
+     * may contain ids for other clients (for example the Android-only Focus
+     * tab); those keep their slot and are skipped here.
+     */
     moveNavItem(state, action: PayloadAction<{ id: NavItemId; direction: 'up' | 'down' }>) {
       const index = state.navOrder.indexOf(action.payload.id)
       if (index < 0) return
-      const next = action.payload.direction === 'up' ? index - 1 : index + 1
+      const step = action.payload.direction === 'up' ? -1 : 1
+      let next = index + step
+      while (
+        next >= 0 &&
+        next < state.navOrder.length &&
+        !NAV_ITEM_ID_SET.has(state.navOrder[next]!)
+      ) {
+        next += step
+      }
       if (next < 0 || next >= state.navOrder.length) return
       const [item] = state.navOrder.splice(index, 1)
       if (item) state.navOrder.splice(next, 0, item)

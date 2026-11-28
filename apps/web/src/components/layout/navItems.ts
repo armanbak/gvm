@@ -35,6 +35,9 @@ export const NAV_ITEMS: NavItem[] = [
 
 export const NAV_ITEM_BY_ID = new Map<NavItemId, NavItem>(NAV_ITEMS.map((item) => [item.id, item]))
 
+/** Destination ids this client renders; shared settings also carry other clients' ids. */
+export const NAV_ITEM_ID_SET: ReadonlySet<NavItemId> = new Set(NAV_ITEMS.map((item) => item.id))
+
 /**
  * Applies the saved order and hides the chosen destinations. Unknown ids are
  * ignored defensively; destinations missing from an old saved order keep their
