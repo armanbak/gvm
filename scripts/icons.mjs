@@ -3,14 +3,15 @@
  * artwork is the same mark as `LogoMark`, rasterised through the Playwright
  * browser that the e2e suite already ships, so the app and its icons agree.
  *
- * The mark is a rounded square, never a circle. Android launchers apply their
- * own adaptive mask (circle, squircle, rounded square) to the maskable icon,
- * so that variant is full-bleed accent with the book inside the 80% safe
- * circle; the rounded-square icons are for every surface that shows artwork
- * as-is (favicon, Windows/Linux, iOS via apple-touch-icon). The maskable art
- * is kept deliberately compact so the mark does not feel oversized next to
- * other apps, and full-bleed so the Android splash shows a big, solid tile
- * instead of a small circle floating in background-coloured padding.
+ * The mark is the native app's tile (`gvm-nativ`'s `logo-icon.svg`): a single
+ * monoline W on a rounded square, never a circle. Android launchers apply
+ * their own adaptive mask (circle, squircle, rounded square) to the maskable
+ * icon, so that variant is full-bleed with the W inside the 80% safe circle;
+ * the rounded-square icons are for every surface that shows artwork as-is
+ * (favicon, Windows/Linux, iOS via apple-touch-icon). The maskable art is
+ * kept deliberately compact so the mark does not feel oversized next to other
+ * apps, and full-bleed so the Android splash shows a big, solid tile instead
+ * of a small circle floating in background-coloured padding.
  *
  * Run: node scripts/icons.mjs
  */
@@ -25,28 +26,17 @@ const iconDir = resolve(publicDir, 'icons')
 mkdirSync(iconDir, { recursive: true })
 
 const COLORS = {
-  accent: '#5563c1',
+  // The native tile colour (`logo-icon.svg`), not the web default accent:
+  // these static icons are what installers and browsers show before the app
+  // (and its accent) loads, so they match the native app icon pixel for pixel.
+  accent: '#2b2350',
   background: '#f6f4ef',
-  der: '#4c7bd9',
-  die: '#d4607a',
-  das: '#4fae86',
-  derSoft: '#e6eefb',
-  dieSoft: '#fbe8ed',
-  dasSoft: '#e4f4ec',
+  foreground: '#fffdf7',
 }
 
-/** The open book, its "W", and the der/die/das dots — copied from LogoMark. */
-const BOOK = `
-  <path d="M32 25.5c-3.6-2.9-8.4-4.4-13.4-4.4H15v21.4h3.4c5 0 9.9 1.5 13.6 4.4" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M32 25.5c3.6-2.9 8.4-4.4 13.4-4.4H49v21.4h-3.4c-5 0-9.9 1.5-13.6 4.4" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M35 30.5 38.5 37.5 42 30.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M42 30.5 45.5 37.5 49 30.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="26" cy="50" r="3" fill="${COLORS.derSoft}"/>
-  <circle cx="32" cy="50" r="3" fill="${COLORS.dieSoft}"/>
-  <circle cx="38" cy="50" r="3" fill="${COLORS.dasSoft}"/>
-  <circle cx="26" cy="50" r="1.6" fill="${COLORS.der}"/>
-  <circle cx="32" cy="50" r="1.6" fill="${COLORS.die}"/>
-  <circle cx="38" cy="50" r="1.6" fill="${COLORS.das}"/>
+/** The monoline "W" — copied from `LogoMark` / the native `logo-icon.svg`. */
+const W = `
+  <path d="M11 16L22.5 48L32 25L41.5 48L53 16" fill="none" stroke="${COLORS.foreground}" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
 `
 
 /**
@@ -55,17 +45,18 @@ const BOOK = `
  *   that show the artwork as-is, edge-to-edge for iOS (which applies its own
  *   corner radius), and a full-bleed tile for the Android adaptive mask.
  *
- * The glyph is 0.92 of the original drawing on rounded/full icons, which
- * leaves a comfortable margin inside the card, and 0.86 on the maskable one,
- * which keeps every stroke and all three dots inside the 80% safe circle.
+ * Rounded icons reuse the native tile exactly as drawn (inset plate, corner
+ * radius 15, unscaled W). The maskable one shrinks the W to 0.86, which keeps
+ * every stroke inside the 80% safe circle.
  */
 function artwork(size, style) {
-  const scale = { rounded: 0.92, full: 0.92, maskable: 0.86 }[style]
+  const scale = { rounded: 1, full: 1, maskable: 0.86 }[style]
   const plate =
     style === 'rounded'
-      ? `<rect width="64" height="64" rx="11" fill="${COLORS.accent}"/>`
+      ? `<rect x="2" y="2" width="60" height="60" rx="15" fill="${COLORS.accent}"/>`
       : `<rect width="64" height="64" fill="${COLORS.accent}"/>`
-  const mark = `<g transform="translate(32 32) scale(${scale}) translate(-32 -32)">${BOOK}</g>`
+  const mark =
+    scale === 1 ? W : `<g transform="translate(32 32) scale(${scale}) translate(-32 -32)">${W}</g>`
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 64 64">${plate}${mark}</svg>`
 }
 

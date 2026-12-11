@@ -602,16 +602,16 @@ INVALID_ARGUMENT` once arrays nest three deep (words → meanings →
   icons and the maskable variants can never disagree with the app. Re-run it
   with `npm run icons`; `CHROMIUM_PATH` selects a system browser when
   Playwright's own Chromium is not installed.
-- **The mark is a rounded square everywhere, never a circle.** The in-app
-  `LogoMark` uses `rx="10"` on its 60px plate and the generated icons use
-  `rx="11"` on a 64-unit viewBox, a small corner rather than a pill or a disc.
-  The rounded 192/512 icons draw the book at 92%, which keeps the mark from
-  feeling oversized next to other launcher icons, and `apple-touch-icon.png`
-  is edge-to-edge accent because iOS supplies its own corner radius.
+- **The mark is the native app's, a rounded square, never a circle.** The
+  open-book mark was replaced by `gvm-nativ`'s single monoline W: `LogoMark`
+  uses `rx="15"` on its 60px plate and the generated rounded icons reuse that
+  inset plate as drawn, with the static tile in the native `#2b2350` while
+  the in-app tile follows the accent colour. `apple-touch-icon.png` is
+  edge-to-edge because iOS supplies its own corner radius.
 - **The maskable icons are full-bleed, not padded.** Android applies its own
   mask (circle, squircle or rounded square), so `maskable-384.png` and
-  `maskable-512.png` fill the tile with accent and shrink the book to 86%,
-  keeping every stroke and the der/die/das dots inside the 80% safe circle.
+  `maskable-512.png` fill the tile and shrink the W to 86%, keeping every
+  stroke inside the 80% safe circle.
   The same artwork therefore survives any launcher mask without a ring of
   background-coloured padding.
 - **`theme_color` follows the light background** (`#f6f4ef`), matching the
