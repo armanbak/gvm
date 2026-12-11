@@ -1,10 +1,11 @@
 /**
  * The Wortschatz mark — the native app's mark (`gvm-nativ`'s `logo.tsx` and
- * `assets/images/logo-icon.svg`): a single monoline W, one continuous stroke
- * with rounded joins and terminals, on a flat tile. Nothing else. The tile
- * follows the accent colour so custom palettes still recolour it, as on
- * native; the static icons rasterise the same geometry (see
- * scripts/icons.mjs), so the mark never reads as a circle.
+ * `assets/images/logo-icon.svg`): a flowing cursive w, one smooth handwritten
+ * stroke with rounded valleys, in white on a subtle gradient tile. One
+ * geometry everywhere. In-app the gradient follows the accent colour
+ * (`--accent` to `--accent-strong`, so custom palettes still recolour it, as
+ * on native); the static icons use the fixed brand gradient instead (see
+ * scripts/icons.mjs). The tile is a rounded square, never a circle.
  */
 interface LogoProps {
   size?: number
@@ -22,13 +23,18 @@ export function LogoMark({ size = 40, className }: { size?: number; className?: 
       aria-label="Wortschatz"
       className={className}
     >
-      <rect x="2" y="2" width="60" height="60" rx="15" fill="var(--accent)" />
+      <defs>
+        <linearGradient id="logo-tile" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="var(--accent)" />
+          <stop offset="1" stopColor="var(--accent-strong)" />
+        </linearGradient>
+      </defs>
+      <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#logo-tile)" />
       <path
-        d="M11 16L22.5 48L32 25L41.5 48L53 16"
+        d="M12.5 14.5C14.5 26 17 38 20.5 44.5C22 47.5 25 47 26.5 43.5C28.5 38 30 31 31.5 28C32.5 25.5 34 26 34.8 30C36 36 37.5 41 39.5 44.5C41 47.5 44 47 45.5 43.5C47.5 37 49.5 25 51.5 14.5"
         fill="none"
-        stroke="#FFFDF7"
-        strokeWidth="5.6"
-        strokeLinejoin="round"
+        stroke="#FFFFFF"
+        strokeWidth="6.2"
         strokeLinecap="round"
       />
     </svg>

@@ -3,8 +3,8 @@
  * artwork is the same mark as `LogoMark`, rasterised through the Playwright
  * browser that the e2e suite already ships, so the app and its icons agree.
  *
- * The mark is the native app's tile (`gvm-nativ`'s `logo-icon.svg`): a single
- * monoline W on a rounded square, never a circle. Android launchers apply
+ * The mark is the native app's tile (`gvm-nativ`'s `logo-icon.svg`): a flowing
+ * cursive w on a rounded square, never a circle. Android launchers apply
  * their own adaptive mask (circle, squircle, rounded square) to the maskable
  * icon, so that variant is full-bleed with the W inside the 80% safe circle;
  * the rounded-square icons are for every surface that shows artwork as-is
@@ -26,18 +26,22 @@ const iconDir = resolve(publicDir, 'icons')
 mkdirSync(iconDir, { recursive: true })
 
 const COLORS = {
-  // The native tile colour (`logo-icon.svg`), not the web default accent:
-  // these static icons are what installers and browsers show before the app
-  // (and its accent) loads, so they match the native app icon pixel for pixel.
-  accent: '#2b2350',
+  // The native launcher gradient (`logo-icon.svg`), not the web default
+  // accent: these static icons are what installers and browsers show before
+  // the app (and its accent) loads, so they match the native app icon.
+  gradientFrom: '#5549e8',
+  gradientTo: '#7c3aed',
   background: '#f6f4ef',
-  foreground: '#fffdf7',
+  foreground: '#ffffff',
 }
 
-/** The monoline "W" — copied from `LogoMark` / the native `logo-icon.svg`. */
+/** The cursive "w" — copied from `LogoMark` / the native `logo-icon.svg`. */
 const W = `
-  <path d="M11 16L22.5 48L32 25L41.5 48L53 16" fill="none" stroke="${COLORS.foreground}" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M12.5 14.5C14.5 26 17 38 20.5 44.5C22 47.5 25 47 26.5 43.5C28.5 38 30 31 31.5 28C32.5 25.5 34 26 34.8 30C36 36 37.5 41 39.5 44.5C41 47.5 44 47 45.5 43.5C47.5 37 49.5 25 51.5 14.5" fill="none" stroke="${COLORS.foreground}" stroke-width="6.2" stroke-linecap="round"/>
 `
+
+/** The diagonal brand gradient — same stops and direction as `logo-icon.svg`. */
+const GRADIENT = `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${COLORS.gradientFrom}"/><stop offset="1" stop-color="${COLORS.gradientTo}"/></linearGradient></defs>`
 
 /**
  * @param {number} size edge length in pixels
@@ -53,8 +57,8 @@ function artwork(size, style) {
   const scale = { rounded: 1, full: 1, maskable: 0.86 }[style]
   const plate =
     style === 'rounded'
-      ? `<rect x="2" y="2" width="60" height="60" rx="15" fill="${COLORS.accent}"/>`
-      : `<rect width="64" height="64" fill="${COLORS.accent}"/>`
+      ? `${GRADIENT}<rect x="2" y="2" width="60" height="60" rx="15" fill="url(#g)"/>`
+      : `${GRADIENT}<rect width="64" height="64" fill="url(#g)"/>`
   const mark =
     scale === 1 ? W : `<g transform="translate(32 32) scale(${scale}) translate(-32 -32)">${W}</g>`
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 64 64">${plate}${mark}</svg>`
