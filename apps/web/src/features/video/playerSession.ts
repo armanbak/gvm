@@ -7,6 +7,9 @@
 export interface PlayerSession {
   playbackRate?: number
   quality?: string
+  /** 0..1, applied to both players for the rest of the browser session. */
+  volume?: number
+  muted?: boolean
 }
 
 const STORAGE_KEY = 'wortschatz.playerSession.v1'
@@ -23,6 +26,11 @@ export function readPlayerSession(): PlayerSession {
           ? parsed.playbackRate
           : undefined,
       quality: typeof parsed.quality === 'string' ? parsed.quality : undefined,
+      volume:
+        typeof parsed.volume === 'number' && Number.isFinite(parsed.volume)
+          ? Math.min(1, Math.max(0, parsed.volume))
+          : undefined,
+      muted: typeof parsed.muted === 'boolean' ? parsed.muted : undefined,
     }
   } catch {
     return {}

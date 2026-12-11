@@ -27,6 +27,7 @@ import {
   List,
   MagnifyingGlass,
   PlayCircle,
+  Trash,
   UploadSimple,
   Users,
   X,
@@ -43,7 +44,28 @@ import { PageHeader } from '../../components/ui/PageHeader'
 import { TextArea, TextField } from '../../components/ui/FormField'
 import { Spinner } from '../../components/ui/Spinner'
 import { EmptyState } from '../../components/ui/EmptyState'
-import { parseSubtitleFile, parseVideoLink } from '../../lib/captions'
+import {
+  decodeSubtitleBytes,
+  parseSubtitleFile,
+  parseVideoLink,
+  shiftCues,
+} from '../../lib/captions'
+import {
+  forgetLocalVideo,
+  getLocalVideo,
+  listLocalVideos,
+  rememberLocalVideo,
+  updateLocalVideoPosition,
+  type LocalVideoEntry,
+} from './localLibrary'
+import {
+  deleteFileHandle,
+  openRememberedFile,
+  pickVideoFile,
+  saveFileHandle,
+  supportsFilePicker,
+} from './localFileAccess'
+import { readSubtitleOffset, writeSubtitleOffset } from './subtitleOffset'
 import { AiDialog } from '../ai/AiDialog'
 import {
   useDeleteHistoryItemMutation,
@@ -204,14 +226,22 @@ const NAV_ITEMS: { view: WatchView; label: string; icon: typeof House }[] = [
   { view: 'player', label: 'Player', icon: PlayCircle },
 ]
 
-/** FileReader text read: works in every browser and in jsdom, unlike Blob.text(). */
-function readUploadText(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
+/**
+ * Reads a subtitle file's bytes and decodes them encoding-aware (UTF-8,
+ * falling back to Windows-1252/UTF-16): a plain UTF-8 read destroys the
+ * ä/ö/ü/ß of the many German .srt files still shipped in Latin-1.
+ */
+async function readUploadText(file: File): Promise<string> {
+  // FileReader (not Blob.arrayBuffer, which jsdom lacks) for the raw bytes,
+  // then the encoding-aware decode so Latin-1 umlauts survive.
+  const bytes = await new Promise<Uint8Array>((resolve, reject) => {
     const reader = new FileReader()
-    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '')
+    reader.onload = () =>
+      resolve(reader.result instanceof ArrayBuffer ? new Uint8Array(reader.result) : new Uint8Array())
     reader.onerror = () => reject(new Error('That subtitle file could not be read.'))
-    reader.readAsText(file)
+    reader.readAsArrayBuffer(file)
   })
+  return decodeSubtitleBytes(bytes)
 }
 
 function viewFromParams(params: URLSearchParams): WatchView {
@@ -328,6 +358,8 @@ export default function WatchPage() {
     () => readPlayerSession().playbackRate ?? playerSpeed,
   )
   const [quality, setQuality] = useState(() => readPlayerSession().quality ?? playerQuality)
+  const [volume, setVolume] = useState(() => readPlayerSession().volume ?? 1)
+  const [muted, setMuted] = useState(() => readPlayerSession().muted ?? false)
   const [qualities, setQualities] = useState<string[]>([])
   const [subtitleLayout, setSubtitleLayout] = useState<SubtitleLayout>(() => playerSubtitleLayout)
   const [playerPlaying, setPlayerPlaying] = useState(false)
@@ -340,7 +372,20 @@ export default function WatchPage() {
   const [activeVideoId, setActiveVideoId] = useState<string | null>(initialVideoId)
   const [selectedVideo, setSelectedVideo] = useState<YoutubeVideoSummary | null>(null)
   // A ref, not state: the subtitle picker reads it in the same tick.
-  const pendingVideoRef = useRef<{ file: File; url: string } | null>(null)
+  const pendingVideoRef = useRef<{
+    file: File
+    url: string
+    /** Set when the file came from the File System Access picker. */
+    handle: FileSystemFileHandle | null
+  } | null>(null)
+  /** Files remembered on this device (`localLibrary`), most recent first. */
+  const [remembered, setRemembered] = useState<LocalVideoEntry[]>(() => listLocalVideos())
+  /** Entry awaiting a re-pick of its video file (no stored handle). */
+  const [relinkEntry, setRelinkEntry] = useState<LocalVideoEntry | null>(null)
+  const relinkInputRef = useRef<HTMLInputElement | null>(null)
+  const videoInputRef = useRef<HTMLInputElement | null>(null)
+  /** Subtitle/audio sync offset for the current video, in seconds. */
+  const [subtitleShift, setSubtitleShift] = useState(0)
   const [pendingVideoName, setPendingVideoName] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -490,10 +535,16 @@ export default function WatchPage() {
         captionsQuery.data?.title ??
         'Video words')
 
-  const cues: CaptionCue[] | null =
+  const rawCues: CaptionCue[] | null =
     source.kind === 'upload'
       ? source.cues
       : (fallbackCues ?? captionsQuery.data?.track.cues ?? null)
+  // The sync offset shifts the cues once, so the overlay, the lines below,
+  // tap-to-seek and prefetch all read the same (spoken) timeline.
+  const cues: CaptionCue[] | null = useMemo(
+    () => (rawCues ? shiftCues(rawCues, subtitleShift) : null),
+    [rawCues, subtitleShift],
+  )
 
   usePersianPrefetch({
     cues,
@@ -655,6 +706,10 @@ export default function WatchPage() {
 
   const timeVideoRef = useRef<string | null>(null)
   const positionRef = useRef(0)
+  const durationRef = useRef(0)
+  // Direct play/pause for the local file, registered by UploadPlayer so the
+  // bar's click toggles synchronously (some engines only honor play() then).
+  const uploadToggleRef = useRef<(() => void) | null>(null)
   const savedInitialRef = useRef<string | null>(null)
   const historyMetaRef = useRef<Record<string, HistoryMeta>>({})
   const historySaverRef = useRef<(videoId: string) => void>(() => {})
@@ -729,9 +784,32 @@ export default function WatchPage() {
     [dispatch, playerUseGlobalLayout, videoKey],
   )
 
+  // Subtitle sync follows the video: each file/track keeps its own offset.
+  useEffect(() => {
+    setSubtitleShift(readSubtitleOffset(videoKey))
+  }, [videoKey])
+
+  const handleSubtitleShiftChange = useCallback(
+    (seconds: number) => {
+      setSubtitleShift(seconds)
+      writeSubtitleOffset(videoKey, seconds)
+    },
+    [videoKey],
+  )
+
+  const refreshRemembered = useCallback(() => {
+    setRemembered(listLocalVideos())
+  }, [])
+
   const handlePlaybackRateChange = useCallback((rate: number) => {
     setPlaybackRate(rate)
     writePlayerSession({ playbackRate: rate })
+  }, [])
+
+  const handleVolumeChange = useCallback((nextVolume: number, nextMuted: boolean) => {
+    setVolume(nextVolume)
+    setMuted(nextMuted)
+    writePlayerSession({ volume: nextVolume, muted: nextMuted })
   }, [])
 
   const handleQualityChange = useCallback((next: string) => {
@@ -750,12 +828,24 @@ export default function WatchPage() {
   }, [playerPlaying])
 
   const handleDurationChange = useCallback((seconds: number) => {
-    setPlayerDuration(Number.isFinite(seconds) && seconds > 0 ? seconds : 0)
+    const value = Number.isFinite(seconds) && seconds > 0 ? seconds : 0
+    durationRef.current = value
+    setPlayerDuration(value)
+  }, [])
+
+  const registerUploadToggle = useCallback((toggle: (() => void) | null) => {
+    uploadToggleRef.current = toggle
   }, [])
 
   const togglePlayback = useCallback(() => {
+    // Local files toggle synchronously in the click handler; the YouTube
+    // embed is cross-origin and still goes through its nonce signal.
+    if (source.kind === 'upload' && source.videoUrl && uploadToggleRef.current) {
+      uploadToggleRef.current()
+      return
+    }
     setTogglePlaybackSignal({ nonce: Date.now() })
-  }, [])
+  }, [source])
 
   // Switching sources restarts playback position and lookup state.
   useEffect(() => {
@@ -803,9 +893,32 @@ export default function WatchPage() {
       if (!isPlaying && youtubeId && timeVideoRef.current === youtubeId) {
         historySaverRef.current(youtubeId)
       }
+      // A local file resumes where it stopped — on this device only.
+      if (!isPlaying && source.kind === 'upload' && source.videoUrl) {
+        updateLocalVideoPosition(
+          source.videoKey,
+          positionRef.current,
+          durationRef.current || null,
+        )
+        refreshRemembered()
+      }
     },
-    [youtubeId],
+    [youtubeId, source, refreshRemembered],
   )
+
+  // Local playback position, flushed periodically and whenever the source
+  // (or the page) goes away, so an interrupted session still resumes.
+  useEffect(() => {
+    if (source.kind !== 'upload' || !source.videoUrl) return
+    const key = source.videoKey
+    const save = () =>
+      updateLocalVideoPosition(key, positionRef.current, durationRef.current || null)
+    const timer = window.setInterval(save, 10_000)
+    return () => {
+      window.clearInterval(timer)
+      save()
+    }
+  }, [source])
 
   const handleEnded = useCallback(() => {
     if (!youtubeId) return
@@ -901,6 +1014,14 @@ export default function WatchPage() {
     }
   }
 
+  /** Holds a picked video (input or system picker) until its subtitle lands. */
+  function acceptPendingVideo(file: File, handle: FileSystemFileHandle | null): void {
+    if (pendingVideoRef.current) URL.revokeObjectURL(pendingVideoRef.current.url)
+    pendingVideoRef.current = { file, url: URL.createObjectURL(file), handle }
+    setPendingVideoName(file.name)
+    setProblem('Video picked — now add its subtitle file.')
+  }
+
   function loadUpload(subtitleFile: File | null): void {
     const pendingVideo = pendingVideoRef.current
     if (!pendingVideo) {
@@ -922,13 +1043,31 @@ export default function WatchPage() {
         if (source.kind === 'upload' && source.videoUrl?.startsWith('blob:')) {
           URL.revokeObjectURL(source.videoUrl)
         }
+        const videoKey = uploadKeyForFile(video.file)
+        // A fresh pick starts at zero unless this exact file was watched
+        // before — then it resumes where that session stopped.
+        setResumeAt(Math.max(0, Math.floor(getLocalVideo(videoKey)?.positionSeconds ?? 0)))
         setSource({
           kind: 'upload',
           name: video.file.name,
           videoUrl: video.url,
           cues,
-          videoKey: uploadKeyForFile(video.file),
+          videoKey,
         })
+        // Remembered on this device only: the file handle (when the picker
+        // offered one) plus the parsed subtitles and resume data. The video
+        // bytes themselves are never uploaded or copied.
+        if (video.handle) void saveFileHandle(videoKey, video.handle)
+        rememberLocalVideo({
+          videoKey,
+          name: video.file.name,
+          size: video.file.size,
+          lastModified: video.file.lastModified,
+          type: video.file.type,
+          subtitleName: subtitleFile.name,
+          cues,
+        })
+        refreshRemembered()
         pendingVideoRef.current = null
         setPendingVideoName(null)
         setSourceOpen(false)
@@ -937,6 +1076,65 @@ export default function WatchPage() {
       .catch((error: unknown) => {
         setProblem(error instanceof Error ? error.message : 'That subtitle file could not be read.')
       })
+  }
+
+  /** Plays a remembered file with its remembered subtitles and resume point. */
+  function playRemembered(entry: LocalVideoEntry, file: File): void {
+    setProblem(null)
+    setNotice(null)
+    setActiveVideoId(null)
+    setPlaying(null)
+    setSelectedVideo(null)
+    setFallbackCues(null)
+    if (source.kind === 'upload' && source.videoUrl?.startsWith('blob:')) {
+      URL.revokeObjectURL(source.videoUrl)
+    }
+    setSource({
+      kind: 'upload',
+      name: entry.name,
+      videoUrl: URL.createObjectURL(file),
+      cues: entry.cues,
+      videoKey: entry.videoKey,
+    })
+    setResumeAt(Math.max(0, Math.floor(entry.positionSeconds)))
+    setSourceOpen(false)
+    setWatchView('player')
+    // Touch the entry so the shelf order follows the last play; the resume
+    // position survives the upsert.
+    rememberLocalVideo({
+      videoKey: entry.videoKey,
+      name: entry.name,
+      size: entry.size,
+      lastModified: entry.lastModified,
+      type: entry.type,
+      subtitleName: entry.subtitleName,
+      cues: entry.cues,
+    })
+    refreshRemembered()
+  }
+
+  /**
+   * Replays from the shelf: straight from disk when a handle was kept, else
+   * the reader re-picks the same file once (subtitles/place already known).
+   */
+  async function playRememberedEntry(entry: LocalVideoEntry): Promise<void> {
+    const file = await openRememberedFile(entry.videoKey).catch(() => null)
+    if (file) {
+      playRemembered(entry, file)
+      return
+    }
+    setRelinkEntry(entry)
+    setNotice(
+      `Pick “${entry.name}” again — its subtitles and your place are remembered on this device.`,
+    )
+    relinkInputRef.current?.click()
+  }
+
+  function forgetRemembered(entry: LocalVideoEntry): void {
+    forgetLocalVideo(entry.videoKey)
+    void deleteFileHandle(entry.videoKey)
+    if (relinkEntry?.videoKey === entry.videoKey) setRelinkEntry(null)
+    refreshRemembered()
   }
 
   /* -------------------------------------------------------------- study tools */
@@ -1432,7 +1630,8 @@ export default function WatchPage() {
                 <div>
                   <h2 className="text-lg font-bold">Open a video</h2>
                   <p className="mt-0.5 text-sm text-muted">
-                    Paste a YouTube link, or upload a local video with its subtitle file.
+                    Paste a YouTube link, or play a video file from this device with its subtitle
+                    file.
                   </p>
                 </div>
                 {(youtubeId || source.kind === 'upload') && (
@@ -1465,12 +1664,36 @@ export default function WatchPage() {
                 </button>
               </div>
               <div className="mt-4 border-t border-border pt-3">
-                <p className="muted-label mb-2">Or upload your own</p>
+                <p className="muted-label mb-2">Or play one from this device</p>
+                <p className="mb-2 text-xs text-muted">
+                  The file stays on your device — it is never uploaded. Wortschatz only remembers
+                  its place here, its subtitles and where you stopped watching.
+                </p>
                 <div className="flex flex-col gap-2 sm:flex-row">
-                  <label className="btn btn-outline flex-1 cursor-pointer">
+                  <label
+                    className="btn btn-outline flex-1 cursor-pointer"
+                    onClick={(event) => {
+                      // Where the File System Access picker exists, use it:
+                      // its handle is what lets the file be replayed later
+                      // without picking it again. Elsewhere the input below
+                      // opens as usual. If the advanced picker fails for any
+                      // reason (older engine, partial implementation), fall
+                      // back to the plain input so picking never dead-ends;
+                      // a deliberate cancel (AbortError, resolved as null)
+                      // is respected and opens nothing.
+                      if (!supportsFilePicker()) return
+                      event.preventDefault()
+                      void pickVideoFile()
+                        .then((picked) => {
+                          if (picked) acceptPendingVideo(picked.file, picked.handle)
+                        })
+                        .catch(() => videoInputRef.current?.click())
+                    }}
+                  >
                     <UploadSimple size={18} weight="bold" />
                     {pendingVideoName ?? 'Video file'}
                     <input
+                      ref={videoInputRef}
                       type="file"
                       accept="video/*"
                       className="hidden"
@@ -1479,11 +1702,7 @@ export default function WatchPage() {
                         const file = event.target.files?.[0] ?? null
                         event.target.value = ''
                         if (!file) return
-                        if (pendingVideoRef.current)
-                          URL.revokeObjectURL(pendingVideoRef.current.url)
-                        pendingVideoRef.current = { file, url: URL.createObjectURL(file) }
-                        setPendingVideoName(file.name)
-                        setProblem('Video picked — now add its subtitle file.')
+                        acceptPendingVideo(file, null)
                       }}
                     />
                   </label>
@@ -1503,6 +1722,69 @@ export default function WatchPage() {
                     />
                   </label>
                 </div>
+                {remembered.length > 0 && (
+                  <div className="mt-4">
+                    <p className="muted-label mb-2">Remembered on this device</p>
+                    <ul className="space-y-1.5">
+                      {remembered.map((entry) => (
+                        <li
+                          key={entry.videoKey}
+                          className="flex items-center gap-2 rounded-xl border border-border bg-surface-2 px-3 py-2"
+                        >
+                          <button
+                            type="button"
+                            className="btn btn-primary min-h-8 shrink-0 px-2.5 text-xs"
+                            aria-label={`Play ${entry.name}`}
+                            onClick={() => void playRememberedEntry(entry)}
+                          >
+                            <PlayCircle size={15} weight="fill" />
+                            Play
+                          </button>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-semibold">{entry.name}</p>
+                            <p className="truncate text-xs text-muted">
+                              {entry.subtitleName ?? 'Saved subtitles'} · {entry.cues.length}{' '}
+                              lines
+                              {entry.positionSeconds >= 1 && (
+                                <> · resume at {formatSeconds(entry.positionSeconds)}</>
+                              )}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            className="icon-btn h-8 w-8 shrink-0"
+                            aria-label={`Forget ${entry.name}`}
+                            title="Forget this file"
+                            onClick={() => forgetRemembered(entry)}
+                          >
+                            <Trash size={15} weight="bold" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                    <input
+                      ref={relinkInputRef}
+                      type="file"
+                      accept="video/*"
+                      className="hidden"
+                      aria-label="Remembered video file"
+                      onChange={(event) => {
+                        const file = event.target.files?.[0] ?? null
+                        event.target.value = ''
+                        const entry = relinkEntry
+                        setRelinkEntry(null)
+                        if (!file || !entry) return
+                        const mismatched = file.name !== entry.name || file.size !== entry.size
+                        playRemembered(entry, file)
+                        if (mismatched) {
+                          setNotice(
+                            `“${file.name}” is not the remembered file (${entry.name}) — it plays with the remembered subtitles anyway.`,
+                          )
+                        }
+                      }}
+                    />
+                  </div>
+                )}
               </div>
               {problem && (
                 <p role="alert" className="mt-3 text-base text-danger">
@@ -1547,6 +1829,8 @@ export default function WatchPage() {
                             playbackRate={playbackRate}
                             quality={quality}
                             onQualitiesChange={setQualities}
+                            volume={volume}
+                            muted={muted}
                           />
                           {cues && (active || subtitleMode === 'overlay') && (
                             <SubtitleCanvas active={active}>
@@ -1587,6 +1871,11 @@ export default function WatchPage() {
                         onSubtitleLayoutChange={handleSubtitleLayoutChange}
                         subtitleMoveMode={subtitleMoveMode}
                         onSubtitleMoveModeChange={setSubtitleMoveMode}
+                        subtitleShift={cues ? subtitleShift : undefined}
+                        onSubtitleShiftChange={handleSubtitleShiftChange}
+                        volume={volume}
+                        muted={muted}
+                        onVolumeChange={handleVolumeChange}
                         playing={playerPlaying}
                         duration={playerDuration}
                         time={time}
@@ -1997,12 +2286,27 @@ export default function WatchPage() {
                           {source.videoUrl && (
                             <UploadPlayer
                               src={source.videoUrl}
-                              onTime={setTime}
+                              onTime={handleTime}
                               seekSignal={seekSignal}
                               paused={bubbleOpen}
                               playbackRate={playbackRate}
+                              volume={volume}
+                              muted={muted}
                               fill={active}
                               onPlayingChange={handlePlayingChange}
+                              onDurationChange={handleDurationChange}
+                              startSeconds={resumeAt}
+                              toggleSignal={togglePlaybackSignal}
+                              autoPlay
+                              onToggleReady={registerUploadToggle}
+                              onEnded={handleEnded}
+                              onError={(code) =>
+                                setNotice(
+                                  code === 4 || code === 3
+                                    ? `“${displayTitle}” can't be played by this browser — its codec or container isn't supported (try an H.264 MP4 or a WebM file). The subtitles still work below.`
+                                    : `“${displayTitle}” could not be played. The subtitles still work below.`,
+                                )
+                              }
                             />
                           )}
                           {cues && (active || (source.videoUrl && subtitleMode === 'overlay')) && (
@@ -2044,6 +2348,16 @@ export default function WatchPage() {
                         onSubtitleLayoutChange={handleSubtitleLayoutChange}
                         subtitleMoveMode={subtitleMoveMode}
                         onSubtitleMoveModeChange={setSubtitleMoveMode}
+                        subtitleShift={cues ? subtitleShift : undefined}
+                        onSubtitleShiftChange={handleSubtitleShiftChange}
+                        volume={volume}
+                        muted={muted}
+                        onVolumeChange={handleVolumeChange}
+                        playing={playerPlaying}
+                        duration={playerDuration}
+                        time={time}
+                        onSeek={source.videoUrl ? seekTo : undefined}
+                        onTogglePlayback={source.videoUrl ? togglePlayback : undefined}
                         seekSeconds={playerSeekSeconds}
                         onRegenerateMeaning={handleRegenerateMeaning}
                         youtube={false}

@@ -5,7 +5,11 @@ import type { MiddlewareHandler } from 'hono'
  * The CSP is `self` only (plus font files from self) because the SPA never
  * inlines scripts — except the Watch tab, which lazy-loads YouTube's player
  * (script + nocookie frames) only after the reader taps a video, and the Read
- * shelf, whose cover images come from gutenberg.org.
+ * shelf, whose cover images come from gutenberg.org. `media-src` allows
+ * `blob:` because local video files and speaking-practice recordings play
+ * from object URLs; without it they fall back to `default-src` and are
+ * blocked in production (Vite dev sends no CSP, so the breakage was
+ * prod-only).
  *
  * Referrer-Policy must stay `strict-origin-when-cross-origin`: YouTube's
  * embed requires a Referer for client identification and shows
@@ -18,7 +22,7 @@ import type { MiddlewareHandler } from 'hono'
  */
 const HEADERS: Record<string, string> = {
   'Content-Security-Policy':
-    "default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://i.ytimg.com https://i9.ytimg.com https://yt3.googleusercontent.com https://yt3.ggpht.com https://www.gutenberg.org; connect-src 'self' https://www.youtube-nocookie.com https://www.youtube.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://www.youtube-nocookie.com https://www.youtube.com; frame-ancestors 'none'",
+    "default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://i.ytimg.com https://i9.ytimg.com https://yt3.googleusercontent.com https://yt3.ggpht.com https://www.gutenberg.org; media-src 'self' blob:; connect-src 'self' https://www.youtube-nocookie.com https://www.youtube.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://www.youtube-nocookie.com https://www.youtube.com; frame-ancestors 'none'",
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   'Permissions-Policy': 'camera=(), microphone=(self), geolocation=(), interest-cohort=()',

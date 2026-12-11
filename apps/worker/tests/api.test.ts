@@ -15,6 +15,10 @@ describe('health and security headers', () => {
     expect(res.headers.get('x-frame-options')).toBe('DENY')
     expect(res.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin')
     expect(res.headers.get('content-security-policy')).toContain("default-src 'self'")
+    // Local video files and speaking recordings play from blob: object URLs;
+    // without an explicit media-src they fall back to default-src and are
+    // blocked in production (dev sends no CSP, so it looked prod-only).
+    expect(res.headers.get('content-security-policy')).toContain("media-src 'self' blob:")
     // Spoken review records with getUserMedia, which a `microphone=()` header
     // would disable even after the learner allows the site permission.
     expect(res.headers.get('permissions-policy')).toContain('microphone=(self)')

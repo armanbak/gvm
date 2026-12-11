@@ -61,6 +61,28 @@ function cleanText(raw: string): string {
 }
 
 /**
+ * Decodes subtitle bytes the way subtitle files actually arrive. German
+ * `.srt` files in the wild are very often Windows-1252 (or UTF-16), and a
+ * plain UTF-8 decode turns ä/ö/ü/ß into replacement characters — the file
+ * then "loads" with its umlauts destroyed. UTF-8 is tried strictly first;
+ * only bytes that cannot be UTF-8 fall back to Windows-1252, which maps
+ * every byte and keeps the Latin-1 umlauts (and „ “ quotes) intact.
+ */
+export function decodeSubtitleBytes(bytes: Uint8Array): string {
+  if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) {
+    return new TextDecoder('utf-16le').decode(bytes)
+  }
+  if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
+    return new TextDecoder('utf-16be').decode(bytes)
+  }
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes)
+  }
+}
+
+/**
  * Parses an uploaded subtitle file (WebVTT or SubRip). Returns cues in time
  * order; throws a readable message when nothing parses.
  */
@@ -86,6 +108,26 @@ export function parseSubtitleFile(text: string): CaptionCue[] {
   }
   if (cues.length === 0) throw new Error('No subtitles found — is that a .vtt or .srt file?')
   return cues.sort((a, b) => a.start - b.start)
+}
+
+/**
+ * Moves every cue by `offsetSeconds` (positive = subtitles shown later),
+ * clamping at zero and dropping cues that end up entirely before the start.
+ * A subtitle file cut for a different release of the same video is routinely
+ * a few seconds early or late; shifting the cues once here keeps highlight,
+ * tap-to-seek and prefetch all on the shifted (spoken) timeline.
+ */
+export function shiftCues(cues: CaptionCue[], offsetSeconds: number): CaptionCue[] {
+  if (!Number.isFinite(offsetSeconds) || offsetSeconds === 0) return cues
+  const round = (value: number): number => Math.round(value * 100) / 100
+  return cues
+    .map((cue) => ({
+      start: round(Math.max(0, cue.start + offsetSeconds)),
+      end: round(Math.max(0, cue.end + offsetSeconds)),
+      text: cue.text,
+    }))
+    .filter((cue) => cue.end > cue.start)
+    .sort((a, b) => a.start - b.start)
 }
 
 /** The cue covering `time`, or null in a gap. Later cues win overlaps. */

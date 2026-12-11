@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import {
@@ -45,6 +45,12 @@ import {
   type PersianCacheEntry,
 } from './persianCache'
 import type { PersianResult } from './persian'
+import {
+  SUBTITLE_SHIFT_MAX,
+  SUBTITLE_SHIFT_MIN,
+  clampSubtitleShift,
+  formatSubtitleShift,
+} from './subtitleOffset'
 import {
   DEFAULT_SUBTITLE_LAYOUT,
   SUBTITLE_FONT_SIZE_MAX,
@@ -122,12 +128,22 @@ interface WatchPlayerBarProps {
   /** Temporary subtitle edit mode; reveals the grip on touch screens. */
   subtitleMoveMode: boolean
   onSubtitleMoveModeChange: (active: boolean) => void
-  /** App-owned YouTube controls; uploads keep the native video controls. */
+  /**
+   * Subtitle/audio sync offset in seconds for this video (positive shows
+   * subtitles later). Undefined hides the sync section (no cues to shift).
+   */
+  subtitleShift?: number
+  onSubtitleShiftChange?: (seconds: number) => void
+  /** App-owned transport controls, shared by YouTube and local files alike. */
   playing?: boolean
   duration?: number
   time?: number
   onSeek?: (seconds: number) => void
   onTogglePlayback?: () => void
+  /** Session volume 0..1 behind the ↑/↓/M keyboard shortcuts. */
+  volume?: number
+  muted?: boolean
+  onVolumeChange?: (volume: number, muted: boolean) => void
   /** Seconds the rewind / forward buttons jump. */
   seekSeconds?: number
   /** Re-asks the model for one cached sense, replacing the stored answer. */
@@ -137,11 +153,11 @@ interface WatchPlayerBarProps {
 }
 
 /**
- * Controls that belong next to the picture. YouTube's native strip is hidden,
- * so this bar carries the minimal play/seek controls for it; uploads keep the
- * native <video> controls. In fullscreen the strip sits below the stage and can
- * be dismissed, leaving compact floating controls so settings and exit stay
- * reachable.
+ * Controls that belong next to the picture. Both players hide their native
+ * strips (YouTube's via the embed parameters, a local file's by not setting
+ * `controls`), so this bar carries the play/seek transport for either. In
+ * fullscreen the strip sits below the stage and can be dismissed, leaving
+ * compact floating controls so settings and exit stay reachable.
  */
 export function WatchPlayerBar({
   videoKey,
@@ -157,11 +173,16 @@ export function WatchPlayerBar({
   onSubtitleLayoutChange,
   subtitleMoveMode,
   onSubtitleMoveModeChange,
+  subtitleShift,
+  onSubtitleShiftChange,
   playing = false,
   duration = 0,
   time = 0,
   onSeek,
   onTogglePlayback,
+  volume,
+  muted,
+  onVolumeChange,
   seekSeconds = 10,
   onRegenerateMeaning,
   youtube,
@@ -174,6 +195,27 @@ export function WatchPlayerBar({
     [allQueue, videoKey],
   )
   const [settingsOpen, setSettingsOpen] = useState(false)
+  // Latest transport values for the keyboard listener, which registers once
+  // and reads through refs instead of re-subscribing on every time update.
+  const transportRef = useRef({ time: 0, duration: 0 })
+  const keyboardRef = useRef<{
+    onSeek?: (seconds: number) => void
+    onTogglePlayback?: () => void
+    onToggleFullscreen: () => void
+    onVolumeChange?: (volume: number, muted: boolean) => void
+    seekSeconds: number
+    volume: number
+    muted: boolean
+    settingsOpen: boolean
+    active: boolean
+  }>({
+    onToggleFullscreen: () => {},
+    seekSeconds: 10,
+    volume: 1,
+    muted: false,
+    settingsOpen: false,
+    active: false,
+  })
   const [confirmClear, setConfirmClear] = useState(false)
   /** The fullscreen bar can be dismissed for an uninterrupted picture. */
   const [barHidden, setBarHidden] = useState(false)
@@ -237,6 +279,113 @@ export function WatchPlayerBar({
     return () => document.removeEventListener('keydown', onKey)
   }, [settingsOpen])
 
+  // Laptop keyboard transport for both players: Space/K play-pause, ←/→ or
+  // J/L seek by the configured step, ↑/↓ volume, M mute, F fullscreen, and
+  // 0-9 jump to that tenth of the video. Typing in fields, open dialogs
+  // (except the fullscreen frame itself, which is a <dialog>), and the
+  // settings sheet are left alone.
+  useEffect(() => {
+    function onKey(event: KeyboardEvent): void {
+      const cfg = keyboardRef.current
+      if (!cfg.onSeek || !cfg.onTogglePlayback) return
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
+      if (cfg.settingsOpen) return
+      const target = event.target instanceof HTMLElement ? event.target : null
+      if (target) {
+        const dialog = target.closest('[role="dialog"]')
+        if (dialog && !dialog.classList.contains('video-frame')) return
+        const isRange = target instanceof HTMLInputElement && target.type === 'range'
+        const textField =
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable ||
+          (target instanceof HTMLInputElement &&
+            !['range', 'checkbox', 'radio', 'button', 'submit', 'file'].includes(target.type))
+        if (textField) return
+        // The focused seek slider already handles arrows natively.
+        if (isRange && event.key.startsWith('Arrow')) return
+      }
+      const clampVolume = (value: number): number =>
+        Math.min(1, Math.max(0, Math.round(value * 10) / 10))
+      const seekBy = (delta: number): void => {
+        const { time, duration } = transportRef.current
+        const next =
+          duration > 0
+            ? Math.min(duration, Math.max(0, time + delta))
+            : Math.max(0, time + delta)
+        cfg.onSeek?.(next)
+      }
+      switch (event.key) {
+        case ' ':
+          event.preventDefault()
+          cfg.onTogglePlayback()
+          break
+        case 'k':
+        case 'K':
+          cfg.onTogglePlayback()
+          break
+        case 'ArrowLeft':
+        case 'j':
+        case 'J':
+          event.preventDefault()
+          seekBy(-cfg.seekSeconds)
+          break
+        case 'ArrowRight':
+        case 'l':
+        case 'L':
+          event.preventDefault()
+          seekBy(cfg.seekSeconds)
+          break
+        case 'ArrowUp':
+          if (cfg.onVolumeChange) {
+            event.preventDefault()
+            cfg.onVolumeChange(clampVolume(cfg.volume + 0.1), false)
+          }
+          break
+        case 'ArrowDown':
+          if (cfg.onVolumeChange) {
+            event.preventDefault()
+            cfg.onVolumeChange(clampVolume(cfg.volume - 0.1), cfg.muted)
+          }
+          break
+        case 'm':
+        case 'M':
+          cfg.onVolumeChange?.(cfg.volume, !cfg.muted)
+          break
+        case 'f':
+        case 'F':
+          cfg.onToggleFullscreen()
+          break
+        case 'Escape':
+          // Native fullscreen normally reserves Esc for itself; exiting via
+          // the same toggle covers engines that deliver the key to the page
+          // (and the pseudo-fullscreen fallback, whose own Esc handler
+          // agrees). The settings sheet above has already returned early.
+          if (cfg.active) cfg.onToggleFullscreen()
+          break
+        default:
+          if (/^[0-9]$/.test(event.key) && transportRef.current.duration > 0) {
+            cfg.onSeek(transportRef.current.duration * (Number(event.key) / 10))
+          }
+          break
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  keyboardRef.current = {
+    onSeek,
+    onTogglePlayback,
+    onToggleFullscreen,
+    onVolumeChange,
+    seekSeconds,
+    volume: volume ?? 1,
+    muted: muted ?? false,
+    settingsOpen,
+    active,
+  }
+
   const qualityOptions = useMemo(() => {
     const levels = [...new Set(qualities.filter(Boolean))]
     const options = [{ value: 'auto', label: 'Auto' }]
@@ -262,10 +411,13 @@ export function WatchPlayerBar({
   // it to the body leaves it inert behind a modal pseudo-fullscreen dialog and
   // behind the native fullscreen element.
   const target = topLayerTarget()
-  const showPlayback = youtube && onSeek !== undefined && onTogglePlayback !== undefined
+  // Both players (YouTube embed and local file) drive this same strip; only
+  // the quality picker below stays YouTube-only.
+  const showPlayback = onSeek !== undefined && onTogglePlayback !== undefined
   const showMove = settings.subtitleMode === 'overlay' || active
   const durationSeconds = duration > 0 ? duration : 0
   const shownTime = Math.min(Math.max(time, 0), durationSeconds)
+  transportRef.current = { time: shownTime, duration: durationSeconds }
   const progress = durationSeconds > 0 ? (shownTime / durationSeconds) * 100 : 0
 
   return (
@@ -604,6 +756,97 @@ export function WatchPlayerBar({
                   onChange={(checked) => dispatch(setShowPersian(checked))}
                 />
               </div>
+
+              {onSubtitleShiftChange && subtitleShift !== undefined && (
+                <div className="mt-4 border-t border-border pt-4">
+                  <p className="muted-label">Subtitle sync</p>
+                  <p className="mt-1 text-xs text-muted">
+                    If the words appear before you hear them, shift the subtitles later — and the
+                    other way round when they trail behind the audio. Remembered for this video.
+                  </p>
+                  <div
+                    className="mt-2 flex flex-wrap items-center gap-1.5"
+                    role="group"
+                    aria-label="Shift subtitles"
+                  >
+                    <button
+                      type="button"
+                      className="btn btn-outline min-h-8 shrink-0 px-2.5 text-xs"
+                      aria-label="Shift subtitles 1 second earlier"
+                      disabled={subtitleShift <= SUBTITLE_SHIFT_MIN}
+                      onClick={() =>
+                        onSubtitleShiftChange(clampSubtitleShift(subtitleShift - 1))
+                      }
+                    >
+                      −1s
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-outline min-h-8 shrink-0 px-2.5 text-xs"
+                      aria-label="Shift subtitles 0.1 seconds earlier"
+                      disabled={subtitleShift <= SUBTITLE_SHIFT_MIN}
+                      onClick={() =>
+                        onSubtitleShiftChange(clampSubtitleShift(subtitleShift - 0.1))
+                      }
+                    >
+                      −0.1s
+                    </button>
+                    <span className="min-w-28 text-center text-sm font-semibold tabular-nums">
+                      <span>{formatSubtitleShift(subtitleShift)}</span>{' '}
+                      <span className="text-xs font-medium text-muted">
+                        {subtitleShift === 0
+                          ? '· in sync'
+                          : subtitleShift > 0
+                            ? '· subtitles later'
+                            : '· subtitles earlier'}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-outline min-h-8 shrink-0 px-2.5 text-xs"
+                      aria-label="Shift subtitles 0.1 seconds later"
+                      disabled={subtitleShift >= SUBTITLE_SHIFT_MAX}
+                      onClick={() =>
+                        onSubtitleShiftChange(clampSubtitleShift(subtitleShift + 0.1))
+                      }
+                    >
+                      +0.1s
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-outline min-h-8 shrink-0 px-2.5 text-xs"
+                      aria-label="Shift subtitles 1 second later"
+                      disabled={subtitleShift >= SUBTITLE_SHIFT_MAX}
+                      onClick={() =>
+                        onSubtitleShiftChange(clampSubtitleShift(subtitleShift + 1))
+                      }
+                    >
+                      +1s
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-outline min-h-8 shrink-0 px-2.5 text-xs"
+                      aria-label="Reset subtitle sync"
+                      disabled={subtitleShift === 0}
+                      onClick={() => onSubtitleShiftChange(0)}
+                    >
+                      Reset
+                    </button>
+                  </div>
+                  <input
+                    type="range"
+                    aria-label="Subtitle shift in seconds"
+                    min={SUBTITLE_SHIFT_MIN}
+                    max={SUBTITLE_SHIFT_MAX}
+                    step={0.1}
+                    value={subtitleShift}
+                    onChange={(event) =>
+                      onSubtitleShiftChange(clampSubtitleShift(Number(event.target.value)))
+                    }
+                    className="mt-2 h-2 w-full cursor-pointer accent-[var(--accent)]"
+                  />
+                </div>
+              )}
 
               <div className="mt-4 border-t border-border pt-4">
                 <div className="flex items-center justify-between gap-2">

@@ -726,3 +726,85 @@ INVALID_ARGUMENT` once arrays nest three deep (words → meanings →
 - **Reduced motion is a setting, not only an OS preference.** The CSS contract
   also honours `prefers-reduced-motion`, so the app reacts to both the user's
   explicit choice and the device.
+
+## Watch player: local files and subtitle sync (web)
+
+- **Local files are remembered, never uploaded.** Picking a video and its
+  subtitle file stores only a small record on the device
+  (`localLibrary.ts`, localStorage): the file's name/size/date identity, the
+  parsed subtitle cues, the resume position and timestamps. No bytes leave
+  the browser and nothing is copied — the corpus of "uploads" in the API
+  sense stays empty.
+- **A browser cannot reopen a file from a stored path, so remembering splits
+  in two** (`localFileAccess.ts`). Where the File System Access picker
+  exists (Chromium), the pick goes through `showOpenFilePicker` and the
+  returned handle is kept in IndexedDB; replay asks for read permission on
+  the reader's Play click and reads the file straight from disk. Everywhere
+  else the record above is what survives, and replay asks the reader to pick
+  the same file once more — name and size are checked against the record,
+  and the remembered subtitles, sync offset and resume point come back with
+  it either way.
+- **The subtitle track is part of the memory, not the video.** Cues are
+  parsed once and stored, so a remembered file still shows its subtitles
+  after a reload, a moved subtitle file, or a browser that cannot keep the
+  video handle. Picking a new subtitle file for the same video replaces the
+  remembered track.
+- **Sync is a per-video offset, applied to the cues once** (`shiftCues` in
+  `lib/captions.ts`, offset in `subtitleOffset.ts`). Positive shows subtitles
+  later; the settings sheet nudges by 1s/0.1s or drags a ±120s slider. Shifting
+  the cue list itself — instead of offsetting every consumer — keeps the
+  overlay, lines, transcript, tap-to-seek and prefetch on one timeline, and
+  seeking to a tapped line lands on the moment it is actually spoken.
+- **The advanced picker is always a bonus, never a gate.** The video label
+  tries `showOpenFilePicker` for the handle, but any failure falls back to
+  clicking the plain file input, so selecting a video can never dead-end in a
+  browser with a partial File System Access implementation. Picker errors are
+  matched by `name`, not `instanceof Error` — browser `DOMException`s (the
+  picker's AbortError on cancel) are not Error subclasses, and a cancel must
+  stay a silent no-op rather than a failure.
+- **The CSP allows `blob:` media, or local playback dies only in production.**
+  The Worker’s `media-src 'self' blob:` covers `<video>`/`<audio>` object URLs
+  (picked local files and speaking-practice recordings). Without an explicit
+  `media-src`, media falls back to `default-src 'self'` and Chrome blocks the
+  `blob:` load; Vite dev sends no CSP at all, so the same build played in dev
+  and showed a dead, disabled player in production.
+- **Local files use the exact same player chrome as YouTube — no native
+  controls anywhere.** `UploadPlayer` renders a bare `<video>` (no `controls`
+  attribute) driven by the shared `WatchPlayerBar` transport (play/pause,
+  seek rail, ±skip, settings, fullscreen) via the same toggle/seek signals
+  the embed uses; clicking the picture toggles too. The bar's transport row
+  is gated on the callbacks being wired, not on the source being YouTube —
+  only the quality picker stays YouTube-only. A file the browser cannot
+  decode (MediaError 3/4, e.g. an unsupported codec/container) reports once
+  per source and shows a plain-language notice instead of a dead player with
+  disabled controls; subtitles still work below it.
+- **Subtitle files are decoded by content, not assumed UTF-8.** German `.srt`
+  files are still commonly Windows-1252 (or UTF-16); a UTF-8 read silently
+  destroys ä/ö/ü/ß. `decodeSubtitleBytes` tries strict UTF-8 first and falls
+  back to Windows-1252 (BOMs select UTF-16), so both encodings keep their
+  umlauts. Bytes are read via `FileReader.readAsArrayBuffer` because jsdom’s
+  Blob has no `arrayBuffer()`.
+- **Both players share one laptop keyboard map.** `WatchPlayerBar` owns the
+  shortcuts (Space/K, ←/→ or J/L seek by the configured step, ↑/↓ volume,
+  M mute, F fullscreen, Esc out of fullscreen, 0–9 tenth jumps) behind one
+  ref-driven listener, so
+  the embed and local files behave identically, fullscreen included. Typing
+  in fields, the seek slider’s native arrows, open dialogs (the fullscreen
+  frame is itself a `<dialog>` and is exempted), and the settings sheet are
+  left alone. Volume/mute are session-scoped (`playerSession`), like speed
+  and quality.
+- **Starting local playback is attempted three ways, in decreasing order of
+  authority.** On load the player tries to play (autoplay rules may refuse);
+  failing that, a center Play button sits on the paused picture; and the
+  control strip toggles through a function the player registers, called
+  synchronously inside the click handler instead of the embed's
+  state→effect nonce hop — engines such as Safari/iOS only honor `play()`
+  during the gesture itself, so an effect-scheduled play could silently do
+  nothing. (The nonce signal remains as a fallback.) A decode failure shows
+  its explanation on the picture itself, not only in a page banner that may
+  have scrolled away.
+- **The local player's clock is sampled, not event-driven.** `timeupdate`
+  fires a few uneven times a second; `UploadPlayer` samples
+  `currentTime` ~10×/s via `requestAnimationFrame` while playing (and the
+  YouTube poll went 250ms → 100ms), which is what makes the highlighted cue
+  sit on the voice instead of trailing it.

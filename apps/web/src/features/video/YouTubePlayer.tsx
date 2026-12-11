@@ -5,7 +5,7 @@ interface YouTubePlayerProps {
   videoId: string
   /** Bump `nonce` to seek; the player seeks without reloading. */
   seekSignal: { time: number; nonce: number } | null
-  /** Real playback position in seconds, polled from the player (~4Hz). */
+  /** Real playback position in seconds, polled from the player (~10Hz). */
   onTime?: (time: number) => void
   /** Total duration in seconds once the player knows it. */
   onDurationChange?: (duration: number) => void
@@ -29,6 +29,10 @@ interface YouTubePlayerProps {
   onQualityChange?: (quality: string) => void
   /** Quality levels YouTube reports for this video (`[]` when unavailable). */
   onQualitiesChange?: (qualities: string[]) => void
+  /** Desired volume 0..1; applied on ready and whenever it changes. */
+  volume?: number
+  /** Desired mute state; applied on ready and whenever it changes. */
+  muted?: boolean
 }
 
 interface YTPlayer {
@@ -46,6 +50,11 @@ interface YTPlayer {
   setPlaybackQuality?: (quality: string) => void
   unloadModule?: (module: string) => void
   setOption?: (module: string, option: string, value: unknown) => void
+  setVolume?: (volume: number) => void
+  getVolume?: () => number
+  mute?: () => void
+  unMute?: () => void
+  isMuted?: () => boolean
 }
 
 interface YTNamespace {
@@ -134,6 +143,8 @@ export function YouTubePlayer({
   quality = 'auto',
   onQualityChange,
   onQualitiesChange,
+  volume = 1,
+  muted = false,
 }: YouTubePlayerProps) {
   // The frame is created once, for the video that was showing when the reader
   // tapped play. Later videos use loadVideoById, so React must never touch the
@@ -163,6 +174,8 @@ export function YouTubePlayer({
   const onPlaybackRateChangeRef = useRef(onPlaybackRateChange)
   const onQualityChangeRef = useRef(onQualityChange)
   const onQualitiesChangeRef = useRef(onQualitiesChange)
+  const volumeRef = useRef(volume)
+  const mutedRef = useRef(muted)
   pausedRef.current = paused
   onTimeRef.current = onTime
   onDurationChangeRef.current = onDurationChange
@@ -175,6 +188,8 @@ export function YouTubePlayer({
   onPlaybackRateChangeRef.current = onPlaybackRateChange
   onQualityChangeRef.current = onQualityChange
   onQualitiesChangeRef.current = onQualitiesChange
+  volumeRef.current = volume
+  mutedRef.current = muted
 
   useEffect(() => {
     // Once the frame exists, a new video keeps using it (related/autoplay).
@@ -218,6 +233,20 @@ export function YouTubePlayer({
       /* quality control unavailable */
     }
   }, [quality])
+
+  // Keyboard volume/mute arrives live; applyPreferences reapplies on ready.
+  useEffect(() => {
+    const player = playerRef.current
+    if (!player) return
+    try {
+      const level = Math.round(Math.min(1, Math.max(0, volume)) * 100)
+      if (player.setVolume && player.getVolume?.() !== level) player.setVolume(level)
+      if (muted) player.mute?.()
+      else if (player.isMuted?.()) player.unMute?.()
+    } catch {
+      /* volume control unavailable */
+    }
+  }, [volume, muted])
 
   // Seeks go through the player API — no iframe reload, no re-buffer.
   useEffect(() => {
@@ -274,7 +303,9 @@ export function YouTubePlayer({
           /* frame blocked or tearing down — stay quiet */
         }
         publishDuration(player)
-      }, 250)
+        // ~10Hz keeps the subtitle line within a frame or two of the voice;
+        // the IFrame clock read is cheap compared to a visibly late cue.
+      }, 100)
     }
 
     function applyPreferences(player: YTPlayer): void {
@@ -296,6 +327,14 @@ export function YouTubePlayer({
         }
       } catch {
         /* quality is best effort; YouTube may ignore it */
+      }
+      try {
+        const level = Math.round(Math.min(1, Math.max(0, volumeRef.current)) * 100)
+        if (player.setVolume && player.getVolume?.() !== level) player.setVolume(level)
+        if (mutedRef.current) player.mute?.()
+        else if (player.isMuted?.()) player.unMute?.()
+      } catch {
+        /* volume control is rejected in some embeds */
       }
     }
 

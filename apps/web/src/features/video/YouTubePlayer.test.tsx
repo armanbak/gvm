@@ -19,6 +19,11 @@ function installYtMock(
   const setPlaybackRate = vi.fn()
   const getPlaybackRate = vi.fn(() => 1)
   const setPlaybackQuality = vi.fn()
+  const setVolume = vi.fn()
+  const getVolume = vi.fn(() => 100)
+  const mute = vi.fn()
+  const unMute = vi.fn()
+  const isMuted = vi.fn(() => false)
   const getAvailableQualityLevels = vi.fn(() => ['hd1080', 'hd720'])
   const unloadModule = vi.fn()
   const setOption = vi.fn()
@@ -47,6 +52,11 @@ function installYtMock(
       setPlaybackRate,
       getPlaybackRate,
       setPlaybackQuality,
+      setVolume,
+      getVolume,
+      mute,
+      unMute,
+      isMuted,
       getAvailableQualityLevels,
       unloadModule,
       setOption,
@@ -68,6 +78,11 @@ function installYtMock(
     PlayerMock,
     setPlaybackRate,
     setPlaybackQuality,
+    setVolume,
+    getVolume,
+    mute,
+    unMute,
+    isMuted,
     getAvailableQualityLevels,
     unloadModule,
     setOption,
@@ -262,6 +277,22 @@ describe('YouTubePlayer', () => {
     })
     rerender(<YouTubePlayer videoId="dQw4w9WgXcQ" seekSignal={null} toggleSignal={{ nonce: 2 }} />)
     await waitFor(() => expect(pauseVideo).toHaveBeenCalledTimes(1))
+  })
+
+  it('applies volume and mute changes for keyboard control', async () => {
+    const current = { value: 0 }
+    const { setVolume, mute } = installYtMock(current)
+    const { rerender } = render(<YouTubePlayer videoId="dQw4w9WgXcQ" seekSignal={null} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Load the YouTube player' }))
+    await screen.findByTitle('YouTube video')
+
+    rerender(<YouTubePlayer videoId="dQw4w9WgXcQ" seekSignal={null} volume={0.4} muted />)
+    await waitFor(() => expect(setVolume).toHaveBeenCalledWith(40))
+    await waitFor(() => expect(mute).toHaveBeenCalled())
+
+    rerender(<YouTubePlayer videoId="dQw4w9WgXcQ" seekSignal={null} volume={0.9} />)
+    await waitFor(() => expect(setVolume).toHaveBeenCalledWith(90))
   })
 
   it('pauses while a bubble is open and resumes on close', async () => {

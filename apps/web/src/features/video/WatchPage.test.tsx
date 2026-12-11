@@ -1,4 +1,12 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import { configureStore } from '@reduxjs/toolkit'
 import { Provider } from 'react-redux'
 import { MemoryRouter } from 'react-router-dom'
@@ -17,6 +25,8 @@ import {
 import { apiSlice } from '../api/apiSlice'
 import { settingsReducer, setShowStarterSuggestions } from '../settings/settingsSlice'
 import { clearPersianMemory } from './persianCache'
+import { readSubtitleOffset } from './subtitleOffset'
+import { readPlayerSession } from './playerSession'
 import { persianReady, queueReducer } from './queueSlice'
 import WatchPage from './WatchPage'
 
@@ -661,6 +671,287 @@ describe('WatchPage', () => {
     })
     expect(await screen.findByRole('heading', { name: 'clip.mp4' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Load the YouTube player' })).toBeNull()
+  })
+
+  it('decodes a Windows-1252 subtitle file without destroying umlauts', async () => {
+    renderPage({ subtitleMode: 'lines' })
+    openPlayer()
+
+    const video = new File(['bytes'], 'clip.mp4', { type: 'video/mp4' })
+    fireEvent.change(screen.getByLabelText('Video file'), { target: { files: [video] } })
+    // 'Grüße aus München' as Windows-1252 bytes (invalid as UTF-8).
+    const latin1 = (s: string): Uint8Array<ArrayBuffer> =>
+      new Uint8Array([...s].map((ch) => ch.charCodeAt(0)))
+    const subtitles = new File(
+      [latin1('WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nGrüße aus München')],
+      'clip.vtt',
+      { type: 'text/vtt' },
+    )
+    fireEvent.change(screen.getByLabelText('Subtitle file (.vtt/.srt)'), {
+      target: { files: [subtitles] },
+    })
+    expect(await screen.findByRole('heading', { name: 'clip.mp4' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Queue Grüße' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Queue München' })).toBeInTheDocument()
+  })
+
+  it('controls an uploaded file from the keyboard, but never while typing', async () => {
+    sessionStorage.setItem(
+      'wortschatz.playerSession.v1',
+      JSON.stringify({ volume: 0.5, muted: false }),
+    )
+    renderPage()
+    openPlayer()
+
+    const video = new File(['bytes'], 'clip.mp4', { type: 'video/mp4' })
+    fireEvent.change(screen.getByLabelText('Video file'), { target: { files: [video] } })
+    const subtitles = new File(
+      ['WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHallo Welt'],
+      'clip.vtt',
+      { type: 'text/vtt' },
+    )
+    fireEvent.change(screen.getByLabelText('Subtitle file (.vtt/.srt)'), {
+      target: { files: [subtitles] },
+    })
+    expect(await screen.findByRole('heading', { name: 'clip.mp4' })).toBeInTheDocument()
+
+    // jsdom never loads media metadata; give the element a duration the way
+    // loadedmetadata would in a browser so the seek rail has somewhere to go.
+    const element = document.querySelector('video') as HTMLVideoElement
+    Object.defineProperty(element, 'duration', { get: () => 60, configurable: true })
+    fireEvent.loadedMetadata(element)
+
+    const playSpy = vi
+      .spyOn(window.HTMLMediaElement.prototype, 'play')
+      .mockImplementation(() => Promise.resolve())
+    try {
+      // Space toggles playback (through the direct toggle registration).
+      fireEvent.keyDown(window, { key: ' ' })
+      expect(playSpy).toHaveBeenCalledTimes(1)
+      // Letters typed into the search field must not drive the player.
+      fireEvent.keyDown(screen.getByLabelText('Search YouTube'), { key: 'k' })
+      expect(playSpy).toHaveBeenCalledTimes(1)
+      // ArrowRight seeks by the configured step (10s by default).
+      fireEvent.keyDown(window, { key: 'ArrowRight' })
+      expect(await screen.findByText('0:10')).toBeInTheDocument()
+      // ArrowUp raises the session volume; M mutes.
+      fireEvent.keyDown(window, { key: 'ArrowUp' })
+      expect(readPlayerSession().volume).toBe(0.6)
+      fireEvent.keyDown(window, { key: 'm' })
+      expect(readPlayerSession().muted).toBe(true)
+      // F enters fullscreen (pseudo fallback under jsdom); Escape leaves it.
+      fireEvent.keyDown(window, { key: 'f' })
+      expect(
+        await screen.findByRole('button', { name: 'Exit fullscreen' }),
+      ).toBeInTheDocument()
+      fireEvent.keyDown(window, { key: 'Escape' })
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: 'Exit fullscreen' })).toBeNull(),
+      )
+    } finally {
+      playSpy.mockRestore()
+    }
+  })
+
+  it('drives an uploaded file with the shared player bar, not native controls', async () => {
+    renderPage()
+    openPlayer()
+
+    const video = new File(['bytes'], 'clip.mp4', { type: 'video/mp4' })
+    fireEvent.change(screen.getByLabelText('Video file'), { target: { files: [video] } })
+    const subtitles = new File(
+      ['WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHallo Welt'],
+      'clip.vtt',
+      { type: 'text/vtt' },
+    )
+    fireEvent.change(screen.getByLabelText('Subtitle file (.vtt/.srt)'), {
+      target: { files: [subtitles] },
+    })
+    expect(await screen.findByRole('heading', { name: 'clip.mp4' })).toBeInTheDocument()
+
+    const element = document.querySelector('video') as HTMLVideoElement
+    // Same chrome as YouTube: no browser-default controls on the element…
+    expect(element).not.toHaveAttribute('controls')
+    // …and the shared transport strip carries play/pause and the seek rail.
+    const playSpy = vi
+      .spyOn(window.HTMLMediaElement.prototype, 'play')
+      .mockImplementation(() => Promise.resolve())
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Play video' }))
+      expect(playSpy).toHaveBeenCalled()
+      fireEvent.play(element)
+      expect(await screen.findByRole('button', { name: 'Pause video' })).toBeInTheDocument()
+      expect(screen.getByRole('slider', { name: 'Seek video' })).toBeInTheDocument()
+    } finally {
+      playSpy.mockRestore()
+    }
+  })
+
+  it('falls back to the plain file input when the advanced picker fails', async () => {
+    renderPage()
+    openPlayer()
+
+    const videoInput = screen.getByLabelText('Video file')
+    const label = videoInput.closest('label') as HTMLElement
+    const inputClick = vi.spyOn(videoInput, 'click').mockImplementation(() => {})
+    vi.stubGlobal(
+      'showOpenFilePicker',
+      vi.fn().mockRejectedValue(new TypeError('Invalid type')),
+    )
+    try {
+      fireEvent.click(label)
+      // The advanced picker rejected (TypeError), so the plain input is
+      // opened instead — exactly once — and picking a video never
+      // dead-ends in browsers with a partial FS API.
+      await waitFor(() => expect(inputClick).toHaveBeenCalledTimes(1))
+      expect(screen.queryByRole('alert')).toBeNull()
+
+      const video = new File(['bytes'], 'clip.mp4', { type: 'video/mp4' })
+      fireEvent.change(videoInput, { target: { files: [video] } })
+      expect(label).toHaveTextContent('clip.mp4')
+    } finally {
+      vi.stubGlobal('showOpenFilePicker', undefined)
+      inputClick.mockRestore()
+    }
+  })
+
+  it('does not reopen the plain input when the advanced picker is cancelled', async () => {
+    renderPage()
+    openPlayer()
+
+    const videoInput = screen.getByLabelText('Video file')
+    const label = videoInput.closest('label') as HTMLElement
+    const inputClick = vi.spyOn(videoInput, 'click').mockImplementation(() => {})
+    vi.stubGlobal(
+      'showOpenFilePicker',
+      vi.fn().mockRejectedValue(new DOMException('User cancelled', 'AbortError')),
+    )
+    try {
+      fireEvent.click(label)
+      // Let the rejection land: a cancel (AbortError DOMException, which is
+      // not an Error subclass) must not reopen anything.
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      })
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      })
+      expect(inputClick).not.toHaveBeenCalled()
+      expect(screen.queryByRole('alert')).toBeNull()
+    } finally {
+      vi.stubGlobal('showOpenFilePicker', undefined)
+      inputClick.mockRestore()
+    }
+  })
+
+  it('remembers a played local file and replays it with its subtitles after a reload', async () => {
+    renderPage()
+    openPlayer()
+
+    const video = new File(['bytes'], 'clip.mp4', { type: 'video/mp4' })
+    const subtitles = new File(
+      ['WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHallo Welt'],
+      'clip.vtt',
+      { type: 'text/vtt' },
+    )
+    fireEvent.change(screen.getByLabelText('Video file'), { target: { files: [video] } })
+    fireEvent.change(screen.getByLabelText('Subtitle file (.vtt/.srt)'), {
+      target: { files: [subtitles] },
+    })
+    expect(await screen.findByRole('heading', { name: 'clip.mp4' })).toBeInTheDocument()
+
+    // Only the memory is kept: file identity, parsed subtitles, no upload.
+    const stored = JSON.parse(
+      localStorage.getItem('wortschatz.localVideos.v1') ?? '[]',
+    ) as { name: string; cues: { text: string }[] }[]
+    expect(stored).toHaveLength(1)
+    expect(stored[0]?.name).toBe('clip.mp4')
+    expect(stored[0]?.cues[0]?.text).toBe('Hallo Welt')
+
+    // A fresh mount stands in for a page reload.
+    cleanup()
+    renderPage()
+    openPlayer()
+    expect(screen.getByText('Remembered on this device')).toBeInTheDocument()
+
+    // jsdom has no File System Access handle, so replay re-picks the file;
+    // the remembered subtitles then come back with it.
+    fireEvent.click(screen.getByRole('button', { name: 'Play clip.mp4' }))
+    // The handle lookup resolves first; then the re-pick prompt is ready.
+    expect(await screen.findByText(/Pick “clip\.mp4” again/)).toBeInTheDocument()
+    const repicked = new File(['bytes'], 'clip.mp4', { type: 'video/mp4' })
+    fireEvent.change(screen.getByLabelText('Remembered video file'), {
+      target: { files: [repicked] },
+    })
+    await waitFor(() => {
+      expect(document.querySelector('video')).toBeInTheDocument()
+    })
+    expect(await screen.findByRole('heading', { name: 'clip.mp4' })).toBeInTheDocument()
+  })
+
+  it('forgets a remembered local file on request', async () => {
+    renderPage()
+    openPlayer()
+
+    const video = new File(['bytes'], 'clip.mp4', { type: 'video/mp4' })
+    const subtitles = new File(
+      ['WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHallo Welt'],
+      'clip.vtt',
+      { type: 'text/vtt' },
+    )
+    fireEvent.change(screen.getByLabelText('Video file'), { target: { files: [video] } })
+    fireEvent.change(screen.getByLabelText('Subtitle file (.vtt/.srt)'), {
+      target: { files: [subtitles] },
+    })
+    expect(await screen.findByRole('heading', { name: 'clip.mp4' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open another file' }))
+    expect(screen.getByRole('button', { name: 'Forget clip.mp4' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Forget clip.mp4' }))
+    expect(screen.queryByRole('button', { name: 'Play clip.mp4' })).toBeNull()
+    expect(localStorage.getItem('wortschatz.localVideos.v1')).toBe('[]')
+  })
+
+  it('shifts subtitles in both directions and remembers the offset', async () => {
+    renderPage()
+    openPlayer()
+
+    const video = new File(['bytes'], 'clip.mp4', { type: 'video/mp4' })
+    const subtitles = new File(
+      ['WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHallo Welt'],
+      'clip.vtt',
+      { type: 'text/vtt' },
+    )
+    fireEvent.change(screen.getByLabelText('Video file'), { target: { files: [video] } })
+    fireEvent.change(screen.getByLabelText('Subtitle file (.vtt/.srt)'), {
+      target: { files: [subtitles] },
+    })
+    expect(await screen.findByRole('heading', { name: 'clip.mp4' })).toBeInTheDocument()
+
+    const bar = document.querySelector('.watch-player-bar') as HTMLElement
+    fireEvent.click(within(bar).getByRole('button', { name: 'Settings' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Player settings' })
+    expect(within(dialog).getByText('Subtitle sync')).toBeInTheDocument()
+    expect(within(dialog).getByText('0.0s')).toBeInTheDocument()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Shift subtitles 1 second later' }))
+    expect(within(dialog).getByText('+1.0s')).toBeInTheDocument()
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Shift subtitles 0.1 seconds later' }),
+    )
+    expect(within(dialog).getByText('+1.1s')).toBeInTheDocument()
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Shift subtitles 1 second earlier' }),
+    )
+    // The readout span, not the identically labelled +0.1s button.
+    expect(within(dialog).getByText('+0.1s', { selector: 'span' })).toBeInTheDocument()
+
+    const videoKey = `local:clip.mp4:${video.size}:${video.lastModified}`
+    expect(readSubtitleOffset(videoKey)).toBe(0.1)
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Reset subtitle sync' }))
+    expect(within(dialog).getByText('0.0s')).toBeInTheDocument()
+    expect(readSubtitleOffset(videoKey)).toBe(0)
   })
 
   it('queues a tapped word from the upload', async () => {
