@@ -6,12 +6,12 @@
  * The mark is the native app's tile (`gvm-nativ`'s `logo-icon.svg`): a flowing
  * cursive w on a rounded square, never a circle. Android launchers apply
  * their own adaptive mask (circle, squircle, rounded square) to the maskable
- * icon, so that variant is full-bleed with the W inside the 80% safe circle;
- * the rounded-square icons are for every surface that shows artwork as-is
- * (favicon, Windows/Linux, iOS via apple-touch-icon). The maskable art is
- * kept deliberately compact so the mark does not feel oversized next to other
- * apps, and full-bleed so the Android splash shows a big, solid tile instead
- * of a small circle floating in background-coloured padding.
+ * icon, so that variant is full-bleed with the W at the native foreground
+ * scale inside the safe circle; the rounded icons reuse the native floating
+ * splash tile exactly (48px plate, radius 16, W at 0.55) for every surface
+ * that shows artwork as-is (favicon, Windows/Linux), and apple-touch-icon
+ * is the native full-bleed launcher icon (W at 0.68) because iOS applies
+ * its own corner radius.
  *
  * Run: node scripts/icons.mjs
  */
@@ -44,31 +44,30 @@ const GRADIENT_STOPS = [
 const GRADIENT = `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">${GRADIENT_STOPS.map(([offset, color]) => `<stop offset="${offset}" stop-color="${color}"/>`).join('')}</linearGradient></defs>`
 
 /**
- * The cursive "w" at the native 0.78 scale — copied from `logo-icon.svg`, so
- * its terminals clear every system mask (including the Android safe circle)
- * with no extra shrink on the maskable variant.
+ * The cursive "w", copied from the native surfaces (`gvm-nativ`'s
+ * `logo-icon.svg`, launcher icon and adaptive foreground). Each surface
+ * draws it at its own scale so the terminals clear every system mask:
+ * the floating splash tile at 0.55, the full-bleed launcher/apple icon at
+ * 0.68, and the maskable foreground at 0.62 (inside the safe circle).
  */
-const W = `
-  <g transform="translate(0 1) translate(32 32) scale(0.78) translate(-32 -32)"><path d="M12.5 14.5C14.5 26 17 38 20.5 44.5C22 47.5 25 47 26.5 43.5C28.5 38 30 31 31.5 28C32.5 25.5 34 26 34.8 30C36 36 37.5 41 39.5 44.5C41 47.5 44 47 45.5 43.5C47.5 37 49.5 25 51.5 14.5" fill="none" stroke="${COLORS.foreground}" stroke-width="6.2" stroke-linecap="round"/></g>
-`
+function wMark(scale) {
+  return `<g transform="translate(0 1) translate(32 32) scale(${scale}) translate(-32 -32)"><path d="M12.5 14.5C14.5 26 17 38 20.5 44.5C22 47.5 25 47 26.5 43.5C28.5 38 30 31 31.5 28C32.5 25.5 34 26 34.8 30C36 36 37.5 41 39.5 44.5C41 47.5 44 47 45.5 43.5C47.5 37 49.5 25 51.5 14.5" fill="none" stroke="${COLORS.foreground}" stroke-width="6.2" stroke-linecap="round"/></g>`
+}
 
 /**
  * @param {number} size edge length in pixels
- * @param {'rounded'|'full'|'maskable'} style rounded-square card for surfaces
- *   that show the artwork as-is, edge-to-edge for iOS (which applies its own
- *   corner radius), and a full-bleed tile for the Android adaptive mask.
- *
- * Every style reuses the native tile exactly as drawn (inset plate, corner
- * radius 15, w at 0.78 — already inside the 80% safe circle, so the maskable
- * variant needs no further shrink, only the full-bleed plate).
+ * @param {'rounded'|'full'|'maskable'} style the native floating tile
+ *   (48px plate inset 8, radius 16) for surfaces that show the artwork
+ *   as-is, edge-to-edge for iOS (which applies its own corner radius), and
+ *   a full-bleed tile for the Android adaptive mask.
  */
 function artwork(size, style) {
   const plate =
     style === 'rounded'
-      ? `${GRADIENT}<rect x="2" y="2" width="60" height="60" rx="15" fill="url(#g)"/>`
+      ? `${GRADIENT}<rect x="8" y="8" width="48" height="48" rx="16" fill="url(#g)"/>`
       : `${GRADIENT}<rect width="64" height="64" fill="url(#g)"/>`
-  const mark = W
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 64 64">${plate}${mark}</svg>`
+  const scale = style === 'rounded' ? 0.55 : style === 'maskable' ? 0.62 : 0.68
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 64 64">${plate}${wMark(scale)}</svg>`
 }
 
 const MANIFEST = {

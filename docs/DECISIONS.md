@@ -605,16 +605,17 @@ INVALID_ARGUMENT` once arrays nest three deep (words → meanings →
 - **The mark is the native app's, a rounded square, never a circle.** The
   open-book mark was replaced by `gvm-nativ`'s flowing cursive w: `LogoMark`
   uses `rx="15"` on its 60px plate with a white stroke, and the generated
-  rounded icons reuse that inset plate as drawn. The tile is a diagonal
+  rounded icons reuse the native floating splash tile exactly as drawn
+  (48px plate inset 8, `rx="16"`, w at 55%). The tile is a diagonal
   gradient — `--accent` to `--accent-strong` in-app, the fixed five-stop
-  brand gradient (`#5549e8` → `#7c3aed`) in the static icons. The w itself is
-  drawn at 78% everywhere, so its terminals clear every system mask.
-  `apple-touch-icon.png` is edge-to-edge because iOS supplies its own corner
-  radius.
+  brand gradient (`#5549e8` → `#7c3aed`) in the static icons. The w is drawn
+  at the native scale for each surface (55% floating tile, 68% full-bleed
+  launcher/`apple-touch-icon.png`, which is edge-to-edge because iOS supplies
+  its own corner radius), so its terminals clear every system mask.
 - **The maskable icons are full-bleed, not padded.** Android applies its own
   mask (circle, squircle or rounded square), so `maskable-384.png` and
-  `maskable-512.png` fill the tile with the same artwork — the 78% glyph
-  already keeps every stroke inside the 80% safe circle.
+  `maskable-512.png` fill the tile with the native adaptive-foreground
+  artwork — the 62% glyph keeps every stroke inside the safe circle.
   The same artwork therefore survives any launcher mask without a ring of
   background-coloured padding.
 - **`theme_color` follows the light background** (`#f6f4ef`), matching the
