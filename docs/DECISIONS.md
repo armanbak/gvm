@@ -606,13 +606,15 @@ INVALID_ARGUMENT` once arrays nest three deep (words → meanings →
   open-book mark was replaced by `gvm-nativ`'s flowing cursive w: `LogoMark`
   uses `rx="15"` on its 60px plate with a white stroke, and the generated
   rounded icons reuse that inset plate as drawn. The tile is a diagonal
-  gradient — `--accent` to `--accent-strong` in-app, the fixed brand
-  `#5549e8` to `#7c3aed` in the static icons. `apple-touch-icon.png` is
-  edge-to-edge because iOS supplies its own corner radius.
+  gradient — `--accent` to `--accent-strong` in-app, the fixed five-stop
+  brand gradient (`#5549e8` → `#7c3aed`) in the static icons. The w itself is
+  drawn at 78% everywhere, so its terminals clear every system mask.
+  `apple-touch-icon.png` is edge-to-edge because iOS supplies its own corner
+  radius.
 - **The maskable icons are full-bleed, not padded.** Android applies its own
   mask (circle, squircle or rounded square), so `maskable-384.png` and
-  `maskable-512.png` fill the tile and shrink the w to 86%, keeping every
-  stroke inside the 80% safe circle.
+  `maskable-512.png` fill the tile with the same artwork — the 78% glyph
+  already keeps every stroke inside the 80% safe circle.
   The same artwork therefore survives any launcher mask without a ring of
   background-coloured padding.
 - **`theme_color` follows the light background** (`#f6f4ef`), matching the
