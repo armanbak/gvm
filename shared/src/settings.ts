@@ -20,6 +20,11 @@ export const THEME_PACKS = [
   'plum',
   'mint',
   'coffee',
+  'porcelain',
+  'ink',
+  'pine',
+  'terra',
+  'lilac',
 ] as const
 export type ThemePack = (typeof THEME_PACKS)[number]
 
@@ -38,6 +43,9 @@ export const ACCENT_COLORS = [
   'lime',
   'fuchsia',
   'copper',
+  'iris',
+  'sage',
+  'crimson',
   'custom',
 ] as const
 export type AccentColor = (typeof ACCENT_COLORS)[number]
@@ -367,11 +375,13 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  theme: 'system',
+  // Flagship built-in theme ("Porcelain Ink"): a minimal dark porcelain
+  // ground with a soft iris accent and a plain, fast background.
+  theme: 'dark',
   classicDesign: false,
-  themePack: 'warm',
-  accent: 'indigo',
-  customAccent: '#5563c1',
+  themePack: 'porcelain',
+  accent: 'iris',
+  customAccent: '#5f66c8',
   density: 'cozy',
   corners: 'soft',
   fontScale: 'default',
@@ -380,9 +390,9 @@ export const DEFAULT_SETTINGS: Settings = {
   fontWeight: 'regular',
   contentFontWeight: 'medium',
   textSize: 'default',
-  background: 'aura',
+  background: 'plain',
   backgroundIntensity: 1,
-  backgroundAnimated: true,
+  backgroundAnimated: false,
   customBackground: '',
   customSurface: '',
   customText: '',

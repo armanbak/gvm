@@ -40,7 +40,7 @@ describe('sessions', () => {
     expect(me.status).toBe(200)
     const body = (await me.json()) as { user: { name: string; settings: { theme: string } } }
     expect(body.user.name).toBe('Arman')
-    expect(body.user.settings.theme).toBe('system')
+    expect(body.user.settings.theme).toBe('dark')
   })
 
   it('rejects unauthenticated access to /api/me', async () => {
@@ -122,7 +122,7 @@ describe('per-user isolation', () => {
     const afterA = await json<{ user: { settings: { theme: string } } }>(await get('/api/me', a))
     const afterB = await json<{ user: { settings: { theme: string } } }>(await get('/api/me', b))
     expect(afterA.user.settings.theme).toBe('dark')
-    expect(afterB.user.settings.theme).toBe('system')
+    expect(afterB.user.settings.theme).toBe('dark')
   })
 
   it('deletes the account and drops the session', async () => {

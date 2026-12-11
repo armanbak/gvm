@@ -143,7 +143,7 @@ describe('SettingsPage', () => {
     expect(saves).toHaveLength(1)
     expect(saves[0]?.path).toBe('/api/me')
     expect((saves[0]?.body as Settings).showPersian).toBe(false)
-    expect((saves[0]?.body as Settings).theme).toBe('system')
+    expect((saves[0]?.body as Settings).theme).toBe('dark')
   })
 
   it('turns the theme studio off for the classic design', async () => {

@@ -266,6 +266,11 @@ const PACKS: { value: ThemePack; label: string; swatches: [string, string, strin
   { value: 'plum', label: 'Plum', swatches: ['#f6f1f8', '#e8dcee', '#261d2b'] },
   { value: 'coffee', label: 'Coffee', swatches: ['#f4f0eb', '#e6ddd3', '#281f19'] },
   { value: 'mono', label: 'Mono', swatches: ['#f4f4f6', '#e4e4e8', '#1b1b1f'] },
+  { value: 'porcelain', label: 'Porcelain', swatches: ['#f8f9fb', '#e4e8ef', '#161b24'] },
+  { value: 'ink', label: 'Ink', swatches: ['#eef2f8', '#d9e2ee', '#14202f'] },
+  { value: 'pine', label: 'Pine', swatches: ['#eff5f1', '#d9e7de', '#16241d'] },
+  { value: 'terra', label: 'Terra', swatches: ['#f7f1ea', '#e9ddce', '#2a2019'] },
+  { value: 'lilac', label: 'Lilac', swatches: ['#f4f2f8', '#e2ddef', '#211b2c'] },
 ]
 
 const ACCENTS: { value: AccentColor; label: string; swatch: string }[] = [
@@ -282,6 +287,9 @@ const ACCENTS: { value: AccentColor; label: string; swatch: string }[] = [
   { value: 'lime', label: 'Lime', swatch: '#6f9a1f' },
   { value: 'fuchsia', label: 'Fuchsia', swatch: '#a94bb5' },
   { value: 'copper', label: 'Copper', swatch: '#a9612f' },
+  { value: 'iris', label: 'Iris', swatch: '#5f66c8' },
+  { value: 'sage', label: 'Sage', swatch: '#5c8a68' },
+  { value: 'crimson', label: 'Crimson', swatch: '#b23a48' },
 ]
 
 const THEME_OPTIONS: { value: ThemeChoice; label: string }[] = [

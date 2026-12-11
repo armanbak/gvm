@@ -170,9 +170,9 @@ describe('normalizeSettings', () => {
   it('ships the modern appearance defaults', () => {
     expect(normalizeSettings({})).toMatchObject({
       classicDesign: false,
-      themePack: 'warm',
-      accent: 'indigo',
-      customAccent: '#5563c1',
+      themePack: 'porcelain',
+      accent: 'iris',
+      customAccent: '#5f66c8',
       density: 'cozy',
       corners: 'soft',
       fontScale: 'default',
@@ -181,7 +181,7 @@ describe('normalizeSettings', () => {
       fontWeight: 'regular',
       contentFontWeight: 'medium',
       textSize: 'default',
-      background: 'aura',
+      background: 'plain',
       cardStyle: 'elevated',
       motion: 'full',
     })
@@ -238,9 +238,9 @@ describe('normalizeSettings', () => {
         motion: 'spin' as never,
       }),
     ).toMatchObject({
-      theme: 'system',
-      themePack: 'warm',
-      accent: 'indigo',
+      theme: 'dark',
+      themePack: 'porcelain',
+      accent: 'iris',
       density: 'cozy',
       corners: 'soft',
       fontScale: 'default',
@@ -249,7 +249,7 @@ describe('normalizeSettings', () => {
       fontWeight: 'regular',
       contentFontWeight: 'medium',
       textSize: 'default',
-      background: 'aura',
+      background: 'plain',
       cardStyle: 'elevated',
       motion: 'full',
     })
@@ -259,8 +259,8 @@ describe('normalizeSettings', () => {
     expect(normalizeSettings({ accent: 'custom', customAccent: '#AABBCC' }).customAccent).toBe(
       '#aabbcc',
     )
-    expect(normalizeSettings({ customAccent: 'red' as never }).customAccent).toBe('#5563c1')
-    expect(normalizeSettings({ customAccent: '#fff' as never }).customAccent).toBe('#5563c1')
+    expect(normalizeSettings({ customAccent: 'red' as never }).customAccent).toBe('#5f66c8')
+    expect(normalizeSettings({ customAccent: '#fff' as never }).customAccent).toBe('#5f66c8')
   })
 
   it('keeps the classic-design switch boolean and defaults it off', () => {
@@ -272,13 +272,13 @@ describe('normalizeSettings', () => {
   it('defaults the background treatment and clamps its intensity', () => {
     expect(normalizeSettings({})).toMatchObject({
       backgroundIntensity: 1,
-      backgroundAnimated: true,
+      backgroundAnimated: false,
     })
     expect(normalizeSettings({ backgroundIntensity: 2 }).backgroundIntensity).toBe(1.5)
     expect(normalizeSettings({ backgroundIntensity: 0 }).backgroundIntensity).toBe(0.2)
     expect(normalizeSettings({ backgroundIntensity: 'loud' as never }).backgroundIntensity).toBe(1)
     expect(normalizeSettings({ backgroundAnimated: false }).backgroundAnimated).toBe(false)
-    expect(normalizeSettings({ backgroundAnimated: 'no' as never }).backgroundAnimated).toBe(true)
+    expect(normalizeSettings({ backgroundAnimated: 'no' as never }).backgroundAnimated).toBe(false)
   })
 
   it('keeps only valid custom colour overrides and normalises their case', () => {
