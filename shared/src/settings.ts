@@ -257,6 +257,12 @@ export interface Settings {
   customBorder: string
   /** Card surface treatment. */
   cardStyle: CardStyle
+  /**
+   * Frosted-glass backdrop blur on chrome surfaces (tab bar, menus,
+   * sheets, dialogs). Cards turn translucent either way it is set when
+   * the card style is glass; this toggle adds the actual backdrop blur.
+   */
+  backdropBlur: boolean
   /** Whether interface motion plays. */
   motion: MotionChoice
   showPersian: boolean
@@ -398,6 +404,7 @@ export const DEFAULT_SETTINGS: Settings = {
   customText: '',
   customBorder: '',
   cardStyle: 'elevated',
+  backdropBlur: false,
   motion: 'full',
   showPersian: true,
   highlightColor: 'yellow',
@@ -540,6 +547,9 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
   merged.customText = hexOrEmpty(raw.customText)
   merged.customBorder = hexOrEmpty(raw.customBorder)
   merged.cardStyle = pick(CARD_STYLES, raw.cardStyle, DEFAULT_SETTINGS.cardStyle)
+  if (typeof raw.backdropBlur !== 'boolean') {
+    merged.backdropBlur = DEFAULT_SETTINGS.backdropBlur
+  }
   merged.motion = pick(MOTION_CHOICES, raw.motion, DEFAULT_SETTINGS.motion)
   if (
     raw.lemmaForm !== 'input' &&
