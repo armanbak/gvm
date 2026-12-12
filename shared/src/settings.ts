@@ -257,16 +257,6 @@ export interface Settings {
   customBorder: string
   /** Card surface treatment. */
   cardStyle: CardStyle
-  /**
-   * Translucent surfaces for cards and chrome (tab bar, menus, sheets,
-   * dialogs), independent of the actual backdrop blur below.
-   */
-  surfaceTransparency: boolean
-  /**
-   * Actual frosted-glass backdrop blur behind chrome surfaces (tab bar,
-   * menus, sheets, dialogs). Independent of `surfaceTransparency`.
-   */
-  backdropBlur: boolean
   /** Whether interface motion plays. */
   motion: MotionChoice
   showPersian: boolean
@@ -408,8 +398,6 @@ export const DEFAULT_SETTINGS: Settings = {
   customText: '',
   customBorder: '',
   cardStyle: 'elevated',
-  surfaceTransparency: false,
-  backdropBlur: false,
   motion: 'full',
   showPersian: true,
   highlightColor: 'yellow',
@@ -552,12 +540,6 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
   merged.customText = hexOrEmpty(raw.customText)
   merged.customBorder = hexOrEmpty(raw.customBorder)
   merged.cardStyle = pick(CARD_STYLES, raw.cardStyle, DEFAULT_SETTINGS.cardStyle)
-  if (typeof raw.surfaceTransparency !== 'boolean') {
-    merged.surfaceTransparency = DEFAULT_SETTINGS.surfaceTransparency
-  }
-  if (typeof raw.backdropBlur !== 'boolean') {
-    merged.backdropBlur = DEFAULT_SETTINGS.backdropBlur
-  }
   merged.motion = pick(MOTION_CHOICES, raw.motion, DEFAULT_SETTINGS.motion)
   if (
     raw.lemmaForm !== 'input' &&
